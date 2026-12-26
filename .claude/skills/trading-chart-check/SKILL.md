@@ -22,9 +22,9 @@ symptom.
 
 Knowing this makes every failure readable.
 
-- The timeframe menu's presets (`TimeframeMenu.tsx`) run from 1s to Y (Q and Y are a quarter and a year). It offers every interval the broker lists, even one outside the presets (Fyers' 20m), and the presets the chart can build, so the list is broker-dependent. The broker serves the ones `/api/v1/intervals` lists (its `BrokerData.timeframe_map`). openalgo-charts builds the rest from the largest native interval that divides them. TradeSmart's natives `1m 3m 5m 10m 15m 30m 1h 2h D` give 17: those plus 2m from 1m, 45m from 15m, 3h from 1h, 4h from 2h, and W, M, Q and Y from D. The probe prints the list for the logged-in broker.
+- The timeframe menu's presets (`TimeframeMenu.tsx`) run from 1s to Y (Q and Y are a quarter and a year). It offers every interval the broker lists, even one outside the presets (Fyers' 20m), and the presets the chart can build, so the list is broker-dependent. The broker serves the ones `/api/v1/intervals` lists (its `BrokerData.timeframe_map`). openalgo-charts builds the rest from the largest native interval that divides them. Natives of `1m 3m 5m 10m 15m 30m 1h 2h D` give 17 intervals: those plus 2m from 1m, 45m from 15m, 3h from 1h, 4h from 2h, and W, M, Q and Y from D. The probe prints the list for the logged-in broker.
 - How far back the chart loads is `lookbackDays` in `frontend/src/lib/trading/intervals.ts`: 1m 7 days, up to 5m 30, up to 15m 60, other minutes 120, hours 180, D three years, W five, M ten, Q about ten, Y thirty. A built interval fetches its source over the built interval's range, so 2m reads 30 days of 1m, 45m reads 120 days of 15m and Y reads 30 years of D.
-- **"Unknown source candle boundaries"**: a built interval refuses the whole series when one source bar lies outside the market calendar's session for its day (`market_timings`, plus `market_holidays` and `market_holiday_exchanges` for special sessions). Muhurat counts: its session is only the hours the calendar gives it (2026: 14:20 to 15:30, F&O to 15:40). The fix belongs in the broker's history (`broker/<name>/api/data.py`), keeping bars inside the calendar's session, as Flattrade did in #2482 and TradeSmart in #2568. Never relax the chart. It also appears on every built interval (W, M, Q and Y from D included) of an exchange the market calendar has no hours for (no `market_timings` row: GLOBAL_INDEX, NCDEX), and when the browser's calendar has not loaded: with no calendar the chart cannot place any source bar (`sourceBounds` in `frontend/src/lib/trading/timeframeFeed.ts`). That is not a broker history fault.
+- **"Unknown source candle boundaries"**: a built interval refuses the whole series when one source bar lies outside the market calendar's session for its day (`market_timings`, plus `market_holidays` and `market_holiday_exchanges` for special sessions). Muhurat counts: its session is only the hours the calendar gives it (2026: 14:20 to 15:30, F&O to 15:40). The fix belongs in the broker's history (`broker/<name>/api/data.py`), keeping bars inside the calendar's session. Never relax the chart. It also appears on every built interval (W, M, Q and Y from D included) of an exchange the market calendar has no hours for (no `market_timings` row: GLOBAL_INDEX, NCDEX), and when the browser's calendar has not loaded: with no calendar the chart cannot place any source bar (`sourceBounds` in `frontend/src/lib/trading/timeframeFeed.ts`). That is not a broker history fault.
 - **"History contains an invalid candle"**: any interval refuses a series with one bar where a price is missing or not a number, the high is below the open, close or low, the low is above the open or close, or a volume is present but negative or not a number (`null` included). A zero price is drawn, not refused: the bar runs down to 0 and flattens the scale (TR-06).
 
 ## 1. Probe
@@ -46,7 +46,7 @@ second websocket proxy.
 From `/api/v1/intervals` it works out the menu's intervals (every interval
 the broker lists, and the presets the chart can build from them) and each one's
 source, then reads every source over the widest range the chart reads it
-(TradeSmart: 1m 30 days, 15m 120, 1h 180, D thirty years). It flags bars
+(for example 1m 30 days, 15m 120, 1h 180, D thirty years). It flags bars
 outside the calendar session, candles the chart would refuse as invalid
 (a missing or non-numeric price, a high below the open, close or low, a low
 above the open or close, a negative or non-numeric volume), bars with a zero
@@ -85,7 +85,7 @@ wait 8s, zoom the right price axis `[1380,40,1500,620]`.
 
 ### Every interval
 
-Every interval on every exchange is too many to click (TradeSmart: 17 intervals on 8 exchanges). Use
+Every interval on every exchange is too many to click (17 intervals on 8 exchanges for one broker). Use
 `references/interval-runner.js`:
 
 - The interval is `localStorage['oa-trading-p0-interval']`. The symbol must come from the URL: a saved layout overwrites the stored symbol on reload.
@@ -116,5 +116,5 @@ symbol, interval, exact bar values and the likely file.
 
 ## Findings so far
 
-- 2026-12-04, TradeSmart: everything streamed on all 8 exchanges. 2m failed on NSE, BSE, both indices, BFO and CDS; 45m and 3h on BSE, BSE index and CDS; 4h on CDS. Causes: Muhurat bars outside 14:20 to 15:30 (NSE 1m from 14:05, BSE from 14:13 plus 14:15 bars at 15m and 1h, CDS to 15:39) and BFO's 09:09 to 09:12 pre-open and 15:41 bars; also an untraded weekly USDINR's daily candle with open and low 0. The fix in `broker/tradesmart/api/data.py` (#2568) cleared the out-of-session bars. Shoonya and Zebu run the same broker platform: check them.
-- Historify held RELIANCE 1m with two mid-minute timestamps (11 May 2026, 13:32:20 and 13:44:11), and bars that differ by about a tick from TradeSmart's, most likely downloaded under another broker.
+- 2026-12-04, one broker: everything streamed on all 8 exchanges. 2m failed on NSE, BSE, both indices, BFO and CDS; 45m and 3h on BSE, BSE index and CDS; 4h on CDS. Causes: Muhurat bars outside 14:20 to 15:30 (NSE 1m from 14:05, BSE from 14:13 plus 14:15 bars at 15m and 1h, CDS to 15:39) and BFO's 09:09 to 09:12 pre-open and 15:41 bars; also an untraded weekly USDINR's daily candle with open and low 0. The fix in `broker/tradesmart/api/data.py` (#2568) cleared the out-of-session bars. Shoonya and Zebu run the same broker platform: check them.
+- Historify held RELIANCE 1m with two mid-minute timestamps (11 May 2026, 13:32:20 and 13:44:11), and bars that differ by about a tick from that broker's, most likely downloaded under another broker.

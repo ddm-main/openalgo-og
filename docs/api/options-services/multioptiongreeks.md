@@ -31,7 +31,7 @@ curl -X POST 'http://127.0.0.1:5000/api/v1/multioptiongreeks' \
 | `interest_rate` | No | Common annualized rate from 0 to 100 percent |
 | `expiry_time` | No | Common expiry time in `HH:MM` form |
 
-Each `symbols` item requires `symbol` and `exchange`. Valid exchanges are `NFO`, `BFO`, `CDS`, `MCX`, and `CRYPTO`. Optional `underlying_symbol` and `underlying_exchange` override underlying resolution for that item.
+Each `symbols` item requires `symbol` and `exchange`. Valid exchanges are `NFO`, `BFO`, `CDS`, and `MCX`. Optional `underlying_symbol` and `underlying_exchange` override underlying resolution for that item.
 
 ## Response
 

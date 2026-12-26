@@ -178,7 +178,7 @@ CREATE INDEX idx_created_at ON pending_orders(created_at);
 | optionsmultiorder | Multi-leg options orders |
 | placegttorder | GTT placement for brokers with a GTT module |
 
-Approval dispatch in `services/pending_order_execution_service.py` handles all seven queued API types. Single orders retain their broker order ID, batch and multi-leg orders retain child order IDs with `open` or `partial` execution state, and GTT placement retains the broker trigger ID. The GTT service capability gate returns HTTP 501 for unsupported brokers; Angel One, Dhan, Fyers, Rupeezy, Upstox and Zerodha currently provide GTT modules.
+Approval dispatch in `services/pending_order_execution_service.py` handles all seven queued API types. Single orders retain their broker order ID, batch and multi-leg orders retain child order IDs with `open` or `partial` execution state, and GTT placement retains the broker trigger ID. The GTT service capability gate returns HTTP 501 for unsupported brokers; Angel One, Dhan, Fyers, Upstox and Zerodha currently provide GTT modules.
 
 The committed `pending_orders` row is the authoritative queue result. Socket.IO notification is best-effort: if background notification startup fails, the error is logged and the already-created order still returns a successful queue response.
 

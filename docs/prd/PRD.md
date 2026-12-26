@@ -157,46 +157,20 @@ The product purpose is to let a local trader connect a broker session, issue nor
 
 ## Broker Support
 
-Current broker count is 40, including Rupeezy and Sahi added in October 2026, Nuvama in November 2026 and CoinDCX in December 2026. Broker support is plugin-based and loaded from `broker/*/plugin.json`. Live GTT modules are present for Angel One, Dhan, Fyers, Rupeezy, Upstox and Zerodha; each broker retains its own supported trigger/product semantics. Trace: `broker/*/plugin.json`; BDD: `docs/bdd/broker_sessions.feature`, `docs/bdd/gtt_orders.feature`.
+Current broker count is 10. Broker support is plugin-based and loaded from `broker/*/plugin.json`. Live GTT modules are present for Angel One, Dhan, Fyers, Upstox and Zerodha; each broker retains its own supported trigger/product semantics. Trace: `broker/*/plugin.json`; BDD: `docs/bdd/broker_sessions.feature`, `docs/bdd/gtt_orders.feature`.
 
-| Broker key | Plugin name | Type | Leverage config | Exchanges |
-|---|---|---|---|---|
-| aliceblue | aliceblue | IN_stock | false | NSE, BSE, NFO, BFO, CDS, BCD, MCX, NSE_INDEX, BSE_INDEX |
-| angel | angel | IN_stock | false | NSE, BSE, NFO, BFO, CDS, MCX, NSE_INDEX, BSE_INDEX, MCX_INDEX |
-| arrow | arrow | IN_stock | false | NSE, BSE, NFO, BFO, CDS, BCD, MCX, NSE_INDEX, BSE_INDEX |
-| compositedge | compositedge | IN_stock | false | NSE, BSE, NFO, BFO, CDS, MCX, NSE_INDEX, BSE_INDEX |
-| definedge | DefinedGe Securities | IN_stock | false | NSE, BSE, NFO, BFO, CDS, MCX, NSE_INDEX, BSE_INDEX |
-| deltaexchange | deltaexchange | crypto | true | CRYPTO |
-| dhan | dhan | IN_stock | false | NSE, BSE, NFO, BFO, CDS, BCD, MCX, NSE_INDEX, BSE_INDEX |
-| dhan_sandbox | dhan_sandbox | IN_stock | false | NSE, BSE, NFO, BFO, CDS, BCD, MCX, NSE_INDEX, BSE_INDEX |
-| firstock | Firstock | IN_stock | false | NSE, BSE, NFO, BFO, NSE_INDEX |
-| fivepaisa | fivepaisa | IN_stock | false | NSE, BSE, NFO, BFO, CDS, MCX, NSE_INDEX, BSE_INDEX |
-| fivepaisaxts | 5paisa (XTS) | IN_stock | false | NSE, BSE, NFO, BFO, NSE_INDEX, BSE_INDEX |
-| flattrade | Flattrade | IN_stock | false | NSE, BSE, NFO, BFO, CDS, MCX, NSE_INDEX, BSE_INDEX |
-| fyers | fyers | IN_stock | false | NSE, BSE, NFO, BFO, CDS, MCX, NSE_INDEX, BSE_INDEX |
-| groww | groww | IN_stock | false | NSE, BSE, NFO, BFO, NSE_INDEX, BSE_INDEX |
-| ibulls | IBulls | IN_stock | false | NSE, BSE, NFO, BFO, MCX, NSE_INDEX, BSE_INDEX |
-| iifl | IIFL | IN_stock | false | NSE, BSE, NFO, BFO, CDS, MCX, NSE_INDEX, BSE_INDEX |
-| iiflcapital | iiflcapital | IN_stock | false | NSE, BSE, NFO, BFO, CDS, BCD, MCX, NSE_INDEX, BSE_INDEX |
-| indmoney | indmoney | IN_stock | false | NSE, BSE, NFO, BFO, NSE_INDEX, BSE_INDEX |
-| jainamxts | jainamxts | IN_stock | false | NSE, BSE, NFO, BFO, NSE_INDEX, BSE_INDEX |
-| kotak | Kotak | IN_stock | false | NSE, BSE, NFO, BFO, CDS, MCX, NSE_INDEX, BSE_INDEX |
-| motilal | motilal | IN_stock | false | NSE, BSE, NFO, BFO, CDS, MCX, NSE_INDEX, BSE_INDEX |
-| mstock | mstock | IN_stock | false | NSE, BSE, NFO, BFO, CDS, NSE_INDEX, BSE_INDEX |
-| nubra | nubra | IN_stock | false | NSE, BSE, NFO, BFO, NSE_INDEX, BSE_INDEX |
-| paytm | paytm | IN_stock | false | NSE, BSE, NFO, BFO, NSE_INDEX, BSE_INDEX |
-| pocketful | pocketful | IN_stock | false | NSE, BSE, NFO, BFO, MCX, NSE_INDEX, BSE_INDEX |
-| rmoney | RMoney | IN_stock | false | NSE, BSE, NFO, BFO, NSE_INDEX, BSE_INDEX |
-| rupeezy | rupeezy | IN_stock | false | NSE, BSE, NFO, BFO, MCX, NSE_INDEX, BSE_INDEX |
-| sahi | sahi | IN_stock | false | NSE, BSE, NFO, BFO, NSE_INDEX, BSE_INDEX |
-| samco | samco | IN_stock | false | NSE, BSE, NFO, BFO, CDS, MCX, NSE_INDEX, BSE_INDEX |
-| shoonya | Shoonya | IN_stock | false | NSE, BSE, NFO, BFO, CDS, MCX, NSE_INDEX, BSE_INDEX |
-| tradejini | Tradejini | IN_stock | false | NSE, BSE, NFO, BFO, CDS, BCD, MCX, NSE_INDEX, BSE_INDEX |
-| tradesmart | TradeSmart | IN_stock | false | NSE, BSE, NFO, BFO, CDS, MCX, NSE_INDEX, BSE_INDEX |
-| upstox | upstox | IN_stock | false | NSE, BSE, NFO, BFO, CDS, BCD, MCX, NSE_INDEX, BSE_INDEX, GLOBAL_INDEX |
-| wisdom | Wisdom Capital (XTS) | IN_stock | false | NSE, BSE, NFO, BFO, CDS, MCX, NSE_INDEX, BSE_INDEX |
-| zebu | Zebu | IN_stock | false | NSE, BSE, NFO, BFO, CDS, MCX, NSE_INDEX |
-| zerodha | zerodha | IN_stock | false | NSE, BSE, NFO, BFO, CDS, MCX, NCO, NSE_INDEX, BSE_INDEX, MCX_INDEX, GLOBAL_INDEX |
+| Broker key | Plugin name | Type | Exchanges |
+|---|---|---|---|
+| angel | angel | IN_stock | NSE, BSE, NFO, BFO, CDS, MCX, NSE_INDEX, BSE_INDEX, MCX_INDEX |
+| dhan | dhan | IN_stock | NSE, BSE, NFO, BFO, CDS, BCD, MCX, NSE_INDEX, BSE_INDEX |
+| dhan_sandbox | dhan_sandbox | IN_stock | NSE, BSE, NFO, BFO, CDS, BCD, MCX, NSE_INDEX, BSE_INDEX |
+| fyers | fyers | IN_stock | NSE, BSE, NFO, BFO, CDS, MCX, NSE_INDEX, BSE_INDEX |
+| hdfcsecurities | hdfcsecurities | IN_stock | NSE, BSE, NFO, BFO, CDS, MCX, NSE_INDEX, BSE_INDEX |
+| hdfcsky | hdfcsky | IN_stock | NSE, BSE, NFO, BFO, CDS, MCX, NSE_INDEX, BSE_INDEX |
+| kotak | Kotak | IN_stock | NSE, BSE, NFO, BFO, CDS, MCX, NSE_INDEX, BSE_INDEX |
+| shoonya | Shoonya | IN_stock | NSE, BSE, NFO, BFO, CDS, MCX, NSE_INDEX, BSE_INDEX |
+| upstox | upstox | IN_stock | NSE, BSE, NFO, BFO, CDS, BCD, MCX, NSE_INDEX, BSE_INDEX, GLOBAL_INDEX |
+| zerodha | zerodha | IN_stock | NSE, BSE, NFO, BFO, CDS, MCX, NCO, NSE_INDEX, BSE_INDEX, MCX_INDEX, GLOBAL_INDEX |
 
 ## Market Data And WebSocket Capabilities
 
@@ -242,7 +216,7 @@ OpenAlgo is configured as a self-hosted application with session routes and API-
 - Broker-specific response payload shapes are not exhaustively verified for all 40 brokers.
 - Static route inventory may differ from runtime registration when Remote MCP is disabled or `frontend/dist` is absent.
 - `HISTORIFY_DATABASE_URL` in `.sample.env` and `HISTORIFY_DATABASE_PATH` in implementation need review before one env var is documented as authoritative.
-- `docs/broker-integration-guide.md`, the code inventory, and `.sample.env` must stay aligned on the current 40 plugin directories.
+- The code inventory and `.sample.env` must stay aligned on the 10 plugin directories.
 - Blueprint-route BDD coverage remains representative rather than one scenario per route. The RESTX method/path inventory and broker-plugin inventory are explicitly covered by scenario outlines.
 - `/pnltracker/legacy` references a template that is absent from the current source tree and is not a supported fallback UI.
 - Telegram REST webhook dispatch and broadcast fan-out are registered placeholders, not completed delivery paths.

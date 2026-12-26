@@ -246,7 +246,7 @@ Supported actions are `authenticate`, `subscribe`, `unsubscribe`, `unsubscribe_a
 
 ### Exchanges
 
-`NSE`, `BSE`, `NFO`, `BFO`, `CDS`, `BCD`, `MCX`, `NCDEX`, `NCO`, `NSE_INDEX`, `BSE_INDEX`, `MCX_INDEX`, `GLOBAL_INDEX`, and `CRYPTO` are recognized by the shared validation constants. Broker capability metadata determines which subset is usable for the active broker.
+`NSE`, `BSE`, `NFO`, `BFO`, `CDS`, `BCD`, `MCX`, `NCDEX`, `NCO`, `NSE_INDEX`, `BSE_INDEX`, `MCX_INDEX` and `GLOBAL_INDEX` are recognized by the shared validation constants. Broker capability metadata determines which subset is usable for the active broker.
 
 ### Products And Price Types
 
@@ -256,7 +256,7 @@ Supported actions are `authenticate`, `subscribe`, `unsubscribe`, `unsubscribe_a
 | Price type | `MARKET`, `LIMIT`, `SL`, `SL-M` |
 | Action | `BUY`, `SELL` (lowercase is normalized by order schemas) |
 
-Regular order, smart-order, basket, split, and modify schemas accept numeric quantities. Fractional quantities are allowed only for `CRYPTO`; non-crypto quantities must be whole numbers. Options order quantities remain positive integers.
+Regular order, smart-order, basket, split, and modify schemas accept numeric quantities. Quantities must be whole numbers; a fractional value is refused. Options order quantities remain positive integers.
 
 ## Response And Status Conventions
 

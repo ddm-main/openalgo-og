@@ -19,7 +19,7 @@ Setup
 - Use the origin of the current tab (for example http://127.0.0.1:5000) as <ORIGIN> everywhere below. If the tab is not on /trading, open <ORIGIN>/trading. If it redirects to /login, stop and ask me to sign in.
 - Before changing anything, record what the chart shows now: the symbol and exchange in the toolbar, and the value of localStorage key oa-trading-p0-interval (it may be absent). You put these back at the end.
 - Read the broker badge in the top-right toolbar.
-- Find the exchanges the broker supports: open the symbol search and note the segment chips it shows (Index, Cash, F&O, Currency, Commodity, Crypto). The chips name segments, not exchanges, so take each segment's exchanges from the samples below (Cash: NSE, BSE; F&O: NFO, BFO; Currency: CDS, BCD; Commodity: MCX, NCDEX, NCO; Index: the _INDEX exchanges), or ask me for the supported_exchanges list in broker/<name>/plugin.json. Every exchange needs at least one sample; an exchange you cannot find a tradeable symbol for is reported as untested, never as passing.
+- Find the exchanges the broker supports: open the symbol search and note the segment chips it shows (Index, Cash, F&O, Currency, Commodity). The chips name segments, not exchanges, so take each segment's exchanges from the samples below (Cash: NSE, BSE; F&O: NFO, BFO; Currency: CDS, BCD; Commodity: MCX, NCDEX, NCO; Index: the _INDEX exchanges), or ask me for the supported_exchanges list in broker/<name>/plugin.json. Every exchange needs at least one sample; an exchange you cannot find a tradeable symbol for is reported as untested, never as passing.
 - Load each symbol directly: <ORIGIN>/trading?symbol=<SYMBOL>&exchange=<EXCHANGE>
 
 Samples (replace expiries with the nearest live ones)
@@ -31,13 +31,13 @@ Samples (replace expiries with the nearest live ones)
 - BFO: nearest SENSEX future
 - CDS: nearest monthly USDINR future (weekly contracts are often untraded)
 - MCX: nearest CRUDEOIL future, a GOLDM future
-- Any other supported exchange (BCD, NCDEX, NCO, MCX_INDEX, GLOBAL_INDEX, CRYPTO and so on): its most liquid contract, or the nearest future, from the symbol search.
+- Any other supported exchange (BCD, NCDEX, NCO, MCX_INDEX, GLOBAL_INDEX and so on): its most liquid contract, or the nearest future, from the symbol search.
 
 For each symbol
 1. Move the mouse off the chart, onto the bottom status bar. The header OHLC follows the bar under the pointer, so a pointer over the chart gives false readings.
 2. Wait 5 seconds. Confirm candles render, the header shows the right symbol and exchange, and there is no "Could not load" or "invalid candle" message. "No data for <symbol> on 1m" is fine for a contract with no volume and no open interest.
 3. Read the live price label on the right price axis. Read it again 8 to 10 seconds later. It should change, or a new bar should form. A thinly traded contract (BSE equity, BFO, weekly CDS) may not move, and nothing moves outside market hours; say so instead of failing it.
-4. Check every interval the timeframe dropdown offers (it depends on the broker; for TradeSmart: 1m 2m 3m 5m 10m 15m 30m 45m 1h 2h 3h 4h D W M Q Y; Q and Y are a quarter and a year). The interval can be set with localStorage key oa-trading-p0-interval and a reload. An "Unknown source candle boundaries" message means a bar outside the market session in the history the chart builds that interval from.
+4. Check every interval the timeframe dropdown offers (it depends on the broker; for example: 1m 2m 3m 5m 10m 15m 30m 45m 1h 2h 3h 4h D W M Q Y; Q and Y are a quarter and a year). The interval can be set with localStorage key oa-trading-p0-interval and a reload. An "Unknown source candle boundaries" message means a bar outside the market session in the history the chart builds that interval from.
 5. On D, look for a candle that runs down to 0, which flattens the whole price scale.
 6. Check the browser console for errors.
 

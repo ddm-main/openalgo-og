@@ -138,7 +138,7 @@ A gthread broker-queue refusal returns `429` before sending. See [response and r
   - Futures: `NIFTY25AUG26FUT`
   - Options: `NIFTY25AUG2625000CE`
 - Use **MIS** for intraday, **CNC** for equity delivery, **NRML** for F&O overnight positions
-- Fractional quantities are accepted only when `exchange` is `CRYPTO`. Other exchanges reject fractional values during schema validation.
+- Quantities must be whole numbers; a fractional value is refused.
 
 ---
 

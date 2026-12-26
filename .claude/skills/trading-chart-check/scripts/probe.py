@@ -60,8 +60,6 @@ PRESETS = [
     "D", "W", "M", "Q", "Y",
 ]  # fmt: skip
 CALENDAR_SOURCE = {"W": ("D",), "M": ("D",), "Q": ("M", "D"), "Y": ("M", "D")}
-# Calendars that trade every day: no weekend rule.
-ALWAYS_OPEN = {"CRYPTO"}
 # Index exchanges use their cash market's session in the market calendar.
 CALENDAR_OF = {"NSE_INDEX": "NSE", "BSE_INDEX": "BSE", "MCX_INDEX": "MCX"}
 INDICES = {
@@ -186,7 +184,7 @@ def _lookup_session(
             datetime.fromtimestamp(row[1] / 1000, IST),
             datetime.fromtimestamp(row[2] / 1000, IST),
         )
-    if cal not in timings or (t.weekday() >= 5 and cal not in ALWAYS_OPEN):
+    if cal not in timings or t.weekday() >= 5:
         return None
     mid = t.replace(hour=0, minute=0, second=0, microsecond=0)
     s, e = timings[cal]

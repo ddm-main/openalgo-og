@@ -126,9 +126,7 @@ API key and the channel switched on at `/alerts`:
 | Slack | `POST /api/v1/slack/notify` | [Slack](api/slack-services/notify.md) |
 | Discord | `POST /api/v1/discord/notify` | [Discord](api/discord-services/notify.md) |
 
-All four are listed in the API Playground (`/playground`) for stock brokers.
-The crypto broker collection does not list the messaging endpoints yet, but
-they work the same way from any broker.
+All four are listed in the API Playground (`/playground`).
 
 ## Chart alerts on /trading
 

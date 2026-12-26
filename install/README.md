@@ -45,12 +45,9 @@ Broker Configuration shows it when you choose the broker.
 
 - Supported brokers:
   ```
-  fivepaisa, fivepaisaxts, aliceblue, angel, arrow, compositedge, definedge, deltaexchange, dhan, dhan_sandbox,
-  firstock, flattrade, fyers, groww, hdfcsky, ibulls, iifl, iiflcapital, indmoney, jainamxts, kotak, motilal,
-  mstock, nubra, nuvama, paytm, pocketful, rmoney, rupeezy, sahi, samco, shoonya, tradejini, tradesmart, upstox, wisdom, zebu, zerodha
+  angel, dhan, dhan_sandbox, fyers, hdfcsecurities, hdfcsky, kotak, shoonya, upstox, zerodha
   ```
-- Keep your broker's API key and secret at hand for that step. XTS brokers also need market data credentials:
-  - `fivepaisaxts`, `compositedge`, `ibulls`, `iifl`, `jainamxts`, `rmoney`, `wisdom`
+- Keep your broker's API key and secret at hand for that step.
 
 ## Installation Steps
 

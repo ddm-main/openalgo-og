@@ -92,7 +92,6 @@ each order. Set either to 0 to leave it out.
 | Equity intraday | 20 per order or 0.1%, whichever is lower |
 | Futures (equity, currency, commodity) | 20 per order or 0.03%, whichever is lower |
 | Options (equity, currency, commodity) | 20 per order |
-| Crypto | Nothing until you enter your venue's fee |
 
 STT or CTT, exchange transaction charges, SEBI fees, stamp duty and GST are added
 at the published rates. They are the same at every broker and cannot be changed.

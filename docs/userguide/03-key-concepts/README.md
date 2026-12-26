@@ -57,7 +57,7 @@ http://your-server:5000/api/v1/placeorder
 **Characteristics**:
 - Lifetime is controlled by the broker and adapter
 - Indian broker sessions normally require daily reauthentication; OpenAlgo's default daily expiry is 03:00 IST
-- Reconnect from Select Broker when the token expires; a crypto broker can have different session rules
+- Reconnect from Select Broker when the token expires
 
 ### 5. Symbol Format
 
@@ -291,7 +291,5 @@ Qty    Price    |    Price    Qty
 | LTP | Latest stock price |
 
 ---
-
-**Previous**: [02 - Why Build with OpenAlgo](../02-why-build-with-openalgo/README.md)
 
 **Next**: [03 - System Requirements](../03-system-requirements/README.md)

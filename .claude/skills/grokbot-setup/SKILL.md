@@ -41,7 +41,6 @@ reference, doc or skill the table below names for the task.
 | Build a no-code workflow, webhook-to-order flow | Skill `flow-builder`; `docs/prompt/flow-import-format.md` |
 | Multi-leg options strategy with risk rules | `docs/prompt/strategy_rms_documentation.md`, `docs/api/strategy-services/` |
 | TradingView, ChartInk, Amibroker, MCP, Telegram, WhatsApp | Knowledge section 15; `docs/userguide/` (16-23), `docs/mcp-tool-reference.md` |
-| Crypto (Delta Exchange) symbols or setup | `docs/prompt/crypto-symbol-format.md`; brokers.md Delta row |
 | Trade Live, or asks about static IP | Section 8 below; knowledge section 5 |
 | Change OpenAlgo's own code | `CLAUDE.md`, then `broker-integration`, `fd-audit`, `react-audit` (any change under `frontend/src`), `verify`, `version-bump` as they apply |
 | Historify bulk watchlist, daily schedule, backfill, verify | [references/historify.md](references/historify.md) |
@@ -99,7 +98,7 @@ Ask for these up front, each through a secure form:
    broker's login asks for every day (user ID, password or PIN, and the **TOTP
    secret**, the base32 setup key shown when TOTP was enrolled, not a 6-digit code).
 
-If the broker's login uses an SMS or email OTP (Nubra, Definedge), automation is
+If the broker's login uses an SMS or email OTP, automation is
 not possible; say so before the user spends time on it.
 
 ## 2. Install
@@ -165,19 +164,10 @@ See [references/install-and-run.md](references/install-and-run.md).
 
 ## 5. Connecting the broker
 
-**Indian brokers** expire their sessions daily at about 3:00 AM IST
+Brokers expire their sessions daily at about 3:00 AM IST
 (`SESSION_EXPIRY_TIME = '03:00'`), so they must be connected once every day and
-the 7:00 AM IST routine below applies to them only. **Crypto brokers** (Delta
-Exchange) run 24/7: OpenAlgo reads the broker type from the plugin
-(`broker/deltaexchange/plugin.json`) and skips the daily logout by itself while a
-crypto broker is logged in (`utils/session.py`). Leave `DISABLE_SESSION_EXPIRY`
-at `'false'` and `CRYPTO_MASTER_CONTRACT_CUTOFF_TIME` at its default: forcing the
-flag to `'true'` would also stop the 3:00 AM logout for an Indian broker logged
-in later. Connect once and do not create a daily login routine. If the dashboard
-later shows a crypto broker disconnected, tell the user and reconnect when they
-ask. The "Market" and "Daily login needed" columns in
-[references/brokers.md](references/brokers.md) say which case a broker is. Two
-modes:
+the 7:00 AM IST routine below exists. Leave `DISABLE_SESSION_EXPIRY`
+at `'false'`. Two modes:
 
 **Manual (any broker).** Whenever the user asks, open OpenAlgo in the box browser,
 log in, go to `/broker`, find the broker's card (search box at the top) and click
@@ -208,9 +198,8 @@ shown in Live mode and the master contract downloading.
 Which brokers fit which mode, from the docs and the plugin code, is in the
 "Daily login needed" and "TOTP automation" columns of
 [references/brokers.md](references/brokers.md). Brokers that log in with key and
-secret alone (the XTS family, Groww, Samco, Dhan Sandbox) need no TOTP: the
-daily routine only clicks **Login with <Broker name>**. Delta Exchange also logs
-in with key and secret alone, and needs no daily routine at all.
+secret alone (Dhan Sandbox) need no TOTP: the
+daily routine only clicks **Login with <Broker name>**.
 
 ## 6. Secrets handling
 
@@ -256,8 +245,7 @@ the TTY-wrapped app. Steps and routine prompt:
   charts, indicators, scanners, backtests, Flow and Python strategies in Sandbox
   mode (1 Crore sandbox capital).
 - **Brokers that whitelist all API calls, not only orders,** may fail even to log
-  in or fetch data from the box. The docs say this for IIFL Capital, Tradejini and
-  TradeSmart; see the notes column in the brokers table.
+  in or fetch data from the box. See the notes column in the brokers table.
 
 ## 9. Verification checklist
 
@@ -272,7 +260,7 @@ Run all of these before telling the user setup is done:
 - [ ] `/dashboard` shows the broker connected and the master contract loaded
 - [ ] `POST /api/v1/ping` with the API key returns `pong` and the broker name
 - [ ] A read-only SDK call works, for example a RELIANCE NSE quote
-- [ ] Indian broker: daily login routine (if chosen) created for 7:00 AM IST every day, tested once by logging out and running it. Crypto broker: no daily routine created
+- [ ] Daily login routine (if chosen) created for 7:00 AM IST every day, tested once by logging out and running it.
 - [ ] Weekly upgrade routine created for Sunday 6:00 AM IST
 - [ ] The user has been told about the static IP limit for Live orders
 

@@ -60,8 +60,8 @@ docs/releases/version-<x.y.z.w>-released.md   <- the user-facing half
 docs/CHANGELOG.md                              <- the Unreleased section becomes the stanza
 ```
 
-Create `docs/releases/version-<x.y.z.w>-released.md` following the existing
-files in that directory. The established structure:
+Create `docs/releases/version-<x.y.z.w>-released.md` (this copy keeps no older
+ones, so create the folder first). The established structure:
 
 1. `# Version <x.y.z.w> Released` and `**Date: <Nth Month Year>**`
 2. A one-paragraph bold summary naming the release theme

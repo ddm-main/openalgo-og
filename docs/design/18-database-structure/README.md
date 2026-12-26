@@ -27,7 +27,7 @@ The sample environment currently names `HISTORIFY_DATABASE_URL`, while `database
 |---|---|
 | `auth_db.py`, `user_db.py` | Broker auth, API keys, active sessions, login audit, local user |
 | `broker_keys_db.py` | Encrypted per-broker application keys and one-use pending-login digests |
-| `settings_db.py`, `leverage_db.py` | Analyzer and application settings |
+| `settings_db.py` | Analyzer and application settings |
 | `chartink_db.py`, `flow_db.py` | Automation definitions and executions |
 | `action_center_db.py` | Pending semi-auto requests and approval outcome |
 | `market_calendar_db.py`, `qty_freeze_db.py` | Exchange calendar and freeze quantities |

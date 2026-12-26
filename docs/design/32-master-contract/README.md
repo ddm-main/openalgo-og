@@ -6,7 +6,7 @@ Master contracts contain symbol mappings between OpenAlgo's standardized format 
 
 ## Architecture Diagram
 
-> **In short:** Master contract download: a login, Force Download or the refresh at the cutoff leads to a check for a missing or stale symbol list (first run, broker change, new day or a download before the 08:00 IST cutoff, 00:00 UTC for crypto). A stale list is downloaded in a background thread into symtoken and the memory cache, a login whose symbols are already in memory keeps them, and a download that finishes before the cutoff schedules the refresh at the cutoff
+> **In short:** Master contract download: a login, Force Download or the refresh at the cutoff leads to a check for a missing or stale symbol list (first run, broker change, new day or a download before the 08:00 IST cutoff). A stale list is downloaded in a background thread into symtoken and the memory cache, a login whose symbols are already in memory keeps them, and a download that finishes before the cutoff schedules the refresh at the cutoff
 
 ## Download Process
 
@@ -96,7 +96,7 @@ def master_contract_download():
 │ lotsize        │ Integer    │ Lot size                              │
 │ instrumenttype │ String     │ EQ, FUT, CE, PE, INDEX                │
 │ tick_size      │ Float      │ Minimum price tick                    │
-│ contract_value │ Float      │ Contract multiplier, crypto contracts │
+│ contract_value │ Float      │ Contract multiplier                   │
 └────────────────┴────────────┴───────────────────────────────────────┘
 ```
 
@@ -315,10 +315,8 @@ for the whole day costs more than one slow minute.
 | Env Variable | Default in code | Timezone | Applies to |
 |--------------|-----------------|----------|------------|
 | `MASTER_CONTRACT_CUTOFF_TIME` | `08:00` | IST | Indian exchange brokers |
-| `CRYPTO_MASTER_CONTRACT_CUTOFF_TIME` | `00:00` | UTC | Crypto brokers in `CRYPTO_BROKERS` |
 
-`CRYPTO_BROKERS` is defined in `utils/constants.py` and currently contains
-`coindcx` and `deltaexchange`. The format for both variables is `HH:MM` in 24-hour form.
+The format is `HH:MM` in 24-hour form.
 
 ```python
 # utils/auth_utils.py

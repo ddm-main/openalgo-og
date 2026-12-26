@@ -129,9 +129,9 @@ stays on the selected candle while prices continue updating. If the forming bar
 has no OI, its reading is absent; the terminal does not carry a historical level
 forward as a live observation.
 
-Capability comes from instrument metadata and known exchange segments. Cash,
-index and crypto spot instruments suppress placeholder history OI. Futures,
-options and perpetual futures retain supplied readings. An unclassified
+Capability comes from instrument metadata and known exchange segments. Cash
+and index instruments suppress placeholder history OI. Futures and options
+retain supplied readings. An unclassified
 instrument's capability stays unknown. The readout switch is disabled for an
 unsupported instrument while retaining your preference for the next supported
 one. Capability says whether OI applies, not whether the broker supplies it on
@@ -494,9 +494,7 @@ red. An instrument sitting exactly on its previous close reads `0.00` and
 no price has arrived, or there is no previous close to measure from.
 
 Prices and moves are shown to the paisa, and currency contracts on CDS and BCD
-to four decimals. An instrument quoted finer than that elsewhere (some crypto
-contracts) is still shown to two decimals here, so its Chg can read `0.00`
-while its Chg% shows the move.
+to four decimals.
 
 When the panel is too narrow for a name and its exchange, the exchange gives
 way first and the name is shortened last. Hold the pointer over a row to read

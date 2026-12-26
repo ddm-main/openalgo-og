@@ -199,7 +199,7 @@ Indian grouping with the instrument's decimals, at least two (24,191.00), and
 four on the currency segments CDS and BCD (83.2525, and 0.1475 on an option).
 The chart spec carries the master contract's `tick_size`
 (`candles_card.master_tick`), which wins over the exchange's. With no tick
-(CRYPTO without one in the master) the reference price gives the decimals it
+in the master contract the reference price gives the decimals it
 is written with, at least two (2.1234), and a price under one keeps at least
 four significant digits, at most eight decimals (0.00001234). `fmtShownPrice` and `quoteTick` in `lib/trading/format.ts` are
 shared with the cards; the terminal's `fmtPrice`, which also snaps orders to a

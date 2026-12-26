@@ -175,9 +175,7 @@ Under eventlet and on the dev server the pacer sleeps as before. See Step 5b in
 
 ## Where the limiter must be applied
 
-Eleven plugins have a dedicated `api/rate_limiter.py` (aliceblue, definedge,
-deltaexchange, fyers, groww, iiflcapital, indmoney, rupeezy, sahi, tradesmart,
-upstox), flattrade has `api/rate_limit.py`, and dhan keeps it inline.
+Fyers and Upstox have a dedicated `api/rate_limiter.py`, and dhan keeps it inline.
 Either is fine — what matters is that **every** call path goes through it,
 including `api/order_api.py` and `api/funds.py` when the broker uses a single
 global quota. A limiter that only guards `data.py` does not help when order

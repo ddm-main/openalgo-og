@@ -781,10 +781,8 @@ first browser request after the boundary):
 - `utils/session.py`: `is_session_valid()` compares the cookie's `login_time`
   with the most recent boundary (`_todays_rollover_boundary`,
   `last_rollover_boundary`) and returns True without that check when
-  `is_session_expiry_disabled()` is True: `DISABLE_SESSION_EXPIRY` set, or the
-  logged-in broker's `plugin.json` says `crypto` (Delta Exchange), whose
-  markets run around the clock. `get_session_expiry_time()` gives a crypto
-  login a year-long cookie.
+  `is_session_expiry_disabled()` is True: `DISABLE_SESSION_EXPIRY` set.
+  `get_session_expiry_time()` then gives a login a year-long cookie.
 - `app.py`, `check_session_expiry` (an `app.before_request`): skips every
   path under `/api/` (and static files and a few public routes); for any other
   request whose cookie says `logged_in` and fails `is_session_valid()`, it
@@ -835,8 +833,8 @@ and the broker session:
   with 1012 again when the broker logs in; then authenticated and streaming on
   reconnect.
 - Refresh keeps working across 03:00, so the app needs no re-approval.
-- Crypto installs never run the logout (`is_session_expiry_disabled()`), so
-  devices are unaffected there, as API-key clients are.
+- Installs with the daily logout turned off never run it
+  (`is_session_expiry_disabled()`), so devices are unaffected there, as API-key clients are.
 
 ## REST API: Bearer next to the API key
 
@@ -1484,7 +1482,7 @@ defaults):
   unchanged. Its signing key also signs device tokens; with MCP off the key is
   still created at startup; the emergency key replacement also ends MCP access
   tokens early.
-- Daily logout and crypto installs: unchanged; devices are independent of
+- Daily logout, on or off: unchanged; devices are independent of
   both.
 - Database: four new tables (and `oauth_signing_keys` where missing). An older
   OpenAlgo ignores them; a downgrade leaves devices unable to sign in.
@@ -1617,7 +1615,7 @@ declined alerts; findings that assumed either were re-evaluated.
 | I-6 Device socket must fail closed | Auth kind and device state recorded with `user_mapping` before broker steps; rollback on non-broker failure; unknown kind refused; checks at dispatch on the derived action; no method switch |
 | I-7 Digests and keys not bound to the pepper | HMAC-SHA256 under an HKDF key from the pepper for every code and token; signing keys trusted only when the key file matches; pepper rotation signs devices out, documented in `rotate_pepper.py` |
 | I-8 Rate limits shared by every client behind a proxy | Key functions on the resolved client, the device-code digest, the refresh-token digest and the session user; a valid refresh can never get a 429 from others' traffic |
-| I-9 Missing tests | Added to the plan: every test the review listed, plus the 03:00 and crypto cases |
+| I-9 Missing tests | Added to the plan: every test the review listed, plus the 03:00 cases |
 | M-1 Clickjacking rests on an operator setting | `frame-ancestors 'none'` and `X-Frame-Options: DENY` on `/device` and `/devices` |
 | M-2 Substituted key written to `order_logs` | `async_log_order` drops `apikey`/`api_key` centrally; tests on error paths and log rows |
 | M-3 `analyzer/toggle` broader than trading | Moved to "not for devices" |

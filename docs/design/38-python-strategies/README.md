@@ -1,6 +1,6 @@
 # 38 - Python Strategies Hosting
 
-Current scheduling contract: the logged-in broker's `plugin.json` controls the offered exchanges. Crypto brokers use `CRYPTO`; stock brokers use Indian exchanges. A CRYPTO schedule may omit `stop_time` (or use empty/null) for continuous operation: no stop job is created and the scheduled start can restart a script that exited. Equal start/stop times are rejected for CRYPTO. Indian-exchange strategies continue to follow the trading calendar and its session controls. The scheduler examples below illustrate the bounded-session path; see the maintained [API reference](../../prd/python-strategies-api-reference.md) for the full contract.
+Current scheduling contract: every strategy has an Indian exchange, a start time and a stop time, and follows that exchange's trading calendar and session controls. A schedule without a stop time, or with an unknown exchange, is refused. The scheduler examples below illustrate the bounded-session path; see the maintained [API reference](../../prd/python-strategies-api-reference.md) for the full contract.
 
 ## Overview
 

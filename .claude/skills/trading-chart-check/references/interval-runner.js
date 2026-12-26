@@ -33,7 +33,7 @@ const SAMPLES = [
   // and CRUDEOIL18DEC26FUT on MCX.
 ];
 // The intervals the timeframe menu offers for this broker: the probe's native
-// plus built lists. These 17 are TradeSmart's. Q and Y are the menu's codes for
+// plus built lists. These 17 are one broker's. Q and Y are the menu's codes for
 // a quarter and a year.
 const INTERVALS = ['1m', '2m', '3m', '5m', '10m', '15m', '30m', '45m',
   '1h', '2h', '3h', '4h', 'D', 'W', 'M', 'Q', 'Y'];

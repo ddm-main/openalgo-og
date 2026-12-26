@@ -23,7 +23,7 @@ Bot's working notes in `/workspace/reference/`
 6. REST API catalog
 7. Python SDK quick reference
 8. WebSocket protocol
-9. Symbols and exchanges (Indian and crypto)
+9. Symbols and exchanges
 10. Order constants, lot sizes, quantity units
 11. `openalgo.ta` indicators
 12. OpenScript essentials
@@ -48,7 +48,7 @@ Bot's working notes in `/workspace/reference/`
 | openalgo-charts | https://openalgo.in/charts; repo `docs/custom-indicators.md`; skill `chart-indicator` |
 | REST API | `docs/api/README.md` and one page per endpoint under `docs/api/` |
 | SDK | `docs/prompt/openalgo python sdk.md` |
-| Symbols, constants, lot sizes | `docs/prompt/symbol-format.md`, `crypto-symbol-format.md`, `order-constants.md`, `LotSize.md` |
+| Symbols, constants, lot sizes | `docs/prompt/symbol-format.md`, `order-constants.md`, `LotSize.md` |
 | WebSocket | `docs/prompt/websockets-format.md`, `websockets-verbose-control.md`, `docs/api/websocket-streaming/` |
 | Flow | `docs/prompt/flow-import-format.md`; skill `flow-builder` |
 | Strategy module and RMS | `docs/prompt/strategy_rms_documentation.md`, `docs/api/strategy-services/` |
@@ -57,7 +57,7 @@ Bot's working notes in `/workspace/reference/`
 | User guide (setup to integrations, 01-32) | `docs/userguide/README.md` |
 | Design docs (30 is the upgrade procedure) | `docs/design/README.md` indexes them (mirrored at docs.openalgo.in `/developers/design-documentation`) |
 | Upgrade and recovery | `upgrade/README.md`, `docs/design/30-upgrade-procedure/README.md` |
-| Releases and changelog | `docs/releases/`, `docs/CHANGELOG.md` |
+| Releases and changelog | `docs/CHANGELOG.md` |
 
 Rule: if a source and this file disagree, the source wins; if docs and the
 installed package disagree, test against the package (section 18).
@@ -66,9 +66,7 @@ installed package disagree, test against the package (section 18).
 
 - Free, open source (AGPL-3.0), self-hosted trading platform: Python Flask
   backend, React 19 frontend. Single user, one broker session per instance.
-- 38 broker plugin folders under `broker/` plus `dhan_sandbox` (39 codes in
-  `VALID_BROKERS`, Nov 2026); docs.openalgo.in counted (Oct 2026) 34 securities brokers, the Dhan
-  sandbox plugin and Delta Exchange (crypto). Credentials per broker:
+- 10 broker plugins under `broker/`, `dhan_sandbox` included. Credentials per broker:
   [brokers.md](brokers.md).
 - Several products in one instance, all sharing one broker session and one
   WebSocket feed: Unified API, Python Strategy Host, Flow, Strategy Module and
@@ -93,7 +91,7 @@ installed package disagree, test against the package (section 18).
 | Request chain | TrafficLogger -> SecurityMiddleware -> CSP -> Flask (CSRF, session) -> API key auth -> service -> broker |
 | Production server | gunicorn, one worker, eventlet by default; gthread opt-in via `OPENALGO_WORKER_CLASS='gthread'` (64 threads) |
 | Dev server | `uv run app.py` (Flask-SocketIO, plain threading); on the box run it under `script` for a TTY |
-| Session expiry | Indian brokers about 3:00 AM IST (`SESSION_EXPIRY_TIME='03:00'`), so only they need the daily login (7:00 AM IST routine on the box); a logged-in crypto broker does not expire, because OpenAlgo reads its type from the plugin (`utils/session.py`); `DISABLE_SESSION_EXPIRY='true'` only forces no expiry for every broker |
+| Session expiry | Indian brokers about 3:00 AM IST (`SESSION_EXPIRY_TIME='03:00'`), so each needs the daily login (7:00 AM IST routine on the box); `DISABLE_SESSION_EXPIRY='true'` turns OpenAlgo's own daily logout off |
 | Secrets | `APP_KEY` (sessions, CSRF), `API_KEY_PEPPER` (password and API key hashing, Fernet KDF input), `FERNET_SALT` (Fernet KDF salt); pepper and salt never change after the account exists |
 | Security stack | Argon2 passwords, Fernet plus PBKDF2 token encryption, TOTP 2FA, rate limits, manual IP ban (security page, route `/logs/security`), CSP/CORS/CSRF, ORM only |
 | Rate limits (`.sample.env`) | `API_RATE_LIMIT` 100/s, `ORDER_RATE_LIMIT` 10/s, `SMART_ORDER_RATE_LIMIT` 10/s, `WEBHOOK_RATE_LIMIT` 100/min, `STRATEGY_RATE_LIMIT` 200/min, login 5/min and 25/hour |
@@ -165,7 +163,7 @@ All under `/api/v1`. JSON body with `apikey` (or `X-API-KEY` header). Responses
 | --- | --- | --- |
 | Orders | `placeorder`, `placesmartorder`, `basketorder`, `splitorder`, `modifyorder`, `cancelorder`, `cancelallorder`, `closeposition` | `strategy, symbol, exchange, action, quantity, pricetype, product, price, trigger_price, disclosed_quantity`; smart adds `position_size` (target net position); split adds `splitsize`; modify needs `orderid` |
 | Options orders | `optionsorder`, `optionsmultiorder` | `underlying` + index exchange, `expiry_date` like `25AUG26`, `offset` ATM/ITMn/OTMn, `option_type`, `strike_int`; multi takes `legs[]` (BUY legs placed first) |
-| GTT | `placegttorder`, `modifygttorder`, `cancelgttorder`, `gttorderbook` | `trigger_type` SINGLE or OCO, `triggerprice_sl`, `triggerprice_tg`, `stoploss`, `target`; CNC/NRML only; live GTT only where the broker ships `broker/<code>/api/gtt_api.py` (Angel One, Dhan, Fyers, IndMoney, Pocketful, Rupeezy, Upstox, Zerodha; any other broker answers 501); Sandbox GTT works for every broker; modify is a full replacement |
+| GTT | `placegttorder`, `modifygttorder`, `cancelgttorder`, `gttorderbook` | `trigger_type` SINGLE or OCO, `triggerprice_sl`, `triggerprice_tg`, `stoploss`, `target`; CNC/NRML only; live GTT only where the broker ships `broker/<code>/api/gtt_api.py` (Angel One, Dhan, Fyers, Upstox, Zerodha; any other broker answers 501); Sandbox GTT works for every broker; modify is a full replacement |
 | Order info | `orderstatus`, `openposition` | `orderid`; `symbol, exchange, product` |
 | Account | `funds`, `margin`, `charges`, `orderbook`, `tradebook`, `positionbook`, `holdings` | `margin` takes `positions[]`; `charges` estimates one order's charges (`docs/api/account-services/charges.md`) |
 | Market data | `quotes`, `multiquotes`, `depth`, `history`, `intervals`, GET `ticker/<symbol>` | `history`: `symbol, exchange, interval, start_date, end_date` (YYYY-MM-DD) |
@@ -244,9 +242,7 @@ Running a script on the box:
   with `orderid, symbol, exchange, action, quantity, price, trigger_price,
   pricetype, product, order_status, filled_quantity, pending_quantity,
   average_price, rejection_reason, mode` (`live` or `analyze`). Pushed for every
-  broker in `_BROKER_FACTORIES` in `services/order_update_service.py` (Groww
-  included, over its NATS feed); 5paisa and Samco are polled every
-  `ORDER_POLL_INTERVAL` seconds; any other broker, HDFC Sky and HDFC Securities
+  broker in `_BROKER_FACTORIES` in `services/order_update_service.py`; any other broker, HDFC Sky and HDFC Securities
   among them, gets no order updates.
 - Server pings every 20 s (`WS_PING_INTERVAL`, `WS_PING_TIMEOUT`);
   unauthenticated sockets closed after `WS_AUTH_GRACE_SECONDS` (15). After any
@@ -285,14 +281,6 @@ Indian rules (`docs/prompt/symbol-format.md`):
 | NCDEX | Commodity (in order constants and Flow) |
 | NCO | NSE commodities F&O (Zerodha) |
 | NSE_INDEX, BSE_INDEX, MCX_INDEX, GLOBAL_INDEX | Indices, quote only |
-| CRYPTO | Crypto (Delta Exchange; venue in `brexchange`) |
-
-Crypto (`docs/prompt/crypto-symbol-format.md`): perpetual `BTCUSDFUT`
-(`instrumenttype PERPFUT`, empty expiry; some comments still say `BTCUSD.P`);
-dated future `BTC28FEB25FUT`; option `BTC28FEB2562000CE` (turbo and synthetic
-map to CE/PE); spot `BTCINR`, `ETHUSDT`; MOVE, IRS, SPREAD, COMBO stay native.
-Products are broker-declared; CNC/NRML/MIS do not apply. Price types MARKET,
-LIMIT, SL, SL-M plus venue flags (`post_only`, `reduce_only`, IOC/FOK/GTC).
 Strike and tick fields are Float today; do not rely on them for exact math.
 
 Master contract (`SymToken`): `symbol, brsymbol, name, exchange, brexchange,
@@ -503,8 +491,7 @@ Use the `openscript` skill to write, validate and install scripts.
 
 - uv for everything (`uv run`, `uv sync`, `uv add`); Python 3.12+.
 - Single user per deployment; server access equals full control.
-- SEBI static IP mandate (April 1, 2026) for API orders; Delta Exchange
-  enforces the same. Indian broker tokens expire about 3:00 AM IST.
+- SEBI static IP mandate (April 1, 2026) for API orders. Indian broker tokens expire about 3:00 AM IST.
 - Trader-facing text: cause and next action, no status codes; "Live" and
   "Sandbox" only; no "arm/armed"; no icons or emojis anywhere.
 - Docs live once in `docs/`; edit the source, never copy it elsewhere.
@@ -535,8 +522,6 @@ Use the `openscript` skill to write, validate and install scripts.
 | `close_all_positions` | an MCP tool name (`docs/mcp-tool-reference.md`) | not an SDK method (the SDK has `closeposition`) | Use `closeposition(strategy=...)` |
 | `API_RATE_LIMIT` default | `docs/api/README.md`: 50 per second | `.sample.env`: 100 per second | Read the user's `.env` |
 | NCO symbols | DDMMMYY rule | examples `ALUMINI26MAYFUT` have no day | Confirm with `search`/`symbol` |
-| Crypto perpetual suffix | some comments `BTCUSD.P` | served form `BTCUSDFUT` | Use `...FUT` |
 | `/tools` count | docs site may lag | README, CLAUDE.md 20 | 20 (registry) |
 | Flow node count | docs.openalgo.in 61 | openalgo.in 53 | Use the type list in section 14 |
-| Broker count | README: 39 plugins | docs.openalgo.in 34 + Dhan sandbox + Delta (Oct 2026); `broker/` and `VALID_BROKERS` agree with README | Use [brokers.md](brokers.md) |
 | Placeholder secrets | `.sample.env`: auto-rotated on first run | install scripts rotate too | Set explicitly before `/setup` anyway |

@@ -105,7 +105,7 @@ curl -X POST http://127.0.0.1:5000/api/v1/modifyorder \
 - The order must be in a **modifiable state** (not in transit)
 - If you need to change action (BUY/SELL), cancel and place a new order
 - For F&O orders, ensure the modified quantity is a valid lot size
-- Fractional quantities are accepted only for `CRYPTO`; non-crypto quantities must be whole numbers.
+- Quantities must be whole numbers; a fractional value is refused.
 - `strategy`, `trigger_price`, and `disclosed_quantity` are schema-required even when the broker does not use their values for the requested modification.
 
 ## Error Scenarios

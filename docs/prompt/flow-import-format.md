@@ -315,7 +315,7 @@ well under a 5-minute candle and half of a 1-minute one, so lower it for a
 **The window narrows the exchange's session, it never reopens it.** A holiday
 or a weekend stays shut whatever `marketHoursStart` and `marketHoursEnd` say,
 because the day is resolved through the platform's own market calendar. Set
-`marketHoursExchange` to what you trade so MCX and CRYPTO inherit their real
+`marketHoursExchange` to what you trade so MCX inherits its real
 hours instead of equity ones.
 
 ### What a node does when something fails
@@ -561,9 +561,9 @@ Fires on a clock schedule.
 | `marketHoursOnly` | boolean | **`false` when the key is absent** | Skip runs outside the trading window. The editor writes `true` into every new schedule node, so a workflow built there is gated. A hand-written or imported JSON that omits the key **runs around the clock**: set it explicitly. |
 | `marketHoursStart` | `"HH:MM"` | `"09:15"` | Start of the window. |
 | `marketHoursEnd` | `"HH:MM"` | `"15:15"` | End of the window. |
-| `marketHoursExchange` | exchange code | `"NSE"` | Which calendar to read. MCX runs to 23:55 and CRYPTO never closes, so this matters for anything but equity. |
+| `marketHoursExchange` | exchange code | `"NSE"` | Which calendar to read. MCX runs to 23:55, so this matters for anything but equity. |
 | `marketHoursOnly` | boolean | **`false` when the key is absent** | Skip runs outside the trading window. The editor writes `true` into every new schedule node, so a workflow built there is gated. A hand-written or imported JSON that omits the key **runs around the clock**: set it explicitly. |
-| `marketHoursExchange` | string | `"NSE"` | Which exchange calendar sets the window. `MCX` runs to 23:55, `CRYPTO` never closes. |
+| `marketHoursExchange` | string | `"NSE"` | Which exchange calendar sets the window. `MCX` runs to 23:55. |
 | `marketHoursStart` | `"HH:MM"` | exchange open | Narrows or widens the start. Omit to use the exchange's own open. |
 | `marketHoursEnd` | `"HH:MM"` | exchange close | Narrows or widens the end. Omit to use the exchange's own close. |
 
@@ -2609,9 +2609,8 @@ Valid `exchange` values across all nodes:
 | `BSE_INDEX` | BSE Indices (same usage as above) |
 | `MCX_INDEX` | MCX sectoral index feeds - MCXBULLDEX, MCXMETLDEX, MCXAGRI (quote only). The tradable MCXBULLDEX futures and options live on `MCX`, not here. |
 | `GLOBAL_INDEX` | Global indices - US30, JAPAN225, HANGSENG, GIFTNIFTY (quote only, Zerodha) |
-| `CRYPTO` | Crypto spot and derivatives (Delta Exchange and CoinDCX only) |
 
-The index and crypto codes are quote-only or broker-specific; an order node
+The index codes are quote-only; an order node
 using one is accepted by the validator but will be refused by a broker that
 does not serve that segment. See `docs/prompt/order-constants.md`, which is the
 source this list is checked against.

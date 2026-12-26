@@ -138,7 +138,7 @@ finally:
 ## Notes
 
 - Quote mode provides **OHLCV data** in addition to LTP, where the broker's feed carries it
-- Raw frame field availability depends on the broker. Sahi omits open/high/low/previous close, and Groww publishes available fields from its merged cache, commonly only LTP. Do not treat a missing value as a measured zero
+- Raw frame field availability depends on the broker. Do not treat a missing value as a measured zero
 - Python SDK 2.0.5 fills a fixed Quote field set with zero defaults and passes it under callback `data["data"]`; these zeroes can mean unavailable. Use raw frames when you need to preserve missing-field semantics
 - Update cadence depends on the broker; there is no universal ordering or frequency guarantee between Quote and LTP
 - Use for:

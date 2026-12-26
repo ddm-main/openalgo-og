@@ -19,7 +19,7 @@ OpenAlgo implements browser-side security measures including session management,
 ```bash
 # .env
 SESSION_EXPIRY_TIME = '03:00'      # daily expiry, IST (code default 03:00)
-DISABLE_SESSION_EXPIRY = 'false'   # 'true' for 24/7 crypto deployments
+DISABLE_SESSION_EXPIRY = 'false'   # 'true' turns the daily logout off
 ```
 
 `is_session_valid()` in `utils/session.py` expires a session when the current IST time is past today's boundary and the login happened before it. `app.py` also registers a `check_session_expiry` `before_request` guard that skips static assets, `/assets/`, `/api/`, and the public routes.

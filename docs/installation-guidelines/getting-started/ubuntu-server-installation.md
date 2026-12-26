@@ -323,7 +323,7 @@ The script updates `.env` (`HOST_SERVER`, `WEBSOCKET_URL`), the Nginx vhost's `s
 
 4. **Auto-logout**
 
-   Indian broker tokens expire daily at ~3:00 AM IST and the app forces a re-login at that time. For 24/7 crypto brokers (Delta Exchange), the installer detects this and disables the auto-logout.
+   Indian broker tokens expire daily at ~3:00 AM IST and the app forces a re-login at that time.
 
 5. **Single user per deployment**
 

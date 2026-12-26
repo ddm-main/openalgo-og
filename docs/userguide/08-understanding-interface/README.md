@@ -26,9 +26,9 @@ The charting terminal at `/trading` fills the viewport and has its own toolbar w
 
 ## Profile Menu and Quick Access
 
-The profile menu opens **Profile**, **API Key**, **Action Center**, **Connected devices**, **Master Contract**, **Alerts**, **Holdings**, **Flow Editor**, **Scalping**, **Python Strategies**, **PnL Tracker**, **Historify**, **Search**, **Sandbox**, **Leverage**, **Admin** and **Docs**. Each of them is also in the side rail and the phone menu. The Telegram and WhatsApp pages open from **Alerts**.
+The profile menu opens **Profile**, **API Key**, **Action Center**, **Connected devices**, **Master Contract**, **Alerts**, **Holdings**, **Flow Editor**, **Scalping**, **Python Strategies**, **PnL Tracker**, **Historify**, **Search**, **Sandbox**, **Admin** and **Docs**. Each of them is also in the side rail and the phone menu. The Telegram and WhatsApp pages open from **Alerts**.
 
-Entries follow broker capabilities: Holdings is hidden for a crypto broker, and Leverage appears only when the broker supports leverage configuration.
+Every entry is shown whichever broker you use.
 
 | Workflow | Route | Guide |
 |---|---|---|

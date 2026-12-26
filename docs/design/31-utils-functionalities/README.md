@@ -93,7 +93,7 @@ def protected_route():
 def revoke_user_tokens(revoke_db_tokens=True):
     """Revoke all auth tokens on logout or daily rollover"""
 
-# Crypto/24-7 brokers can switch expiry off entirely
+# The daily expiry can be switched off entirely
 def is_session_expiry_disabled():
     """True when DISABLE_SESSION_EXPIRY is set"""
 ```
@@ -198,14 +198,11 @@ def format_indian_currency(value):
 VALID_EXCHANGES = [
     'NSE', 'NFO', 'CDS', 'BSE', 'BFO',
     'BCD', 'MCX', 'NCDEX', 'NCO',
-    'NSE_INDEX', 'BSE_INDEX', 'MCX_INDEX', 'GLOBAL_INDEX',
-    'CRYPTO'
+    'NSE_INDEX', 'BSE_INDEX', 'MCX_INDEX', 'GLOBAL_INDEX'
 ]
 
-# Derivative-capable exchanges, and the crypto family
-FNO_EXCHANGES = {'NFO', 'BFO', 'MCX', 'CDS', 'BCD', 'NCDEX', 'NCO', 'CRYPTO'}
-CRYPTO_EXCHANGES = {'CRYPTO'}
-CRYPTO_BROKERS = {'coindcx', 'deltaexchange'}
+# Derivative-capable exchanges
+FNO_EXCHANGES = {'NFO', 'BFO', 'MCX', 'CDS', 'BCD', 'NCDEX', 'NCO'}
 
 # Valid products
 VALID_PRODUCT_TYPES = ['CNC', 'NRML', 'MIS']
@@ -237,7 +234,7 @@ def load_and_check_env_variables():
     # - ENV_CONFIG_VERSION against .sample.env
     # - Required variables present
     # - Valid formats (rate limits, ports, times, URLs)
-    # - Broker API key formats for 5paisa/Flattrade/Dhan
+    # - Broker API key formats, such as Dhan's
     # - REDIRECT_URL broker name against VALID_BROKERS
     # Side effects on first run:
     # - Rotates placeholder APP_KEY / API_KEY_PEPPER

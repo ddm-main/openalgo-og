@@ -2,17 +2,14 @@
 
 A **broker-agnostic** end-to-end test plan for validating any broker integration
 in OpenAlgo. Use it when adding a new broker or regression-testing an existing
-one. It expands the high-level checklist in
-[`docs/broker-integration-guide.md` §18](../broker-integration-guide.md#18-testing-checklist)
-into concrete, runnable steps.
+one. It gives concrete, runnable steps.
 
 **Reference docs**
-- Integration internals & registration points: [`docs/broker-integration-guide.md`](../broker-integration-guide.md)
 - Symbol format & index symbols: [`docs/prompt/symbol-format.md`](../prompt/symbol-format.md)
 - Order constants: [`docs/prompt/order-constants.md`](../prompt/order-constants.md)
 
 > **How to use:** Replace `<broker>` with the broker id (e.g. `zerodha`,
-> `tradesmart`). Fill the **Test Symbol Matrix** (§0.5) once per broker, then
+> `shoonya`). Fill the **Test Symbol Matrix** (§0.5) once per broker, then
 > work through the sections. Skip any exchange/segment the broker does not list
 > in its `plugin.json` `supported_exchanges`. Record broker-specific deviations
 > in §10 ("Broker-Specific Quirks").
@@ -22,15 +19,12 @@ into concrete, runnable steps.
 ## 0. Prerequisites & Setup
 
 ### 0.1 Environment (`.env`)
-Set per the broker's auth pattern (see `broker-integration-guide.md §13`):
+Set per the broker's auth pattern:
 ```ini
-BROKER_API_KEY    = '<api_key>'         # compound 'a:::b' for some brokers (dhan/flattrade/tradesmart/5paisa)
+BROKER_API_KEY    = '<api_key>'         # compound 'a:::b' for some brokers (dhan/shoonya)
 BROKER_API_SECRET = '<api_secret>'
 REDIRECT_URL      = 'http://127.0.0.1:5000/<broker>/callback'   # must match broker portal exactly
 VALID_BROKERS     = '...,<broker>,...'
-# XTS brokers only:
-BROKER_API_KEY_MARKET    = '<market_key>'
-BROKER_API_SECRET_MARKET = '<market_secret>'
 ```
 
 ### 0.2 Start the app
@@ -85,7 +79,7 @@ Only include segments the broker supports.
 
 ## 1. Authentication
 
-Identify the broker's pattern (`broker-integration-guide.md §13`): A) OAuth
+Identify the broker's pattern: A) OAuth
 redirect, B) TOTP/credential, C) XTS key, D) OAuth consent, E) OTP.
 
 ### 1.1 Login flow
@@ -457,19 +451,6 @@ exchanges, per-request caps, special symbol handling, etc.).
 |---|---|---|---|
 | 1 | | | |
 | 2 | | | |
-
-### Example — TradeSmart (Noren v2)
-- **Market orders**: `MKT`/`SL-MKT` are **rejected for API orders** (`ALGO_CHK`);
-  OpenAlgo auto-converts `MARKET`→`LIMIT` and `SL-M`→`SL` at a protected price —
-  so a "MARKET" order shows as `LIMIT` in the broker book (expected).
-- **Login URL**: backend redirects to
-  `https://v2api.tradesmartonline.in/OAuthlogin/authorize/oauth?client_id=<API_KEY>`
-  (Noren v2 pattern, like shoonya/zebu) + manual `code`/`access_token` fallback on
-  `/tradesmart/callback`.
-- **`BROKER_API_KEY`** = `CLIENT_ID:::API_KEY`; token stored as `uid:::access_token`.
-- **Rate limit**: 120 req/min per user; token valid one trading day.
-- **Master contract**: from `https://v2api.tradesmartonline.in/<EXCH>_symbols.txt.zip`;
-  the **BFO** file names its strike column `Strike` (others use `StrikePrice`).
 
 ### Issues found
 | # | Section | Symbol/Endpoint | Issue | Severity | Status |

@@ -156,7 +156,7 @@ LTP is currently below 1450 → trigger sits **above** LTP → use `triggerprice
 | symbol | Trading symbol in OpenAlgo format (string) | Mandatory | - |
 | action | `BUY` or `SELL` (string). For OCO, applies to both legs. | Mandatory | - |
 | product | `CNC` (equity delivery) or `NRML` (F&O overnight). MIS is **not** supported — GTTs can sit for days. (string) | Mandatory | - |
-| quantity | Order quantity. Integer for equity/F&O; fractional float allowed for crypto (number). | Mandatory | - |
+| quantity | Order quantity. A whole number. | Mandatory | - |
 | pricetype | `LIMIT` or `MARKET` (string) | Optional | `LIMIT` |
 | price | **SINGLE only** — limit price of the child order. Send `0` when `pricetype=MARKET`. Ignored for OCO. (float) | Mandatory | - |
 | triggerprice_sl | Trigger price below LTP. **SINGLE**: use this OR `triggerprice_tg`. **OCO**: required (the stoploss-leg trigger). (float) | Conditional | `0` |
@@ -195,20 +195,11 @@ A fired trigger creates an ordinary child order. Triggering or acknowledgement d
 
 ## Broker-Specific Behaviour
 
-This checkout includes live GTT modules for **Angel, Dhan, Fyers, Pocketful, Rupeezy, Upstox and Zerodha**. Other brokers return `501` in live mode. Sandbox GTT is routed before that live capability gate. Supported exchanges, products, child-order types and history differ by broker.
+This checkout includes live GTT modules for **Angel, Dhan, Fyers, Upstox and Zerodha**. Other brokers return `501` in live mode. Sandbox GTT is routed before that live capability gate. Supported exchanges, products, child-order types and history differ by broker.
 
 ### Angel — two independent rules
 
 Angel has no native two-leg OCO. OpenAlgo creates two independent single rules and returns a composite trigger ID such as `1234567-1234568`. Keep that entire ID for modify/cancel. The book exposes two separate SINGLE rows, because the broker does not store their pairing. **Do not rely on one rule automatically cancelling the other** when it fires. Modify and cancel operate sequentially and can fail after only one rule was changed; reconcile both rules before retrying. A failed second placement attempts to cancel the first rule, but a transport failure can still require broker-book verification.
-
-### Rupeezy — per-leg modification and history
-
-Rupeezy's Vortex integration supports SINGLE/OCO and history. Modification reads the current book to obtain the leg IDs; a failed book read prevents modification. Its trigger engine uses broker LTP, so it does not require the same `last_price` snapshot as Kite.
-
-
-### Pocketful: single rules only
-
-Pocketful's GTT API documents a single trigger only, so `trigger_type=OCO` is refused before anything is sent. A `MARKET` leg goes out as a `LIMIT` priced with Market Price Protection from the trigger price, so a sell stop below the market still fills once it triggers. Pocketful needs an expiry on every rule: OpenAlgo sends `expires_at` when you give one, otherwise a derivative's rule expires with its contract and any other rule after 365 days. A modify reads the GTT book first and refuses a rule that is no longer active, or a change of symbol or side. A create, modify or cancel that gets no clear answer is never retried: check the GTT book before trying again.
 
 ### Upstox — OCO opens a position
 
@@ -241,7 +232,7 @@ Two further consequences on Upstox:
 | `triggerprice_sl/stoploss/triggerprice_tg/target: Required for OCO` | OCO missing one of the four required fields |
 | `Quantity must be a positive number` | quantity ≤ 0 |
 | `GTT supports only CNC (delivery) or NRML (overnight F&O); MIS is intraday-only.` | `product=MIS` submitted |
-| `Fractional quantity is not allowed for non-crypto exchanges` | Non-integer qty on equity/F&O |
+| `Quantity must be a whole number` | A fractional quantity |
 | `GTT orders are not supported for broker 'X' yet` (501) | Broker doesn't ship a `gtt_api` module |
 | `UDAPI100500: EDIS is not validated...` (Upstox) | The OCO entry leg is a delivery sell. Authorise EDIS once via Upstox Pro — and see [Upstox — OCO opens a position](#upstox--oco-opens-a-position), since the entry leg may not be what you intended |
 

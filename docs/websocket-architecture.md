@@ -63,8 +63,6 @@ Requests accept numeric modes and case-insensitive labels; outbound market-data 
 
 Quote and Depth are not a guarantee of complete OHLCV, previous close, OI, buy/sell totals or order counts. Examples:
 
-- Sahi's stream carries no OHLC or previous close, so those keys are omitted.
-- Groww emits the available fields from its merged cache; its usual stream is LTP-only.
 - Index streams may have price/OHLC but no tradable depth or volume. Zerodha index packets are parsed separately from equity packets; Fyers does not fabricate index depth.
 - Fyers, Upstox, Kotak and other adapters can carry quote fields inside Depth frames when their feed supplies them. A field absent upstream must not be reconstructed as an invented price or quantity.
 

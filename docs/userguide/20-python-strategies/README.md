@@ -24,12 +24,6 @@ All schedule times are **IST**. For securities exchanges, the host follows the c
 
 The master contract must be ready before a strategy starts. If strategies are waiting for it, the list offers a check/start action. Logs show what happened after startup; a successful start response alone does not prove that the script remained running or placed a trade.
 
-### Crypto and Run 24/7
-
-For the `CRYPTO` exchange, **Run 24/7** runs across all seven days without a stop time or Indian-exchange holiday checks. It is available on both New Strategy and Edit Schedule; the card displays **24/7**. Turn it off to choose particular days and hours. A timed crypto window may cross midnight; identical start and stop times are refused, so use Run 24/7 when no daily stop is intended.
-
-The host's 24/7 schedule does not renew expired broker credentials or make your script's own market-hours checks disappear. Broker connectivity and the script's trading logic must also support continuous operation.
-
 ## Edit and Control a Strategy
 
 Open a card's editor at `/python/<strategyId>/edit`.

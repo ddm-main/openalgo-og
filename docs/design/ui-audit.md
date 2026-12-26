@@ -240,13 +240,13 @@ table below.
   `/portfolio-analyzer`, `/scalping`, `/ivchart`, `/maxpain`,
   `/strikeprofile`, `/chart/test`, `/python/new`, `/python/guide`,
   `/chartink/new`, `/devices`.
-- **No empty state (26):** `/dashboard`, `/apikey`, `/pnl-tracker`,
-  `/sandbox`, `/sandbox/calculator`, `/leverage`, `/admin`, `/telegram`,
+- **No empty state (24):** `/dashboard`, `/apikey`, `/pnl-tracker`,
+  `/sandbox`, `/sandbox/calculator`, `/admin`, `/telegram`,
   `/telegram/config`, `/alerts`, `/slack`, `/discord`,
   `/python/:strategyId/edit`, `/tradingview`, `/gocharting`, and the sign-in
   and broker pages (`/`, `/faq`, `/setup`, `/login`, `/reset-password`,
   `/error`, `/device`, `/broker/config`, `/broker/:broker/totp`,
-  `/broker/samco/auth`, `/:broker/auth`), several of which show no list and
+  `/:broker/auth`), several of which show no list and
   need none.
 - **No inline error state (33):** every options analytics tool except the
   option chain (`/ivchart`, `/oitracker`, `/oirange`, `/gammadensity`,
@@ -293,7 +293,6 @@ Columns are counts for the page and its own modules. States: `L` loading,
 | `/broker` | 5 | 0 | 0 | 4 | 0 | 0 | 1 | 1 | 0 | 1 | 0 | 0 | LEX. |
 | `/broker/config` | 2 | 1 | 0 | 3 | 0 | 0 | 1 | 0 | 0 | 0 | 0 | 0 | L.X. |
 | `/broker/:broker/totp` | 5 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 1 | 0 | 0 | L.X. |
-| `/broker/samco/auth` | 3 | 0 | 0 | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | L.X. |
 | `/:broker/auth` | 5 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 1 | 0 | 0 | L.X. |
 | `/dashboard` | 3 | 2 | 0 | 61 | 1 | 0 | 8 | 1 | 0 | 0 | 0 | 2 | L.X. |
 | `/positions` | 5 | 19 | 0 | 88 | 0 | 0 | 3 | 1 | 0 | 0 | 1 | 0 | LEX. |
@@ -358,7 +357,6 @@ Columns are counts for the page and its own modules. States: `L` loading,
 | `/chartink/:strategyId/configure` | 1 | 1 | 0 | 3 | 0 | 0 | 1 | 0 | 0 | 0 | 1 | 0 | LEX. |
 | `/flow` | 2 | 2 | 0 | 4 | 0 | 0 | 1 | 0 | 0 | 2 | 0 | 0 | LEXR |
 | `/flow/shortcuts` | 1 | 1 | 0 | 0 | 0 | 0 | 1 | 1 | 0 | 0 | 0 | 0 | static |
-| `/leverage` | 1 | 2 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | L.XR |
 | `/admin` | 1 | 0 | 0 | 10 | 0 | 0 | 1 | 0 | 0 | 0 | 0 | 0 | L... |
 | `/admin/freeze` | 1 | 1 | 0 | 0 | 0 | 0 | 4 | 1 | 0 | 0 | 1 | 0 | LE.. |
 | `/admin/holidays` | 1 | 5 | 0 | 2 | 0 | 0 | 4 | 0 | 0 | 0 | 1 | 0 | LEX. |

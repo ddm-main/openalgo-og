@@ -7,19 +7,18 @@ The maintained installation instructions live under [`docs/`](docs/INDEX.md):
 - [Ubuntu server](docs/installation-guidelines/getting-started/ubuntu-server-installation.md)
 - [Docker](docs/docker/README.md)
 - [Optional gthread worker and rollback](docs/gthread/README.md)
-- [Contributor environment](docs/devsprint/README.md)
 
 ## Local quick start
 
 Install Git, Python 3.12 or newer, and `uv`, then run:
 
 ```bash
-git clone --filter=blob:none https://github.com/marketcalls/openalgo.git
-cd openalgo
+git clone --filter=blob:none https://github.com/ddm-main/openalgo-og.git
+cd openalgo-og
 uv run app.py
 ```
 
-Open `http://127.0.0.1:5000`, create your administrator account, sign in and
+Open `http://127.0.0.1:5002`, create your administrator account, sign in and
 configure your broker at **Select Broker → Configure**. A fresh checkout creates
 `.env` with unique installation secrets on first start. Keep those secrets with
 the database when upgrading or restoring an existing instance.

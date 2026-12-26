@@ -103,7 +103,6 @@ A complete sandbox trading environment that:
 | FR9.4 | Record each fill's charges line by line; keep P&L gross with charges beside it | P0 |
 | FR9.5 | One switch turns every charge off | P1 |
 | FR9.6 | Brokerage calculator and a charges API for an order not yet placed | P1 |
-| FR9.7 | Crypto is charged nothing until the trader enters a venue fee | P1 |
 
 ### FR8: Session Management
 | ID | Requirement | Priority |

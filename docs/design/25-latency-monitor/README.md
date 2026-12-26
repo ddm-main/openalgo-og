@@ -206,7 +206,6 @@ The whole statistics block is computed in a handful of aggregate queries and cac
 │  dhan        │ 45ms     │ 95ms     │ 99.9%                      │
 │  angel       │ 85ms     │ 160ms    │ 99.5%                      │
 │  shoonya     │ 75ms     │ 140ms    │ 99.7%                      │
-│  firstock    │ 55ms     │ 110ms    │ 99.6%                      │
 └─────────────────────────────────────────────────────────────────┘
 ```
 

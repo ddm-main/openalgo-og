@@ -130,7 +130,7 @@ curl -X POST http://127.0.0.1:5000/api/v1/modifygttorder \
 | symbol | Trading symbol in OpenAlgo format (string) | Mandatory | - |
 | action | `BUY` or `SELL` (string). For OCO, applies to both legs. | Mandatory | - |
 | product | `CNC` (equity delivery) or `NRML` (F&O overnight). MIS is **not** supported for GTT. (string) | Mandatory | - |
-| quantity | New order quantity. Integer for equity/F&O; fractional float allowed for crypto (number). | Mandatory | - |
+| quantity | New order quantity. A whole number. | Mandatory | - |
 | pricetype | `LIMIT` or `MARKET` (string) | Optional | `LIMIT` |
 | price | **SINGLE only** — new limit price of the child order. Send `0` when `pricetype=MARKET`. Ignored for OCO. (float) | Mandatory | - |
 | triggerprice_sl | New trigger price below LTP. **SINGLE**: use this OR `triggerprice_tg`. **OCO**: required (the stoploss-leg trigger). (float) | Conditional | `0` |
@@ -171,7 +171,7 @@ curl -X POST http://127.0.0.1:5000/api/v1/modifygttorder \
 - **Modify is a full replacement** — every field on the trigger is replaced. Always send all fields you want to keep, not just the diff.
 - **Only active GTTs can be modified.** Triggered, cancelled, or expired GTTs are immutable.
 - **`last_price` is fetched server-side** from the broker's quotes endpoint. You don't need to send it.
-- **OCO modify is broker-dependent.** Angel updates two independent rules sequentially, and Rupeezy resolves per-leg IDs from its current book. Partial failure can leave different leg states. Read the broker book and reconcile both legs before retrying or replacing; do not assume a failed response rolled back the earlier write. See [broker-specific GTT behavior](placegttorder.md#broker-specific-behaviour).
+- **OCO modify is broker-dependent.** Angel updates two independent rules sequentially. Partial failure can leave different leg states. Read the broker book and reconcile both legs before retrying or replacing; do not assume a failed response rolled back the earlier write. See [broker-specific GTT behavior](placegttorder.md#broker-specific-behaviour).
 - **MARKET handling**: same auto-conversion behaviour as [PlaceGTTOrder](./placegttorder.md#notes) — broker-specific quirks are absorbed in the broker layer.
 - **Semi-auto mode** blocks GTT modify (parity with `ModifyOrder`) — switch to Auto mode if you see a 403.
 - **Analyzer (sandbox) mode** modifies the sandbox trigger and answers with `"mode": "analyze"`. The same immutability rules apply: trigger type, symbol, exchange and action cannot change.

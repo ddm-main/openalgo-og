@@ -639,7 +639,7 @@ OpenPosition Response
 A GTT (Good Till Triggered) order is a price trigger that sits with the broker until
 LTP crosses your level, then places the underlying order automatically.
 
-Live GTT modules exist for Angel, Dhan, Fyers, Rupeezy, Upstox and Zerodha in this checkout; sandbox uses its own engine. Angel OCO is two independent rules without native mutual cancellation. Upstox OCO adds an immediate entry position before its exits. Review the [broker-specific GTT behavior](../api/order-management/placegttorder.md#broker-specific-behaviour) before using OCO.
+Live GTT modules exist for Angel, Dhan, Fyers, Upstox and Zerodha in this checkout; sandbox uses its own engine. Angel OCO is two independent rules without native mutual cancellation. Upstox OCO adds an immediate entry position before its exits. Review the [broker-specific GTT behavior](../api/order-management/placegttorder.md#broker-specific-behaviour) before using OCO.
 
 There are two shapes:
 

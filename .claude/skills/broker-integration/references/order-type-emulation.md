@@ -148,9 +148,7 @@ There is no convention. Real mappings in the tree:
 | --- | --- |
 | arrow, rupeezy | `SL-MKT` |
 | flattrade, firstock | `SL-LMT` with an MPP-protected limit priced off the trigger (Noren refuses `SL-MKT` for API orders; the `SL-MKT` entry in the enum map is overridden) |
-| indmoney | `TRIGGER` on `/smart/order`, with an MPP-protected limit off the trigger |
 | dhan | `STOP_LOSS` (stop-limit) + computed protective price |
-| ibulls | `STOPLIMIT` (XTS stop-limit) + computed protective price; MARKET goes out as a protected `LIMIT` |
 
 Check the broker's enum before assuming a spelling, and check whether their
 "stop-loss-market" actually rests.

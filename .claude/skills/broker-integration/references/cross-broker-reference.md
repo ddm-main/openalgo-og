@@ -34,7 +34,6 @@ sibling in the tree instead — a Noren white-label behaves essentially like
 | zerodha, upstox, indmoney, mstock | 500 | matches Zerodha's documented `/quote` cap |
 | aliceblue, arrow | 100 | arrow uses `_MULTIQUOTE_MAX_PER_REQUEST` |
 | angel, fyers, compositedge, groww | 50 | fyers and groww comments cite the API limit |
-| definedge | 20 | |
 | several | 10 | commented "matches rate limit per second" |
 
 There is no safe universal default. Take the broker's stated cap; if it
@@ -79,7 +78,7 @@ broker module.
 
 Most plugins declare their depth levels with `get_supported_depth_levels()` in
 the capability registry of `streaming/<name>_mapping.py`, usually `[5]` (the
-XTS family declares `[5, 20]` on NSE and NFO, deltaexchange `[1]`); zerodha and
+XTS family declares `[5, 20]` on NSE and NFO); zerodha and
 fyers do not implement it. The proxy never consults that registry. The
 mechanism that actually runs is:
 

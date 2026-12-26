@@ -28,7 +28,7 @@ Browser sessions and the installation-wide broker session are separate:
 - broker-token expiry preserves a valid app session and reports reconnect state;
 - password changes and resets revoke every browser session, and also sign out every signed-in device (the phone and TV apps approved through device sign-in).
 
-The default daily session boundary is `03:00` IST. `DISABLE_SESSION_EXPIRY=true` supports deliberately continuous deployments such as crypto, but it expands session lifetime and should be an explicit decision.
+The default daily session boundary is `03:00` IST. `DISABLE_SESSION_EXPIRY=true` turns the daily logout off, but it expands session lifetime and should be an explicit decision.
 
 ## API Keys And Tokens
 

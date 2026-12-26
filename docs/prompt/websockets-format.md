@@ -223,7 +223,7 @@ another client still owns the exact symbol, exchange and mode, only the
 requesting client's local owner is removed and the broker stream stays active.
 A socket disconnect is terminal for that client session, so its registry owner
 is removed after the server's cleanup attempt. A release that still fails is
-reclaimed by last-client adapter teardown; the persistent Flattrade or Shoonya
+reclaimed by last-client adapter teardown; the persistent Shoonya
 adapter is retained only after `unsubscribe_all` acknowledges success.
 
 ### Error Handling
@@ -255,7 +255,7 @@ is no standardized top-level error code for this case.
 
 ### Field availability and SDK normalization
 
-The examples below illustrate raw server frames, not a universal field set. Quote/Depth values depend on the broker, instrument and data already received. Sahi omits OHLC/previous close because they are absent from its feed. Groww publishes available values from its merged stream cache and commonly has only LTP. Indices can lack tradable depth and volume. Read optional fields without inventing zero-valued prices or quantities. REST snapshots may expose different fields and use `prev_close` where the stream uses `close`.
+The examples below illustrate raw server frames, not a universal field set. Quote/Depth values depend on the broker, instrument and data already received. Indices can lack tradable depth and volume. Read optional fields without inventing zero-valued prices or quantities. REST snapshots may expose different fields and use `prev_close` where the stream uses `close`.
 
 The pinned Python SDK 2.0.5 transforms raw frames: its Quote callback/cache fills a fixed field set with zero defaults; its Depth callback/cache keeps only `ltp`, `timestamp` and `depth`. Those SDK zeroes do not prove that the broker supplied a value. For full raw quote fields in Depth frames, consume this protocol directly. See [SDK contracts](<openalgo python sdk.md#websocket-connection-cache-and-field-behavior>).
 
@@ -382,8 +382,8 @@ MARKET/LIMIT/SL/SL-M, `product` CNC/NRML/MIS; `order_status` is lowercase
 rejected; `mode` is `live` (broker) or `analyze` (sandbox).
 
 Sources: dedicated broker order feeds (Zerodha, Dhan, Fyers, Upstox,
-AliceBlue, Definedge, IndMoney, Angel One, Nubra, Arrow, IIFL Capital, Kotak),
-REST-orderbook polling for brokers without push (Groww), and the
+Angel One, Kotak and Shoonya),
+REST-orderbook polling for brokers without push, and the
 `/postback/zerodha` HTTPS webhook on production deployments. Only Zerodha's
 postbacks are accepted, because only they are signed; postbacks from other
 brokers are refused and their updates come through the broker order feed. If

@@ -60,7 +60,7 @@ All are environment/configuration values; compound limits are supported.
 
 ## Validation Details
 
-- Regular order quantity is numeric and positive. Fractional quantity is allowed only for `CRYPTO`; other exchanges are coerced to whole integers or rejected.
+- Regular order quantity is numeric and positive. A fractional quantity is refused.
 - Options execution quantity is a positive integer.
 - Options multi-order accepts 1 to 20 legs.
 - Multi-option Greeks accepts 1 to 50 symbols.

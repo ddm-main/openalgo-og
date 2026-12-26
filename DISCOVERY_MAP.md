@@ -62,8 +62,8 @@ Phase 1 discovery map. This file documents behavior found in the current source 
 - CORS is environment-controlled and applies to `/api/*`. Source: `cors.py:8` through `cors.py:56`.
 - CSP and hardening headers are environment-controlled and set `X-Frame-Options`, `X-Content-Type-Options`, `X-XSS-Protection`, Referrer-Policy, and Permissions-Policy. Source: `csp.py:9` through `csp.py:186`.
 - IP middleware checks banned IPs before Flask when initialized and only trusts forwarded headers when `TRUST_PROXY_HEADERS` is true. Sources: `utils/security_middleware.py:20` through `utils/security_middleware.py:132`, `utils/ip_helper.py:9` through `utils/ip_helper.py:135`.
-- Session expiry defaults to 03:00 IST and can be disabled for crypto. Source: `.sample.env:189` through `.sample.env:197`.
-- Master contract smart download cutoffs use IST for Indian brokers and UTC for crypto brokers. Source: `utils/auth_utils.py:35` through `utils/auth_utils.py:136`.
+- Session expiry defaults to 03:00 IST and can be disabled. Source: `.sample.env:189` through `.sample.env:197`.
+- Master contract smart download cutoffs use IST. Source: `utils/auth_utils.py:35` through `utils/auth_utils.py:136`.
 
 ## RESTX API V1
 
@@ -142,50 +142,25 @@ The RESTX API blueprint has prefix `/api/v1` at `restx_api/__init__.py:4` throug
 
 ## Broker Plugins
 
-- Broker capabilities are loaded from every `broker/*/plugin.json` with `supported_exchanges`, `broker_name`, `broker_type`, and `leverage_config`. Source: `utils/plugin_loader.py:17` through `utils/plugin_loader.py:54`.
+- Broker capabilities are loaded from every `broker/*/plugin.json` with `supported_exchanges`, `broker_name`, and `broker_type`. Source: `utils/plugin_loader.py:17` through `utils/plugin_loader.py:54`.
 - Broker auth modules are lazy-loaded from `broker.{broker}.api.auth_api`. Source: `utils/plugin_loader.py:65` through `utils/plugin_loader.py:128`.
-- Current broker count is 36. Current `VALID_BROKERS` is `.sample.env:22`.
-- `docs/broker-integration-guide.md:1011` now states an exact count that matches the plugin inventory, and the guide carries a maintainer note with the commands to re-verify it.
-- Live GTT broker modules exist only for Dhan and Zerodha: `broker/dhan/api/gtt_api.py`, `broker/zerodha/api/gtt_api.py`.
+- Current broker count is 10. Current `VALID_BROKERS` is `.sample.env:22`.
+- Live GTT broker modules exist for Angel One, Dhan, Fyers, Upstox and Zerodha: `broker/<broker>/api/gtt_api.py`.
 
 ### Broker Matrix
 
-| Broker key | Plugin name | Type | Leverage config | Exchanges |
-|---|---|---|---|---|
-| aliceblue | aliceblue | IN_stock | false | NSE, BSE, NFO, BFO, CDS, BCD, MCX, NSE_INDEX, BSE_INDEX |
-| angel | angel | IN_stock | false | NSE, BSE, NFO, BFO, CDS, MCX, NSE_INDEX, BSE_INDEX, MCX_INDEX |
-| arrow | arrow | IN_stock | false | NSE, BSE, NFO, BFO, CDS, BCD, MCX, NSE_INDEX, BSE_INDEX |
-| compositedge | compositedge | IN_stock | false | NSE, BSE, NFO, BFO, CDS, MCX, NSE_INDEX, BSE_INDEX |
-| definedge | DefinedGe Securities | IN_stock | false | NSE, BSE, NFO, BFO, CDS, MCX, NSE_INDEX, BSE_INDEX |
-| deltaexchange | deltaexchange | crypto | true | CRYPTO |
-| dhan | dhan | IN_stock | false | NSE, BSE, NFO, BFO, CDS, BCD, MCX, NSE_INDEX, BSE_INDEX |
-| dhan_sandbox | dhan_sandbox | IN_stock | false | NSE, BSE, NFO, BFO, CDS, BCD, MCX, NSE_INDEX, BSE_INDEX |
-| firstock | Firstock | IN_stock | false | NSE, BSE, NFO, BFO, NSE_INDEX |
-| fivepaisa | fivepaisa | IN_stock | false | NSE, BSE, NFO, BFO, CDS, MCX, NSE_INDEX, BSE_INDEX |
-| fivepaisaxts | 5paisa (XTS) | IN_stock | false | NSE, BSE, NFO, BFO, NSE_INDEX, BSE_INDEX |
-| flattrade | Flattrade | IN_stock | false | NSE, BSE, NFO, BFO, CDS, MCX, NSE_INDEX, BSE_INDEX |
-| fyers | fyers | IN_stock | false | NSE, BSE, NFO, BFO, CDS, MCX, NSE_INDEX, BSE_INDEX |
-| groww | groww | IN_stock | false | NSE, BSE, NFO, BFO, NSE_INDEX, BSE_INDEX |
-| ibulls | IBulls | IN_stock | false | NSE, BSE, NFO, BFO, MCX, NSE_INDEX, BSE_INDEX |
-| iifl | IIFL | IN_stock | false | NSE, BSE, NFO, BFO, CDS, MCX, NSE_INDEX, BSE_INDEX |
-| iiflcapital | iiflcapital | IN_stock | false | NSE, BSE, NFO, BFO, CDS, BCD, MCX, NSE_INDEX, BSE_INDEX |
-| indmoney | indmoney | IN_stock | false | NSE, BSE, NFO, BFO, NSE_INDEX, BSE_INDEX |
-| jainamxts | jainamxts | IN_stock | false | NSE, BSE, NFO, BFO, NSE_INDEX, BSE_INDEX |
-| kotak | Kotak | IN_stock | false | NSE, BSE, NFO, BFO, CDS, MCX, NSE_INDEX, BSE_INDEX |
-| motilal | motilal | IN_stock | false | NSE, BSE, NFO, BFO, CDS, MCX, NSE_INDEX, BSE_INDEX |
-| mstock | mstock | IN_stock | false | NSE, BSE, NFO, BFO, CDS, NSE_INDEX, BSE_INDEX |
-| nubra | nubra | IN_stock | false | NSE, BSE, NFO, BFO, NSE_INDEX, BSE_INDEX |
-| paytm | paytm | IN_stock | false | NSE, BSE, NFO, BFO, NSE_INDEX, BSE_INDEX |
-| pocketful | pocketful | IN_stock | false | NSE, BSE, NFO, BFO, MCX, NSE_INDEX, BSE_INDEX |
-| rmoney | RMoney | IN_stock | false | NSE, BSE, NFO, BFO, NSE_INDEX, BSE_INDEX |
-| samco | samco | IN_stock | false | NSE, BSE, NFO, BFO, CDS, MCX, NSE_INDEX, BSE_INDEX |
-| shoonya | Shoonya | IN_stock | false | NSE, BSE, NFO, BFO, CDS, MCX, NSE_INDEX, BSE_INDEX |
-| tradejini | Tradejini | IN_stock | false | NSE, BSE, NFO, BFO, CDS, BCD, MCX, NSE_INDEX, BSE_INDEX |
-| tradesmart | TradeSmart | IN_stock | false | NSE, BSE, NFO, BFO, CDS, MCX, NSE_INDEX, BSE_INDEX |
-| upstox | upstox | IN_stock | false | NSE, BSE, NFO, BFO, CDS, BCD, MCX, NSE_INDEX, BSE_INDEX, GLOBAL_INDEX |
-| wisdom | Wisdom Capital (XTS) | IN_stock | false | NSE, BSE, NFO, BFO, CDS, MCX, NSE_INDEX, BSE_INDEX |
-| zebu | Zebu | IN_stock | false | NSE, BSE, NFO, BFO, CDS, MCX, NSE_INDEX |
-| zerodha | zerodha | IN_stock | false | NSE, BSE, NFO, BFO, CDS, MCX, NCO, NSE_INDEX, BSE_INDEX, MCX_INDEX, GLOBAL_INDEX |
+| Broker key | Plugin name | Type | Exchanges |
+|---|---|---|---|
+| angel | angel | IN_stock | NSE, BSE, NFO, BFO, CDS, MCX, NSE_INDEX, BSE_INDEX, MCX_INDEX |
+| dhan | dhan | IN_stock | NSE, BSE, NFO, BFO, CDS, BCD, MCX, NSE_INDEX, BSE_INDEX |
+| dhan_sandbox | dhan_sandbox | IN_stock | NSE, BSE, NFO, BFO, CDS, BCD, MCX, NSE_INDEX, BSE_INDEX |
+| fyers | fyers | IN_stock | NSE, BSE, NFO, BFO, CDS, MCX, NSE_INDEX, BSE_INDEX |
+| hdfcsecurities | hdfcsecurities | IN_stock | NSE, BSE, NFO, BFO, CDS, MCX, NSE_INDEX, BSE_INDEX |
+| hdfcsky | hdfcsky | IN_stock | NSE, BSE, NFO, BFO, CDS, MCX, NSE_INDEX, BSE_INDEX |
+| kotak | Kotak | IN_stock | NSE, BSE, NFO, BFO, CDS, MCX, NSE_INDEX, BSE_INDEX |
+| shoonya | Shoonya | IN_stock | NSE, BSE, NFO, BFO, CDS, MCX, NSE_INDEX, BSE_INDEX |
+| upstox | upstox | IN_stock | NSE, BSE, NFO, BFO, CDS, BCD, MCX, NSE_INDEX, BSE_INDEX, GLOBAL_INDEX |
+| zerodha | zerodha | IN_stock | NSE, BSE, NFO, BFO, CDS, MCX, NCO, NSE_INDEX, BSE_INDEX, MCX_INDEX, GLOBAL_INDEX |
 
 ## Order Execution, Analyzer Mode, And Action Center
 
@@ -218,7 +193,6 @@ The RESTX API blueprint has prefix `/api/v1` at `restx_api/__init__.py:4` throug
 - Depth validates the symbol, resolves feed token and broker, and passes broker-specific user ID when supported. Source: `services/depth_service.py:59` through `services/depth_service.py:185`.
 - Option symbol service prefers actual strikes from the symbol database and caches strike lists in memory. Source: `services/option_symbol_service.py:49` through `services/option_symbol_service.py:75`, `services/option_symbol_service.py:279` through `services/option_symbol_service.py:360`.
 - Option chain maps underlying quote exchange, finds ATM from underlying LTP, selects strikes around ATM, fetches CE/PE quotes through multiquotes, and returns chain rows. Source: `services/option_chain_service.py:219` through `services/option_chain_service.py:503`.
-- Crypto derivative support is modeled through `CRYPTO_EXCHANGES`, `CRYPTO_BROKERS`, `INSTRUMENT_PERPFUT`, and canonical option symbol construction. Source: `utils/constants.py:20` through `utils/constants.py:37`.
 
 ## WebSocket Streaming
 
@@ -331,11 +305,6 @@ blueprints/auth.py:1250 GET /auth/profile-data get_profile_data
 blueprints/auth.py:1315 POST /auth/change-password change_password_api
 blueprints/brlogin.py:39 POST,GET /<broker>/callback broker_callback
 blueprints/brlogin.py:890 GET,POST /dhan/initiate-oauth dhan_initiate_oauth
-blueprints/brlogin.py:969 POST /samco/generate-otp samco_generate_otp
-blueprints/brlogin.py:990 POST /samco/generate-secret samco_generate_secret
-blueprints/brlogin.py:1016 POST /samco/save-secret samco_save_secret
-blueprints/brlogin.py:1039 GET /samco/ip-status samco_ip_status
-blueprints/brlogin.py:1058 POST /samco/update-ip samco_update_ip
 blueprints/broker_credentials.py:121 GET /api/broker/credentials get_credentials
 blueprints/broker_credentials.py:183 POST /api/broker/credentials update_credentials
 blueprints/broker_credentials.py:358 GET /api/broker/capabilities get_capabilities
@@ -450,8 +419,6 @@ blueprints/latency.py:178 GET /latency/api/logs get_logs
 blueprints/latency.py:211 GET /latency/api/stats get_stats
 blueprints/latency.py:231 GET /latency/api/broker/<broker>/stats get_broker_stats
 blueprints/latency.py:250 GET /latency/export export_logs
-blueprints/leverage.py:18 GET /leverage/api/current get_current
-blueprints/leverage.py:28 POST /leverage/api/update update_leverage
 blueprints/log.py:212 GET /logs view_logs
 blueprints/log.py:260 GET /logs/export export_logs
 blueprints/logging.py:14 GET /logging logging_dashboard
@@ -584,7 +551,6 @@ blueprints/react_app.py:394 GET /admin react_admin_index
 blueprints/react_app.py:400 GET /admin/freeze react_admin_freeze
 blueprints/react_app.py:406 GET /admin/holidays react_admin_holidays
 blueprints/react_app.py:412 GET /admin/timings react_admin_timings
-blueprints/react_app.py:418 GET /leverage react_leverage
 blueprints/react_app.py:424 GET /telegram react_telegram_index
 blueprints/react_app.py:430 GET /telegram/config react_telegram_config
 blueprints/react_app.py:436 GET /telegram/users react_telegram_users

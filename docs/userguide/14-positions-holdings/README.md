@@ -2,9 +2,9 @@
 
 ## Positions and Holdings
 
-**Positions** describe the broker/sandbox position book: intraday equity, derivatives, delivery trades where returned, and crypto derivatives on a compatible broker. Brokers can also return squared-off rows with quantity zero and realized P&L.
+**Positions** describe the broker/sandbox position book: intraday equity, derivatives and delivery trades where returned. Brokers can also return squared-off rows with quantity zero and realized P&L.
 
-**Holdings** describe delivery assets returned by the broker. Availability, average cost and fields vary by adapter. Holdings is hidden in the profile menu for crypto brokers.
+**Holdings** describe delivery assets returned by the broker. Availability, average cost and fields vary by adapter.
 
 Quantity is units, with positive net quantity long, negative short and zero flat. For derivatives, use the contract's current lot size when translating lots into an order quantity; do not assume the position quantity is already a number of lots.
 

@@ -156,7 +156,7 @@ Inspect every child result, even when the batch HTTP request succeeds. If a chil
 - Analyzer execution prefetches quotes and sends the ordered basket through the sandbox path.
 - If some orders fail, others still execute (partial success possible)
 - Each order in the basket is independent
-- Fractional quantities are accepted only for `CRYPTO`; non-crypto quantities must be whole numbers.
+- Quantities must be whole numbers; a fractional value is refused.
 - Use for:
   - **Portfolio rebalancing**: Buy/sell multiple stocks together
   - **Pair trading**: Simultaneous long/short positions

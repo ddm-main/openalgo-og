@@ -483,5 +483,3 @@ netstat -tlnp | grep 5000
 ---
 
 **Previous**: [28 - Two-Factor Authentication](../28-two-factor-auth/README.md)
-
-**Next**: [30 - FAQs](../30-faqs/README.md)

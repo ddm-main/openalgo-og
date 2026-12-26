@@ -4,13 +4,7 @@ Indian broker sessions expire daily at about 3:00 AM IST (`CLAUDE.md`;
 `SESSION_EXPIRY_TIME = '03:00'` in `.sample.env`). After that every surface
 (API, `/trading`, Flow, Python strategies) needs a fresh broker login.
 
-| Market | Daily login | What to do |
-| --- | --- | --- |
-| Indian broker | Required | Manual connect each day, or the 7:00 AM IST routine below |
-| Crypto broker (Delta Exchange) | Not required | No `.env` change: OpenAlgo skips the daily logout for a crypto broker by itself (`utils/session.py`). Connect once, no routine |
-
-The per-broker answer is in the "Market" and "Daily login needed" columns of
-[brokers.md](brokers.md). Never create the daily routine for a crypto broker.
+Connect the broker by hand each day, or use the 7:00 AM IST routine below.
 
 ## OpenAlgo pages used
 
@@ -48,7 +42,7 @@ The per-broker answer is in the "Market" and "Daily login needed" columns of
    again from `/broker`.
 6. Confirm `/dashboard` shows the broker connected, then tell the user in one line.
 
-Brokers with an SMS or email OTP (Nubra, Definedge) can only be done this way:
+Brokers with an SMS or email OTP can only be done this way:
 OpenAlgo triggers the OTP on **Login with <Broker name>** and the user must read
 it from their phone.
 
@@ -119,8 +113,7 @@ chat.
 3. `/broker`: on the broker's card click **Login with <Broker name>** (or
    **Open Dashboard** if that broker is already live, then go to step 5).
 4. Broker step. Two shapes:
-   - **OpenAlgo form** (`/broker/<code>/totp`, for example Angel One, Kotak,
-     Motilal Oswal, mStock, IndMoney, Firstock, 5paisa, Tradejini): fill the
+   - **OpenAlgo form** (`/broker/<code>/totp`, Angel One and Kotak): fill the
      fields listed in brokers.md, generate the TOTP, submit.
    - **Broker-hosted page** (OAuth redirect brokers): fill the broker's own form,
      generate the TOTP when its field appears, submit. Only Zerodha has been

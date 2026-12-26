@@ -108,7 +108,7 @@ The system handles multiple timestamp formats from different brokers:
 # Supported formats in parse_trade_timestamp():
 formats = [
     "%d-%b-%Y %H:%M:%S",    # AngelOne: "17-Dec-2025 10:54:03"
-    "%H:%M:%S %d-%m-%Y",    # Flattrade: "09:41:01 17-12-2025"
+    "%H:%M:%S %d-%m-%Y",    # Shoonya: "09:41:01 17-12-2025"
     "%d-%m-%Y %H:%M:%S",    # "17-12-2025 09:41:01"
     "%Y-%m-%d %H:%M:%S",    # ISO-like: "2025-12-17 10:30:00"
     "%Y-%m-%dT%H:%M:%S",    # ISO: "2025-12-17T10:30:00"

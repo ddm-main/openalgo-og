@@ -443,12 +443,8 @@ gthread with it and the broker check above passed.
 |---|---|
 | upstox | Verified on 29 September 2026: a full trading day on a live instance, the overnight login expiry and recovery, and read-only broker calls passing under parallel load |
 
-All other brokers are not yet verified: aliceblue, angel, arrow,
-coindcx, compositedge, definedge, deltaexchange, dhan, dhan_sandbox, firstock,
-fivepaisa, fivepaisaxts, flattrade, fyers, groww, hdfcsecurities, hdfcsky,
-ibulls, iifl, iiflcapital, indmoney, jainamxts, kotak, motilal, mstock, nubra,
-paytm, pocketful, rmoney, samco, shoonya, tradejini, tradesmart, wisdom, zebu
-and zerodha.
+All other brokers are not yet verified: angel, dhan, dhan_sandbox, fyers,
+hdfcsecurities, hdfcsky, kotak, shoonya and zerodha.
 
 **How to report a result.** Open an issue at
 https://github.com/marketcalls/openalgo/issues titled

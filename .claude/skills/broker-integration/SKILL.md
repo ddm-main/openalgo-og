@@ -10,9 +10,14 @@ description: Integrate a new Indian broker into OpenAlgo, or modify an existing 
 > specific shapes into those common contracts (and back). Copy the closest
 > reference broker, then adapt the broker-specific bits.
 
-39 broker plugins already exist. Almost every problem you will hit has been solved in
+10 broker plugins exist. Most problems you will hit have been solved in
 one of them — the skill is knowing **which one to copy**, and which details are
 genuinely broker-specific.
+
+This copy of OpenAlgo removed 30 other plugins. The reference files still name
+some of them (Flattrade, AliceBlue, Groww and others) where a lesson came from
+that broker. The lessons hold, but a `broker/<name>/` path for a removed broker
+no longer exists here: read it with `git show 1c8cb665d:broker/<name>/...`.
 
 ## Where broker code sits in the stack
 
@@ -27,10 +32,7 @@ Two consequences worth internalizing:
 
 - **You never emit events.** `events/` and `utils/event_bus.py` are a
   services-layer concern (order placed, cancelled, GTT triggered). Broker
-  modules do not import them. The two exceptions in the tree
-  (`broker/iiflcapital/streaming/iiflcapital_order_adapter.py` and
-  `broker/nuvama/streaming/nuvama_order_adapter.py`) are non-WebSocket
-  order-update streams, not the REST path — do not copy that pattern by default.
+  modules do not import them.
 - **Analyze mode never reaches you.** `get_analyze_mode()` in the service
   short-circuits to `sandbox_service` before any broker call. So "it works in
   analyzer" proves nothing about your integration.
@@ -42,22 +44,18 @@ families, and picking the right template saves days:
 
 | Family | Members already in the tree | Auth shape | Copy |
 | --- | --- | --- | --- |
-| **OAuth2 / checksum redirect** | zerodha, upstox, fyers, dhan, arrow, paytm, aliceblue, rupeezy, nuvama, pocketful, iiflcapital, hdfcsky, hdfcsecurities | Redirect to broker, get `request_token`/`code` back on callback, exchange it (often SHA256 checksum of `api_key + token + secret`) | **`broker/zerodha/`** |
-| **Noren / Finvasia** | shoonya, flattrade, tradesmart, zebu | Shared upstream codebase. Near-identical endpoints, `jData=`/`jKey=` form bodies, susurl/scrip-master CSVs per exchange | **`broker/shoonya/`** or `broker/flattrade/` |
-| **Symphony XTS** | fivepaisaxts, jainamxts, compositedge, rmoney, iifl, ibulls, wisdom | Dual credentials: interactive + market-data. `BROKER_API_KEY_MARKET` / `_SECRET_MARKET` | **`broker/fivepaisaxts/`** |
-| **Direct login + TOTP** | angel, mstock, motilal, kotak, firstock, samco, nubra, tradejini, fivepaisa, sahi, indmoney, definedge | User submits clientcode/password/TOTP in a form; no redirect | **`broker/angel/`** |
+| **OAuth2 / checksum redirect** | zerodha, upstox, fyers, dhan, hdfcsky, hdfcsecurities | Redirect to broker, get `request_token`/`code` back on callback, exchange it (often SHA256 checksum of `api_key + token + secret`) | **`broker/zerodha/`** |
+| **Noren / Finvasia** | shoonya | Shared upstream codebase. Near-identical endpoints, `jData=`/`jKey=` form bodies, susurl/scrip-master CSVs per exchange | **`broker/shoonya/`** |
+| **Symphony XTS** | none now | Dual credentials: interactive + market-data. `BROKER_API_KEY_MARKET` / `_SECRET_MARKET` | `broker/fivepaisaxts/` from git history |
+| **Direct login + TOTP** | angel, kotak | User submits clientcode/password/TOTP in a form; no redirect | **`broker/angel/`** |
 
-Some brokers need neither a redirect nor a form: groww, deltaexchange,
-dhan_sandbox and most of the XTS family sign in with one click from the keys
-already saved (groww computes a checksum from its API key and secret and
-ignores the callback code). The `sign_in` kind of each entry in `GUIDES`
+Some brokers need neither a redirect nor a form: dhan_sandbox signs in with
+one click from the keys already saved. The `sign_in` kind of each entry in `GUIDES`
 (`utils/broker_setup_guide.py`) records which of `redirect`, `form` or
 `saved_keys` a broker's login is; read it before picking a row.
 
 Special cases: **`broker/fyers/`** if the broker offers depth beyond 5 levels
-(dual WebSocket, 50-level TBT socket). **`broker/deltaexchange/`** is the only
-`broker_type: "crypto"` plugin and the only one with `leverage_config: true` —
-ignore it for Indian equity brokers. `broker/dhan_sandbox/` mirrors dhan
+(dual WebSocket, 50-level TBT socket). `broker/dhan_sandbox/` mirrors dhan
 against Dhan's sandbox.
 
 If the broker is a white-label of one of the above (very common — many Indian
@@ -79,7 +77,6 @@ reference broker's code — read the specs:
 | WebSocket streaming format | `docs/prompt/websockets-format.md`, `docs/api/websocket-streaming/*` |
 | Services layer contract | `docs/prompt/services_documentation.md` |
 | Rate limits | `docs/api/rate-limiting.md` |
-| Long-form integration notes | `docs/broker-integration-guide.md` |
 | Runtime constraints (eventlet, NullPool, FD hygiene) | root `CLAUDE.md` |
 
 **Inspect the LIVE `db/openalgo.db` `symtoken` table of a working broker** (e.g.
@@ -100,7 +97,7 @@ defaults or reinventing a decision someone already made.
 
 If you have no reachable documentation for your broker, read its **family**
 sibling in the tree — a Noren white-label behaves essentially like
-`broker/flattrade/`, an XTS white-label like `broker/fivepaisaxts/`.
+`broker/shoonya/`.
 
 ### The broker's official SDK is your second source of truth
 
@@ -146,7 +143,7 @@ Services do `importlib.import_module(f"broker.{broker}.api.<module>")` and call
 | intervals | `api.data` | `BrokerData(auth).timeframe_map` (attribute) | dict |
 | master | `database.master_contract_db` | `master_contract_download()` | emits socketio event |
 | margin | `api.margin_api` | `calculate_margin_api(positions, auth)` | `(response, data)`; `data.data` = `{total_margin_required, span_margin, exposure_margin}` (+ optional `total_charges`) |
-| GTT | `api.gtt_api` | `place_gtt_order`, `modify_gtt_order`, `cancel_gtt_order`, `get_gtt_book` | **optional**: angel, dhan, fyers, indmoney, pocketful, rupeezy, upstox and zerodha have one; the capability gate returns **501** when absent |
+| GTT | `api.gtt_api` | `place_gtt_order`, `modify_gtt_order`, `cancel_gtt_order`, `get_gtt_book` | **optional**: angel, dhan, fyers, upstox and zerodha have one; the capability gate returns **501** when absent |
 
 `auth` is always the decrypted broker token string (last positional arg).
 
@@ -167,8 +164,7 @@ broker whose market-data API needs a **separate feed token** declares
 `def __init__(self, auth_token, feed_token=None)` and the services adapt. The
 XTS plugins declare `def __init__(self, auth_token, feed_token=None, user_id=None)`:
 give every parameter after `auth_token` a default, because quotes and history
-never pass `user_id`. All the common templates (zerodha/dhan/fyers/flattrade/
-angel/arrow) are single-arg; only add parameters if the broker truly has a
+never pass `user_id`. All the common templates (zerodha/dhan/fyers/angel) are single-arg; only add parameters if the broker truly has a
 distinct feed credential.
 
 ### NUANCE — `get_multiquotes` is optional and silently degrades
@@ -244,8 +240,7 @@ broker/<name>/
 
 `plugin.json` fields that actually do something: `supported_exchanges` (drives
 capability checks and what you must live-test), `broker_type` (`IN_stock` for
-all 38 Indian brokers, `crypto` for deltaexchange), `leverage_config` (false for
-every Indian broker in the tree).
+every broker).
 
 ## Shared `utils/` a broker plugin depends on
 
@@ -334,7 +329,7 @@ as before. None of this shows on Windows: run `test/test_gthread_*.py` on Linux
   Dhan's GTT client was built twice under concurrent first use).
 - **No `Model.query` in broker code**: `with db_session() as session:` and
   materialise rows before it closes. A pooled thread never reaches the app
-  teardown that would have closed it (Delta Exchange).
+  teardown that would have closed it.
 - **A request waiting on an Event a real thread sets** uses
   `utils.real_threading.wait_for`, never `Event.wait()` (HDFC Securities and
   HDFC Sky snapshot feeds).

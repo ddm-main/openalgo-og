@@ -113,7 +113,7 @@ PlaceSmartOrder API function allows traders to build intelligent trading systems
 - Support depends on the active broker's exchanges and products
 - A failed position-book read is an error, not proof of a flat position; the smart order must not proceed using a fabricated zero position
 - A detected lost broker response returns `502` and means the order may have been placed. Reconcile the order/position books before retrying; see [order outcomes](../README.md#order-outcomes-and-retries)
-- Fractional quantities are accepted only for `CRYPTO`; non-crypto quantities must be whole numbers.
+- Quantities must be whole numbers; a fractional value is refused.
 - **Rate limit**: `SMART_ORDER_RATE_LIMIT`, default 10 requests per second
 
 ---

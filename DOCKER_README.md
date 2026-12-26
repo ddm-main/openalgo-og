@@ -1,6 +1,6 @@
 # OpenAlgo - Algorithmic Trading Platform
 
-OpenAlgo is a production-ready algorithmic trading platform providing a unified API layer across 38 broker plugins, including Dhan Sandbox and Delta Exchange for crypto derivatives. Seamlessly integrate with TradingView, Amibroker, Excel, Python, and AI agents.
+OpenAlgo is a production-ready algorithmic trading platform providing a unified API layer across 10 broker plugins, including Dhan Sandbox. Seamlessly integrate with TradingView, Amibroker, Excel, Python, and AI agents.
 
 ## Quick Start
 
@@ -27,7 +27,7 @@ chmod +x docker-run.sh
 
 ## Supported Brokers
 
-Zerodha, Fyers, Angel One, Dhan, Delta Exchange, Upstox, Shoonya, Flattrade, Kotak, IIFL, Iiflcapital, 5paisa, AliceBlue, Firstock, Groww, IndMoney, Motilal Oswal, MStock, Nubra, Paytm Money, Pocketful, RMoney, Samco, Tradejini, Zebu, and more.
+Angel One, Dhan, Dhan Sandbox, Fyers, HDFC Securities, HDFC Sky, Kotak, Shoonya, Upstox and Zerodha.
 
 ## Management Commands
 

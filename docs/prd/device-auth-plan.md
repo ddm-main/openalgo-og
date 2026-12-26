@@ -841,8 +841,7 @@ expose; the design expects none).
   device state; after the broker logs in (row live again, invalidation
   published) both close with 1012, and on reconnect both authenticate and the
   adapter attaches.
-- **Crypto install unaffected:** with `DISABLE_SESSION_EXPIRY=true`, and
-  separately with the logged-in broker's `plugin.json` type `crypto`, the
+- **Daily logout turned off:** with `DISABLE_SESSION_EXPIRY=true`, the
   03:05 request revokes nothing, and device REST and WebSocket calls keep
   working across the boundary.
 - **No dependency on the web session:** `check_session_validity` and

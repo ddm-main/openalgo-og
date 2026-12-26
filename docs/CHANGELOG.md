@@ -3,10 +3,38 @@
 All notable changes to OpenAlgo will be documented in this file.
 
 Each release adds a stanza here summarising what changed and who contributed.
-The full notes for a release, with commit SHAs and the reasoning behind each
-fix, live in [docs/releases](releases/).
+This is a private copy: it leaves out the separate release notes, so entries
+below that point to them have no file here.
 
 ## [Unreleased]
+
+### Ten brokers, and no cryptocurrency
+
+This private copy now holds only what one trader on Indian markets uses.
+
+- **Ten brokers remain:** Angel One, Dhan, Dhan Sandbox, Fyers, HDFC
+  Securities, HDFC Sky, Kotak, Shoonya, Upstox and Zerodha. The other 30 are
+  gone from the code, the screens and the guides.
+- **Cryptocurrency is gone:** the CRYPTO exchange and its symbols, the Leverage
+  page, crypto charges and calculator cards, and the crypto API samples. A
+  request that names CRYPTO is refused.
+- **Python strategies need a start and a stop time.** The Run 24/7 switch is
+  gone. A saved schedule without a stop time has to be given one, and a
+  schedule on an exchange OpenAlgo does not know is refused.
+- **Quantities are whole numbers.** The API refuses a fractional quantity.
+- **`DISABLE_SESSION_EXPIRY = 'true'` turns off only the daily logout.**
+  Strategies, missed square-offs and P&L snapshots follow Indian market days
+  either way.
+- **Your data stays.** No table, column or upgrade script was removed, so
+  existing databases open as before. Keys saved for a removed broker stay
+  stored and unused.
+- The startup message, the update notice and the remote MCP details no longer
+  link to the public documentation site.
+- A failed Analyzer or sandbox settings page returns to a page that exists, and
+  a form sent to the old `/auth/broker` address opens Select Broker instead of
+  failing.
+- **Not covered:** the scripts in `install/` still fetch the public version of
+  OpenAlgo, not this copy.
 
 ### orjson removed
 
@@ -262,7 +290,7 @@ shows the built-in bot's. The command levels are now this one setting.
 15 commits since 2.0.4.3, excluding automated frontend build commits and
 including this release; one of them is the v3 look (#2864), squashed from 188.
 Full notes:
-[version-2.0.4.4-released.md](releases/version-2.0.4.4-released.md).
+version-2.0.4.4-released.md.
 A new look for every screen, and new wording on the home, download, sign-in
 and FAQ pages. There is no migration to run, and no Python dependency changed;
 three frontend development tools move for security advisories (Dependencies
@@ -454,7 +482,7 @@ These wait for after this release.
 
 69 commits since 2.0.4.2, excluding automated frontend build commits and
 including this release. Full notes:
-[version-2.0.4.3-released.md](releases/version-2.0.4.3-released.md).
+version-2.0.4.3-released.md.
 Run `cd upgrade && uv run migrate_all.py`: it runs four new migrations, for
 skills per bot, the built-in bot's settings, bot commands and the OpenAlgo
 updates alert group. One frontend package is added; no Python dependency
@@ -1820,7 +1848,7 @@ left it stopped until you pressed Start Bot.
 
 78 commits since 2.0.4.1, excluding automated frontend build commits and
 including this release. Full notes:
-[version-2.0.4.2-released.md](releases/version-2.0.4.2-released.md).
+version-2.0.4.2-released.md.
 Run `cd upgrade && uv run migrate_all.py`: it runs three new migrations, for
 the Inbox and routine reports, the 15:45 F&O close and the trading panel's
 chats. No Python dependency changed. Remote MCP servers, Fyers Prime accounts
@@ -3702,7 +3730,7 @@ changes in the app.
 
 86 commits since 2.0.4.0, excluding automated frontend build commits and
 including this release. Full notes:
-[version-2.0.4.1-released.md](releases/version-2.0.4.1-released.md).
+version-2.0.4.1-released.md.
 Run `uv sync` (or `install/update.sh`) for LiteLLM 1.112.2 and the new
 `keyring`, then `cd upgrade && uv run migrate_all.py`: it runs three new agent
 migrations. Anyone signed in to ChatGPT with the old device sign-in must sign
@@ -4612,7 +4640,7 @@ MCP servers of your own.
 
 7 commits since 2.0.3.9, excluding automated frontend build commits and
 including this release. Full notes:
-[version-2.0.4.0-released.md](releases/version-2.0.4.0-released.md).
+version-2.0.4.0-released.md.
 Nothing to migrate. Everyone gets the React Router and ws security fixes; read
 Changed before upgrading if a strategy reads sandbox order statuses over the
 REST API, or if you consume `ltt` from the Zerodha feed.
@@ -4703,7 +4731,7 @@ REST API, or if you consume `ltt` from the Zerodha feed.
 
 4 commits since 2.0.3.8, excluding automated frontend build commits and
 including this release. Full notes:
-[version-2.0.3.9-released.md](releases/version-2.0.3.9-released.md).
+version-2.0.3.9-released.md.
 Nothing to migrate. Upgrade if you use OpenAlgo TV or OpenAlgo Mobile with
 device sign-in, or trade through INDmoney.
 
@@ -4763,7 +4791,7 @@ device sign-in, or trade through INDmoney.
 
 3 commits since 2.0.3.7, excluding automated frontend build commits and
 including this release. Full notes:
-[version-2.0.3.8-released.md](releases/version-2.0.3.8-released.md).
+version-2.0.3.8-released.md.
 Nothing to migrate. Upgrade if device sign-in is on, especially in Docker or
 behind a tunnel.
 
@@ -4820,7 +4848,7 @@ behind a tunnel.
 7 commits since 2.0.3.6, excluding automated frontend build commits and
 including this release; device sign-in and chart sync landed as one squashed
 commit (#2526). Full notes:
-[version-2.0.3.7-released.md](releases/version-2.0.3.7-released.md).
+version-2.0.3.7-released.md.
 Run `cd upgrade && uv run migrate_all.py`: it adds the device sign-in and chart
 sync tables (see Upgrade notes below). Device sign-in is off after the upgrade
 until an admin turns it on in **Admin → Device sign-in**. Nothing is added to
@@ -4920,7 +4948,7 @@ until an admin turns it on in **Admin → Device sign-in**. Nothing is added to
 
 22 commits since 2.0.3.5, excluding automated frontend build commits and
 including this release. Full notes:
-[version-2.0.3.6-released.md](releases/version-2.0.3.6-released.md).
+version-2.0.3.6-released.md.
 Run `cd upgrade && uv run migrate_all.py`: it adds the sandbox charge columns
 (see Upgrade notes below).
 
@@ -5175,7 +5203,7 @@ Run `cd upgrade && uv run migrate_all.py`: it adds the sandbox charge columns
 
 25 commits since 2.0.3.4, excluding automated frontend build commits and
 including this release. Full notes:
-[version-2.0.3.5-released.md](releases/version-2.0.3.5-released.md).
+version-2.0.3.5-released.md.
 No migration is needed.
 
 ### Highlights
@@ -5210,7 +5238,7 @@ No migration is needed.
 
 32 commits since 2.0.3.3, excluding automated frontend build commits and
 including this release. Full notes:
-[version-2.0.3.4-released.md](releases/version-2.0.3.4-released.md).
+version-2.0.3.4-released.md.
 This release adds two migrations, `migrate_alert_channels.py` and
 `migrate_password_reset_grants.py`, both required. Run `migrate_all.py` and
 restart.
@@ -5521,7 +5549,7 @@ restart.
 
 20 commits since 2.0.3.2, excluding automated frontend build commits and
 including this release. Full notes:
-[version-2.0.3.3-released.md](releases/version-2.0.3.3-released.md).
+version-2.0.3.3-released.md.
 This release adds one migration, `migrate_broker_keys.py`, and extends
 `migrate_strategy_module.py`. Run `migrate_all.py` and restart.
 
@@ -5676,7 +5704,7 @@ WebSocket message should now handle a missing one.**
 
 6 commits since 2.0.3.1, excluding automated frontend build commits and
 including this release. Full notes:
-[version-2.0.3.2-released.md](releases/version-2.0.3.2-released.md).
+version-2.0.3.2-released.md.
 This release adds two data migrations and no schema change. Upgrade and
 restart before Monday 2 November's open.
 
@@ -5812,7 +5840,7 @@ server without internet access.
 
 6 commits since 2.0.3.0, excluding automated frontend build commits and
 including this release. Full notes:
-[version-2.0.3.1-released.md](releases/version-2.0.3.1-released.md).
+version-2.0.3.1-released.md.
 This release adds no database migration.
 
 ### Highlights
@@ -5894,7 +5922,7 @@ This release adds no database migration.
 
 36 commits since 2.0.2.9, excluding automated frontend build commits and
 including this release. Full notes:
-[version-2.0.3.0-released.md](releases/version-2.0.3.0-released.md).
+version-2.0.3.0-released.md.
 This release adds no database migration.
 
 ### Highlights
@@ -6163,7 +6191,7 @@ are explained below.
 
 20 commits since 2.0.2.8, excluding automated frontend build commits and
 including this release. Full notes:
-[version-2.0.2.9-released.md](releases/version-2.0.2.9-released.md).
+version-2.0.2.9-released.md.
 This release adds no database migration.
 
 ### Highlights
@@ -6234,7 +6262,7 @@ This release adds no database migration.
 ### Freeze Limits and Full-Screen Terminal Release
 
 13 commits since 2.0.2.7, excluding automated frontend build commits. Full
-notes: [version-2.0.2.8-released.md](releases/version-2.0.2.8-released.md).
+notes: version-2.0.2.8-released.md.
 
 **This release requires a database migration.** Run
 `cd upgrade && uv run migrate_all.py` after pulling, then restart. The Ubuntu
@@ -6481,7 +6509,7 @@ agent now recovers them.
 
 247 commits since 2.0.2.6, excluding automated frontend build commits, 169 of
 them through the gthread branch (#2117). Full notes:
-[version-2.0.2.7-released.md](releases/version-2.0.2.7-released.md).
+version-2.0.2.7-released.md.
 
 **This release requires a database migration.** Run
 `cd upgrade && uv run migrate_all.py` after pulling.
@@ -7151,7 +7179,7 @@ update; no behaviour change is expected.
 ### OpenScript and Chart Alerts Release
 
 48 commits since 2.0.2.5, excluding automated frontend build commits. Full
-notes: [version-2.0.2.6-released.md](releases/version-2.0.2.6-released.md).
+notes: version-2.0.2.6-released.md.
 
 **This release requires a database migration.** Run
 `cd upgrade && uv run migrate_all.py` after pulling.
@@ -7327,7 +7355,7 @@ other broker. Re-download the master contract after upgrading (#1998).
 ### Voice Agent Release
 
 29 commits since 2.0.2.4, excluding automated frontend build commits. Full
-notes: [version-2.0.2.5-released.md](releases/version-2.0.2.5-released.md).
+notes: version-2.0.2.5-released.md.
 
 **This release requires a database migration.** Run
 `cd upgrade && uv run migrate_all.py` after pulling.
@@ -7458,7 +7486,7 @@ notes: [version-2.0.2.5-released.md](releases/version-2.0.2.5-released.md).
 ### Charting Profiles and Broker Correctness Release
 
 37 commits since 2.0.2.3, excluding automated frontend build commits. Full
-notes: [version-2.0.2.4-released.md](releases/version-2.0.2.4-released.md).
+notes: version-2.0.2.4-released.md.
 
 ### Highlights
 
@@ -7581,7 +7609,7 @@ notes: [version-2.0.2.4-released.md](releases/version-2.0.2.4-released.md).
 
 ### Strategy Module, Agent and Charting Release
 
-217 commits since 2.0.2.2. Full notes: [version-2.0.2.3-released.md](releases/version-2.0.2.3-released.md).
+217 commits since 2.0.2.2. Full notes: version-2.0.2.3-released.md.
 
 ---
 
@@ -7687,7 +7715,7 @@ notes: [version-2.0.2.4-released.md](releases/version-2.0.2.4-released.md).
 
 ### Stability and Security Release
 
-143 commits since 2.0.2.1. Full notes: [version-2.0.2.2-released.md](releases/version-2.0.2.2-released.md).
+143 commits since 2.0.2.1. Full notes: version-2.0.2.2-released.md.
 
 ---
 
@@ -7809,7 +7837,7 @@ notes: [version-2.0.2.4-released.md](releases/version-2.0.2.4-released.md).
 
 ### Flow Release
 
-25 commits since 2.0.2.0. Full notes: [version-2.0.2.1-released.md](releases/version-2.0.2.1-released.md).
+25 commits since 2.0.2.0. Full notes: version-2.0.2.1-released.md.
 
 ---
 
@@ -7881,7 +7909,7 @@ notes: [version-2.0.2.4-released.md](releases/version-2.0.2.4-released.md).
 
 ### Brokers and Options Release
 
-58 commits since 2.0.1.9. Full notes: [version-2.0.2.0-released.md](releases/version-2.0.2.0-released.md).
+58 commits since 2.0.1.9. Full notes: version-2.0.2.0-released.md.
 
 ---
 

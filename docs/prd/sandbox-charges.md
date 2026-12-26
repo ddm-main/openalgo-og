@@ -27,31 +27,6 @@ position book shows it, with the charges beside it.
 | Charges API | `POST /api/v1/charges` | The charges for one order, before it is placed. See [the API reference](../api/account-services/charges.md) |
 | P&L page | `/sandbox/mypnl` | Today's and lifetime charges, net figures, and a charges column per day and per trade |
 
-## One market per broker
-
-A trader is on one market or the other, and is shown that one alone:
-
-| Logged in to | Brokerage plan page | Calculator | Report columns |
-|--------------|---------------------|------------|----------------|
-| A broker on the Indian exchanges | The eight Indian segments and the statutory schedule | Brokerage Calculator, with tabs for Equities and F&O, Currency and Commodities | Brokerage, STT / CTT, exchange, SEBI, stamp duty, GST |
-| A crypto venue | The two crypto segments, as a venue fee | Fee Calculator, the two crypto cards and no tabs | The fee |
-
-The two are never on one page. They are priced differently (a schedule of
-statutory charges on one side, a venue fee and nothing else on the other), and
-a calculator that offered both would offer a trader a market the account cannot
-trade.
-
-The server decides, not the page: `blueprints/sandbox._charge_market` reads what
-the logged-in broker's plugin says it is (`broker_type` in `plugin.json`), the
-settings endpoint sends that market's segments alone with a `market` field, and
-the estimate endpoint refuses a segment of the other market. Only a plugin that
-says `crypto` is the crypto market; anything else, an unknown type included, is
-the Indian one. The plan of the market that is not shown stays stored and
-untouched, apart from a reset to defaults, which restores every segment.
-
-`POST /api/v1/charges` is not split this way. It prices one order, and the
-order's exchange decides its segment.
-
 ## The brokerage plan
 
 Each segment has two numbers:
@@ -77,8 +52,6 @@ Defaults:
 | Currency Options | Options on CDS, BCD | 20 | 0 |
 | Commodity Futures | Futures on MCX, NCDEX, NCO | 20 | 0.03 |
 | Commodity Options | Options on MCX, NCDEX, NCO | 20 | 0 |
-| Crypto Futures and Spot | Non-options on CRYPTO | 0 | 0 |
-| Crypto Options | Options on CRYPTO | 0 | 0 |
 
 A plan is saved whole, in one commit, so a fill that lands during a save is
 charged under the old plan or the new one and never a mixture. A change applies
@@ -101,7 +74,6 @@ Percent of trade value. On options the trade value is the premium.
 | Currency Options | none | CDS 0.0331, BCD 0.001 | 0.0001 | 0.0001 | 18 |
 | Commodity Futures | CTT 0.01 sell | MCX 0.0021, NCDEX 0.0021, NCO 0.0001 | 0.0001 | 0.002 | 18 |
 | Commodity Options | CTT 0.05 sell | MCX 0.0418, NCDEX 0.0418, NCO 0.001 | 0.0001 | 0.003 | 18 |
-| Crypto | none | none | none | none | none |
 
 GST is charged on brokerage, exchange transaction charges and SEBI fees. The
 NSE-family rates (NSE, NFO, CDS) include the Investor Protection Fund Trust
@@ -211,7 +183,6 @@ upgrade and are never applied to earlier trades.
 | Intraday netting of a same-day delivery buy and sell | Both sides pay delivery rates |
 | Agricultural commodity rates and NCDEX slab rates | NCDEX trades use the MCX non-agricultural rates |
 | BSE scrip groups other than the standard rate | The standard rate is used |
-| A crypto venue's fee schedule | Every crypto value is zero until the trader enters a fee; nothing is added to it. One fee applies to every executed order, with no separate maker and taker rates |
 | Rounding on the day's total | STT and stamp duty are rounded to the rupee on each fill. A contract note rounds them once on the day's total, so a day of many small fills can differ by a rupee or two |
 
 ## Key files

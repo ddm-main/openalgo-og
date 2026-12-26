@@ -30,15 +30,15 @@ broker/
 │   │   ├── zerodha_order_adapter.py  # order-update ingestion
 │   │   ├── zerodha_mapping.py
 │   │   └── zerodha_websocket.py
-│   └── plugin.json                   # name, type, exchanges, leverage flag
+│   └── plugin.json                   # name, type, exchanges
 ├── dhan/
 │   └── ... (same shape)
 ├── angel/
 │   └── ... (same shape)
-└── ... (40 broker plugins total)
+└── ... (10 broker plugins total)
 ```
 
-The streaming files are named after the broker, so Angel uses `broker/angel/streaming/angel_adapter.py` and so on. Not every plugin ships every optional module: `gtt_api.py` exists for Angel One, Dhan, Fyers, Rupeezy, Upstox and Zerodha, and `<broker>_order_adapter.py` only where the broker pushes order updates. `mapping/` and `database/` have no `__init__.py` in most plugins.
+The streaming files are named after the broker, so Angel uses `broker/angel/streaming/angel_adapter.py` and so on. Not every plugin ships every optional module: `gtt_api.py` exists for Angel One, Dhan, Fyers, Upstox and Zerodha, and `<broker>_order_adapter.py` only where the broker pushes order updates. `mapping/` and `database/` have no `__init__.py` in most plugins.
 
 ## File Explanations
 
@@ -262,17 +262,15 @@ Broker metadata plus a small amount of capability configuration.
     "Author URI": "https://openalgo.in",
     "supported_exchanges": ["NSE", "BSE", "NFO", "BFO", "CDS", "MCX", "NCO",
                             "NSE_INDEX", "BSE_INDEX", "MCX_INDEX", "GLOBAL_INDEX"],
-    "broker_type": "IN_stock",
-    "leverage_config": false
+    "broker_type": "IN_stock"
 }
 ```
 
-> **Important**: `plugin.json` carries identity plus the three capability keys
-> `supported_exchanges`, `broker_type` and `leverage_config`. It does NOT contain API
+> **Important**: `plugin.json` carries identity plus the two capability keys
+> `supported_exchanges` and `broker_type`. It does NOT contain API
 > URLs, credentials or rate limits. Authentication methods, API endpoints and WebSocket
-> URLs are handled directly in the broker's Python code. Of the 40 plugins, only
-> `coindcx` and `deltaexchange` declare `"broker_type": "crypto"` with `"leverage_config": true`;
-> the other 38 declare `"broker_type": "IN_stock"` with `"leverage_config": false`.
+> URLs are handled directly in the broker's Python code. Every plugin
+> declares `"broker_type": "IN_stock"`.
 
 ## Adding a New Broker
 
@@ -292,7 +290,7 @@ touch broker/newbroker/{api,mapping,database,streaming}/__init__.py
 5. `mapping/transform_data.py` and `mapping/order_data.py` - Request and response mapping
 6. `database/master_contract_db.py` - Master-contract download into the shared `symtoken` table
 7. `streaming/newbroker_adapter.py` - `NewbrokerWebSocketAdapter` (optional, needed for WebSocket feeds)
-8. `plugin.json` - Metadata plus `supported_exchanges`, `broker_type`, `leverage_config`
+8. `plugin.json` - Metadata plus `supported_exchanges` and `broker_type`
 
 ### Step 3: Register Broker
 
@@ -340,9 +338,6 @@ VALID_BROKERS = 'zerodha,dhan,angel,newbroker'
 | zerodha | Request-token exchange with SHA-256 checksum |
 | dhan | Consent flow plus direct access token (`get_direct_access_token`) |
 | angel | Full feature set |
-| nubra | gRPC-based streaming, `protos` directory |
-| deltaexchange | Crypto derivatives, `broker_type: crypto`, leverage config |
-| coindcx | Crypto spot and perpetuals signed with a key and secret, per-host pacing with a cooldown after HTTP 429 |
 | dhan_sandbox | Sandbox trading against Dhan sandbox endpoints |
 
 ### Code Reference

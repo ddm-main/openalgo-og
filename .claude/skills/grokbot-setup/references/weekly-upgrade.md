@@ -63,10 +63,8 @@ TS=$(date +%Y%m%d_%H%M%S)
    added, not their values.
 8. **Restart.** `nohup setsid script -qfec "uv run app.py" app.log >/dev/null 2>&1 &`,
    wait for `/auth/app-info`, check ports 5000 and 8765.
-9. **No broker login.** Leave the broker as the restart left it. Indian broker:
-   the 7:00 AM daily routine connects it ([login-routines.md](login-routines.md)).
-   Crypto broker: if the dashboard shows it disconnected, tell the user and
-   reconnect when they ask.
+9. **No broker login.** Leave the broker as the restart left it. The
+   7:00 AM daily routine connects it ([login-routines.md](login-routines.md)).
 10. **Verify** (from the upgrade procedure doc, without a broker session): new
     version in `/auth/app-info`, ports 5000 and 8765 listening, migrations exited
     0, no new entries in `log/errors.jsonl` if it exists, and the UI loads

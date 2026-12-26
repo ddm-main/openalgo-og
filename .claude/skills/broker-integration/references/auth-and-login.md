@@ -118,9 +118,6 @@ confusing auth failures rather than a clear error:
 | --- | --- |
 | dhan, dhan_sandbox | `client_id:::api_key` |
 | shoonya, zebu | `userid:::client_id` |
-| tradesmart | `userid:::app_key`, or a bare key (`broker/tradesmart/api/baseurl.py`) |
-| flattrade | `client_id:::api_key` (index `[1]` is the key) |
-| fivepaisa | `User_Key:::User_ID:::client_id` (three parts) |
 
 A `:::` elsewhere in a plugin is usually the stored auth token, not the key:
 definedge and kotak read `BROKER_API_KEY` as a plain value and split only their
@@ -392,10 +389,8 @@ The field sets vary far more than "username, password, TOTP" suggests:
 
 | Broker | Fields |
 | --- | --- |
-| aliceblue | `userid` only |
 | angel | `userid`, `pin`, `totp` |
 | kotak | `mobile` (10-digit, `+91` prefix), `mpin`, `totp`, plus a `warning` string telling the user to enable TOTP in the Kotak NEO app |
-| samco | `yob` (year of birth) only — client ID and password come from env |
 | default | `userid`, `password`, `totp` |
 
 Each field supports `type`, `placeholder`, `maxLength`, `pattern`, `inputMode`,

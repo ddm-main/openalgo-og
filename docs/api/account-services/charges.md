@@ -87,7 +87,7 @@ curl -X POST http://127.0.0.1:5000/api/v1/charges \
 |-----------|-------------|-------------------|---------------|
 | apikey | Your OpenAlgo API key | Mandatory | - |
 | symbol | Trading symbol in OpenAlgo format | Mandatory | - |
-| exchange | Exchange code: NSE, BSE, NFO, BFO, CDS, BCD, MCX, NCDEX, NCO, CRYPTO | Mandatory | - |
+| exchange | Exchange code: NSE, BSE, NFO, BFO, CDS, BCD, MCX, NCDEX, NCO | Mandatory | - |
 | action | BUY or SELL | Mandatory | - |
 | product | Product type: MIS, CNC, NRML | Mandatory | - |
 | quantity | Order quantity, in units. One lot of 65 is 65 | Mandatory | - |
@@ -151,9 +151,6 @@ there is nothing to work out without it. For options, send the premium.
   printed. `total` is always the sum of the lines. A contract note for a day
   of several orders rounds STT and stamp duty once on the day's total, so it
   can differ from the sum of the orders by a rupee or two.
-- **Crypto** is charged nothing by default. Every crypto value is zero until a
-  venue fee is entered on `/sandbox/commissions`, and that fee is charged as
-  entered with nothing added.
 - **Not included:** depository (DP) charges on a delivery sell, and STT on an
   option that is exercised at expiry.
 
@@ -165,7 +162,7 @@ a percentage of the trade value where that is lower). The symbol has to be in
 your own master contract, so use a contract that is listed for you: the expiry
 dates below are only examples.
 
-### What twelve orders cost
+### What eleven orders cost
 
 | Order | Exchange | Product | Segment | Trade value | Brokerage | STT or CTT | Stamp duty | Exchange, IPFT and SEBI | GST | Total |
 |-------|----------|---------|---------|-------------|-----------|------------|------------|-------------------------|-----|-------|
@@ -180,7 +177,6 @@ dates below are only examples.
 | SELL 65 NIFTY29DEC2626000CE at 135.5 | NFO | NRML | F&O Options | 8807.50 | 20.00 | 13.00 | 0.00 | 3.14 | 4.17 | **40.31** |
 | BUY 1000 USDINR29DEC26FUT at 88.5 | CDS | NRML | Currency Futures | 88500.00 | 20.00 | 0.00 | 0.00 | 0.44 | 3.68 | **24.12** |
 | SELL 100 CRUDEOIL18DEC26FUT at 5823 | MCX | NRML | Commodity Futures | 582300.00 | 20.00 | 58.23 | 0.00 | 12.81 | 5.91 | **96.95** |
-| BUY 1 BTCUSDFUT at 60000 | CRYPTO | NRML | Crypto Futures and Spot | 60.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | **0.00** |
 
 What the table shows:
 
@@ -195,8 +191,6 @@ What the table shows:
   levy on BSE.
 - **STT is rounded to the rupee and CTT is not.** The option sell pays
   13.00 and the commodity sell pays 58.23.
-- **Crypto pays nothing** until a venue fee is entered on
-  `/sandbox/commissions`.
 
 ### An intraday trade, both orders
 
@@ -400,59 +394,6 @@ Response:
         "clearing": 0.0,
         "ipft": 0.0,
         "sebi_turnover": 0.58
-      }
-    }
-  }
-}
-```
-
-### A crypto order
-
-`trade_value` is the price times the quantity times the contract multiplier of
-the symbol (60000 x 1 x 0.001 here). Every charge is zero until a venue fee is
-entered on `/sandbox/commissions`:
-
-Request:
-
-```json
-{
-  "apikey": "<your_app_apikey>",
-  "symbol": "BTCUSDFUT",
-  "exchange": "CRYPTO",
-  "action": "BUY",
-  "product": "NRML",
-  "quantity": 1,
-  "price": 60000
-}
-```
-
-Response:
-
-```json
-{
-  "status": "success",
-  "data": {
-    "symbol": "BTCUSDFUT",
-    "exchange": "CRYPTO",
-    "product": "NRML",
-    "action": "BUY",
-    "quantity": 1,
-    "price": 60000.0,
-    "segment": "Crypto Futures and Spot",
-    "trade_value": 60.0,
-    "charges": {
-      "total": 0.0,
-      "brokerage": 0.0,
-      "taxes": {
-        "gst": 0.0,
-        "stt": 0.0,
-        "stamp_duty": 0.0
-      },
-      "other_charges": {
-        "transaction": 0.0,
-        "clearing": 0.0,
-        "ipft": 0.0,
-        "sebi_turnover": 0.0
       }
     }
   }

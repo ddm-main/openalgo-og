@@ -14,7 +14,6 @@ Feature: GTT orders
       | angel |
       | dhan |
       | fyers |
-      | rupeezy |
       | upstox |
       | zerodha |
 

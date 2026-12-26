@@ -61,7 +61,7 @@ Market values are nested inside `data`. The outbound `mode` is numeric (`1` LTP,
 }
 ```
 
-This is an illustrative payload. Optional quote fields depend on the broker's stream and instrument; a quote is not a promise of complete OHLCV. Sahi omits OHLC and previous close because its stream does not carry them. Groww publishes fields present in its merged stream cache; many updates contain only LTP. Depth frames may include the available quote fields together with `data.depth.buy` and `data.depth.sell`; missing totals or order counts must not be inferred from one displayed level.
+This is an illustrative payload. Optional quote fields depend on the broker's stream and instrument; a quote is not a promise of complete OHLCV. Depth frames may include the available quote fields together with `data.depth.buy` and `data.depth.sell`; missing totals or order counts must not be inferred from one displayed level.
 
 Use the REST [quotes](api/market-data/quotes.md) and [depth](api/market-data/depth.md) endpoints when you need one broker snapshot. REST uses `prev_close` and `bids`/`asks`; the stream normally uses `close` and `depth.buy`/`depth.sell`.
 

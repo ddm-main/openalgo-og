@@ -114,19 +114,6 @@ sudo chown 1000:1000 .env
 sudo chmod 600 .env
 ```
 
-### XTS Brokers
-
-These brokers require **additional market data credentials**:
-- fivepaisaxts
-- compositedge
-- ibulls
-- iifl
-- jainamxts
-- rmoney
-- wisdom
-
-Add them together with the broker's API key and secret in **Broker Configuration** after you sign in.
-
 ### Claude Code and Codex for the Agent (optional)
 
 The image does not include them. Install either inside the container with the vendor's own installer, then sign in once yourself. Run these on the machine that runs Docker (add `sudo` if your Docker needs it):
@@ -576,56 +563,24 @@ sudo rm -rf /var/lib/docker
 
 ### Getting Help
 
-- **Documentation**: https://docs.openalgo.in
 - **Discord Community**: https://discord.com/invite/UPh7QPsNhP
 - **GitHub Issues**: https://github.com/marketcalls/openalgo/issues
 - **YouTube Tutorials**: https://youtube.com/@openalgoHQ
-- **Website**: https://openalgo.in
 
 ### Supported Brokers
 
-| Broker | Code | XTS API |
-|--------|------|---------|
-| 5paisa | `fivepaisa` | No |
-| 5paisa XTS | `fivepaisaxts` | Yes |
-| AliceBlue | `aliceblue` | No |
-| Angel One | `angel` | No |
-| Arrow | `arrow` | No |
-| Compositedge | `compositedge` | Yes |
-| Definedge | `definedge` | No |
-| Delta Exchange | `deltaexchange` | No |
-| Dhan | `dhan` | No |
-| Dhan Sandbox | `dhan_sandbox` | No |
-| Firstock | `firstock` | No |
-| Flattrade | `flattrade` | No |
-| Fyers | `fyers` | No |
-| Groww | `groww` | No |
-| HDFC Sky | `hdfcsky` | No |
-| IBulls | `ibulls` | Yes |
-| IIFL | `iifl` | Yes |
-| Iiflcapital | `iiflcapital` | No |
-| IndMoney | `indmoney` | No |
-| Jainam XTS | `jainamxts` | Yes |
-| Kotak | `kotak` | No |
-| Motilal Oswal | `motilal` | No |
-| MStock | `mstock` | No |
-| Nubra | `nubra` | No |
-| Nuvama | `nuvama` | No |
-| Paytm Money | `paytm` | No |
-| Pocketful | `pocketful` | No |
-| RMoney | `rmoney` | Yes |
-| Rupeezy | `rupeezy` | No |
-| Sahi | `sahi` | No |
-| Samco | `samco` | No |
-| Shoonya | `shoonya` | No |
-| Tradejini | `tradejini` | No |
-| TradeSmart | `tradesmart` | No |
-| Upstox | `upstox` | No |
-| Wisdom Capital | `wisdom` | Yes |
-| Zebu | `zebu` | No |
-| Zerodha | `zerodha` | No |
-
-**Note:** XTS API brokers also need market data API credentials, added in **Broker Configuration**.
+| Broker | Code |
+|--------|------|
+| Angel One | `angel` |
+| Dhan | `dhan` |
+| Dhan Sandbox | `dhan_sandbox` |
+| Fyers | `fyers` |
+| HDFC Securities | `hdfcsecurities` |
+| HDFC Sky | `hdfcsky` |
+| Kotak | `kotak` |
+| Shoonya | `shoonya` |
+| Upstox | `upstox` |
+| Zerodha | `zerodha` |
 
 ### System Requirements
 

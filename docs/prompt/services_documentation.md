@@ -135,7 +135,7 @@ Action Center's approved-order executor currently dispatches `placeorder`,
 `optionsmultiorder`, and `placegttorder`. Multi-order results are tracked from
 their child order IDs. GTT results are tracked by `trigger_id`; the existing
 broker capability gate returns `501` when the active broker has no GTT module.
-Angel, Dhan, Fyers, Rupeezy, Upstox and Zerodha currently provide `broker/<broker>/api/gtt_api.py`. Sandbox GTT routing precedes the live broker capability gate. GTT behavior is not identical across these modules: Angel represents OCO as independent rules; Upstox OCO opens an entry before its exits. See [broker-specific behavior](../api/order-management/placegttorder.md#broker-specific-behaviour).
+Angel, Dhan, Fyers, Upstox and Zerodha currently provide `broker/<broker>/api/gtt_api.py`. Sandbox GTT routing precedes the live broker capability gate. GTT behavior is not identical across these modules: Angel represents OCO as independent rules; Upstox OCO opens an entry before its exits. See [broker-specific behavior](../api/order-management/placegttorder.md#broker-specific-behaviour).
 
 The pending database row is authoritative. `queue_order(...)` returns success
 after the row commits even if the best-effort Socket.IO notification fails; the
@@ -747,7 +747,7 @@ Workflow validation belongs before activation/execution; use [Flow import contra
 | `multi_strike_oi_service.py` | Multi-strike open-interest series. |
 | `oi_profile_service.py` | Open-interest profile. |
 | `oi_tracker_service.py` | OI tracking and max-pain calculation. |
-| `oi_units.py` | Open interest in the units the price is quoted in: NFO and BFO as published, MCX lots times each contract's price units from `utils/mcx_contracts.py`; CDS, BCD, NCDEX and CRYPTO, whose unit is not known, as each caller reads them (`oi_unit` null). |
+| `oi_units.py` | Open interest in the units the price is quoted in: NFO and BFO as published, MCX lots times each contract's price units from `utils/mcx_contracts.py`; CDS, BCD and NCDEX, whose unit is not known, as each caller reads them (`oi_unit` null). |
 | `straddle_chart_service.py` | Straddle chart series. |
 | `strategy_chart_service.py` | Multi-leg strategy chart series. |
 | `vol_surface_service.py` | Multi-expiry volatility surface, each expiry solved off its own checked forward; each row of `expiries` carries `forward_price` and `forward_source`. |
@@ -886,7 +886,6 @@ parse_underlying_symbol(underlying)
 get_atm_strike(ltp, strike_int)
 calculate_offset_strike(atm_strike, offset, strike_int, option_type)
 construct_option_symbol(base_symbol, expiry_date, strike, option_type)
-construct_crypto_option_symbol(base_symbol, expiry_date, strike, option_type)
 get_available_strikes(base_symbol, expiry_date, option_type, exchange)
 find_atm_strike_from_actual(ltp, available_strikes)
 calculate_offset_strike_from_actual(atm_strike, offset, option_type,
@@ -923,7 +922,7 @@ validate_attachment_path(path)
 the `opengreeks.black76` `*_array` batch functions, rather than calling
 `calculate_greeks` per leg. Use it for anything chain-wide. `get_exchange_expiry_time`
 and `get_expiry_datetime` are the single source of truth for expiry cut-off times
-(NFO and BFO 15:30, CDS 12:30, CRYPTO 17:30 and its XAUT 21:30, and for MCX and
+(NFO and BFO 15:30, CDS 12:30, and for MCX and
 NCO the close of the expiry day's session, which `session_close` reads from the
 market calendar). Read them instead of re-deriving the policy, so time to
 expiry stays consistent across services. The NFO and BFO

@@ -409,7 +409,7 @@ We follow **Conventional Commits** specification:
 
 Examples:
 ```bash
-git commit -m "feat: add Groww broker integration"
+git commit -m "feat: add position sizing to the scalping page"
 git commit -m "fix: correct margin calculation for options"
 git commit -m "docs: update WebSocket setup instructions"
 git commit -m "refactor: optimize order processing pipeline"

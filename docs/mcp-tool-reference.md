@@ -430,7 +430,7 @@ This tool is declared for compatibility but currently calls
 provide a reliable holiday result at this revision. Use `get_timings(date)` to
 inspect the actual exchange session schedule and `get_holidays(year)` for the
 calendar. The missing route is recorded in the
-[documentation audit](audit/2026-11-06-documentation-gap-audit.md).
+the documentation gap audit.
 
 ---
 

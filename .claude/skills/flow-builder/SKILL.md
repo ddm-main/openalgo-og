@@ -118,7 +118,7 @@ data is unavailable - it will not.
 wire two and the gate errors rather than evaluating on part of the condition.
 
 **`timeWindow` may cross midnight.** `22:00` to `02:00` spans midnight rather
-than being empty, so an overnight MCX or crypto guard works as written.
+than being empty, so an overnight MCX guard works as written.
 
 **`unsubscribe` needs a symbol** unless `streamType` is `all`, because the
 underlying call clears every subscription on the instance - including the ones

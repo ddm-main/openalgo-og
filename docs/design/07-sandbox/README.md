@@ -836,13 +836,6 @@ fill that fails at its commit takes its charge back.
 
 Brokerage is two numbers per segment, an amount per executed order and a
 percentage of the trade value. With both set, the lower of the two is charged.
-Crypto is charged nothing until a venue fee is entered, and nothing is added to
-that fee.
-
-A trader is shown one market and never both: a broker on the Indian exchanges
-sees the Indian segments, calculator and statutory schedule, and a crypto venue
-sees the crypto ones, as a venue fee. The server decides which from the
-logged-in broker's plugin and sends that market's segments alone.
 
 Rounding follows a contract note: STT and stamp duty to the nearest rupee, CTT
 and every other line to the paisa, and a total that is always the sum of its

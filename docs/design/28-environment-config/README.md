@@ -41,7 +41,7 @@ Broker environment keys are optional. New installs can leave them and `REDIRECT_
 BROKER_API_KEY = 'YOUR_BROKER_API_KEY'
 BROKER_API_SECRET = 'YOUR_BROKER_API_SECRET'
 
-# XTS API brokers only (5Paisa XTS, Jainam XTS, etc.)
+# Only for brokers with separate market data keys; none of the 10 needs them
 BROKER_API_KEY_MARKET = 'YOUR_BROKER_MARKET_API_KEY'
 BROKER_API_SECRET_MARKET = 'YOUR_BROKER_MARKET_API_SECRET'
 
@@ -49,7 +49,7 @@ BROKER_API_SECRET_MARKET = 'YOUR_BROKER_MARKET_API_SECRET'
 REDIRECT_URL = 'http://127.0.0.1:5000/<broker>/callback'
 
 # Enabled brokers (comma-separated)
-# Copy the current enabled-broker list from .sample.env (40 plugins in this tree).
+# Copy the current enabled-broker list from .sample.env (10 plugins in this tree).
 VALID_BROKERS = '<comma-separated broker keys from .sample.env>'
 ```
 

@@ -111,24 +111,15 @@ A live rejection example (pushed by the broker's own order feed):
 ## Sources and Broker Coverage
 
 - **Dedicated order feed / ticker postback**: Zerodha, Dhan, Fyers, Upstox,
-  AliceBlue, Definedge, IndMoney, Angel One, Nubra, Arrow, IIFL Capital, Kotak
-  stream natively via each broker's push channel
+  Angel One, Kotak and Shoonya stream natively via each broker's push channel
   (`broker/*/streaming/*_order_adapter.py`).
-- **Shared broker session (Flattrade)**: Flattrade allows one WebSocket session
-  per account, so its order updates ride the market-data connection in the
-  websocket proxy and reach the app over a local relay port
-  (`FLATTRADE_ORDER_RELAY_PORT`, default `ZMQ_PORT` + 100, so 5655). When no
-  chart or watchlist has the market-data connection open, the app opens the
-  session itself and hands it back as soon as market data connects. After the
-  daily session rollover nothing connects until the next broker login.
-  `FLATTRADE_ORDER_POLLING=TRUE` goes back to orderbook polling.
-- **REST polling fallback**: brokers with no push mechanism (e.g. Groww) are
+- **REST polling fallback**: brokers with no push mechanism are
   covered by server-side orderbook polling (`ORDER_POLL_INTERVAL`, default 5s).
 - **HTTPS postbacks**: the `/postback/zerodha` webhook receiver feeds the same
   stream on production deployments (public HTTPS URL required by the broker).
   A postback is accepted only when its payload proves who sent it. Zerodha
   signs each one with your API secret, and OpenAlgo checks that signature.
-  Dhan, Fyers, Upstox, Angel One and AliceBlue postbacks carry no signature,
+  Dhan, Fyers, Upstox and Angel One postbacks carry no signature,
   so `/postback/<broker>` refuses them: anyone who could reach your server
   could otherwise post a fill that never happened. Those brokers' updates
   arrive through their order WebSocket adapters, with nothing to register at

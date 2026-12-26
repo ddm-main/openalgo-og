@@ -899,8 +899,6 @@ that matters.
 
 The nav entry is **always shown, never filtered**, matching how Telegram,
 WhatsApp, Flow and Python Strategies are already listed.
-Only capability-gated items like Leverage are filtered, and that is a fact about
-the broker rather than about setup state.
 
 ## Streaming
 
@@ -2246,9 +2244,7 @@ into a local, hands it to the provider, and keeps no copy.
 **NOT IMPLEMENTED: no test pins that list.** An allowlist test was designed here
 as a source grep for one underscore-prefixed function name, and it cannot be
 written that way: the real funnels are public because they are called across
-modules, and both names are substrings of unrelated functions in this
-repository, `samco_get_secret_key` in `database/auth_db.py` and
-`_resolve_api_key` in the WhatsApp, scalping and tick-feed services, so the grep
+modules, and `_resolve_api_key` is also the name of unrelated functions in the WhatsApp, scalping and tick-feed services, so the grep
 would report offenders that touch no agent secret. Qualifying the substring to
 dodge them is exactly the weakening that makes a grep stop catching an alias. If
 it is written, pin the **import** instead: `safe_decrypt_token` outside

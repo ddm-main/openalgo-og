@@ -51,7 +51,6 @@ Every broker caps the date range per request, and you must loop. Real values:
 | upstox | 3650 days | 30 (<=15m), 90 (>15m, hours) | 7300 for W/M |
 | fyers | 300 days | 60 days | 25 days for seconds |
 | dhan | 90 days | 90 days | — |
-| flattrade | no chunking implemented | | |
 
 Upstox keys its limits off `(unit, interval)` rather than a single number —
 copy that shape if your broker's cap varies by interval.
@@ -170,7 +169,6 @@ day's candles rather than nothing.
 | upstox | - | 1,2,3,5,10,15,30,60 | 1,2,3,4 | yes | **yes** |
 | fyers | **5,10,15,30,45s** | 1,2,3,5,10,15,20,30 | 1,2,4 | yes | no |
 | dhan | - | 1,5,15,**25**,60 | via 60m | yes | no |
-| flattrade | - | 1,3,5,10,15,30 | 1,2 | yes | no |
 
 - **Only upstox supports W and M.** A `if timeframe in ("D","W","M")` guard is
   wrong for the other four — they never receive W or M.

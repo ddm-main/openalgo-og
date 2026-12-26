@@ -49,7 +49,7 @@ The Python method is `client.placesmartorder(...)`; the SDK uses `price_type` wh
 - In Semi-Auto, an eligible request is queued for approval; inspect [Action Center](../22-action-center/README.md).
 - A position-book failure is not proof that the position is zero.
 - A timeout, missing response or detected lost broker response means an order may already exist. Check orders, trades and positions before retrying; smart orders do not replace outcome reconciliation.
-- Whole-unit quantities are required outside `CRYPTO`; broker instruments and product rules still apply.
+- Quantities must be whole numbers; broker instruments and product rules still apply.
 
 ---
 

@@ -60,7 +60,7 @@ broker/<key>/
 `-- streaming/
 ```
 
-The loader imports modules lazily; not every broker implements every optional file. Live GTT modules currently exist for Angel One, Dhan, Fyers, Rupeezy, Upstox and Zerodha.
+The loader imports modules lazily; not every broker implements every optional file. Live GTT modules currently exist for Angel One, Dhan, Fyers, Upstox and Zerodha.
 
 ## Frontend Shape
 
@@ -91,4 +91,3 @@ The deployment uses six primary configured stores: main `openalgo.db`, traffic `
 | `docs/design` | Implemented architecture |
 | `docs/prd` | Current and subsystem product requirements |
 | `docs/audit` | Point-in-time reviews |
-| `docs/releases` | Release notes |
