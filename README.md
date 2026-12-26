@@ -1,6 +1,6 @@
 # OpenAlgo-OG
 
-A personal, self-hosted copy of [OpenAlgo](https://github.com/marketcalls/openalgo) for one trader on Indian markets. It runs on this computer at <http://127.0.0.1:5002> and works with ten brokers. Cryptocurrency brokers and trading are not included.
+A personal, self-hosted copy of [OpenAlgo](https://github.com/marketcalls/openalgo) for one trader on Indian markets. It runs on this computer at <http://127.0.0.1:8080> and works with ten brokers. Cryptocurrency brokers and trading are not included.
 
 ## Brokers
 
@@ -20,7 +20,7 @@ A personal, self-hosted copy of [OpenAlgo](https://github.com/marketcalls/openal
 One broker is logged in at a time. Add its keys under **Broker Configuration** (`/broker/config`). In the broker's own developer portal, register this address, with the broker's code in it:
 
 ```text
-http://127.0.0.1:5002/<code>/callback
+http://127.0.0.1:8080/<code>/callback
 ```
 
 Most Indian broker logins expire every day at about 3:00 AM, so sign in to the broker again each trading day.
@@ -33,15 +33,15 @@ You need Python 3.12 or newer and [uv](https://docs.astral.sh/uv/). In this fold
 uv run app.py
 ```
 
-Then open <http://127.0.0.1:5002>. Press `Ctrl+C` in the same terminal to stop.
+Then open <http://127.0.0.1:8080>. Press `Ctrl+C` in the same terminal to stop.
 
 | Service | Port |
 |---|---|
-| Web pages and API | 5002 |
+| Web pages and API | 8080 |
 | Live prices (WebSocket) | 8766 |
 | Internal message bus | 5556 |
 
-The ports are set in `.env`. They differ from OpenAlgo's usual 5000, 8765 and 5555 so that another copy can run beside this one.
+The ports are set in `.env`. They differ from OpenAlgo's usual 5000, 8765 and 5555 so that another copy can run beside this one. A new `.env` made from `.sample.env` starts on 5002 instead of 8080.
 
 ## Trade safely
 
