@@ -354,7 +354,9 @@ LISTED = [
 
 
 @pytest.fixture
-def screener(monkeypatch):
+def screener(monkeypatch, tmp_path):
+    # The kept answer is keyed by the bot's settings, which are read from its table.
+    _session, cleanup = scratch_agent_db(monkeypatch, tmp_path)
     _platform_is_live(monkeypatch)
     holder = SimpleNamespace(connector=_connector(), client=None, switch=True)
     holder.client = FakeClient(
@@ -375,7 +377,8 @@ def screener(monkeypatch):
         "effective_tool_switches",
         lambda context: SimpleNamespace(mcp=holder.switch and context.mcp_enabled, trading=False),
     )
-    return holder
+    yield holder
+    cleanup()
 
 
 def _context(**values: Any) -> ToolContext:
@@ -460,7 +463,7 @@ class TestAConnectorRead:
         assert refused.value.status == 502
         assert refused.value.state == "failed"
 
-    @pytest.mark.parametrize("args", ["not json", [1, 2], {"deep": "x" * 20000}])
+    @pytest.mark.parametrize("args", ["not json", [1, 2], {"deep": "x" * 200_000}])
     def test_arguments_go_through_the_agents_own_check(self, args):
         with pytest.raises(views.ViewRefused) as refused:
             view_connectors.checked_arguments(args)

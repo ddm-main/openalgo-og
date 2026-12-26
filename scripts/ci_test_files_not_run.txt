@@ -46,7 +46,6 @@ test/test_agent_steering.py                          # unreviewed
 test/test_agent_trading_panel.py                     # unreviewed
 test/test_agent_turn_charts.py                       # unreviewed
 test/test_agent_untrusted_fence.py                   # unreviewed
-test/test_agent_view_data.py                         # unreviewed
 test/test_agent_view_turns.py                        # unreviewed
 test/test_alert_log_db.py                            # unreviewed
 test/test_all_order_types_execution.py               # manual
@@ -184,7 +183,6 @@ test/test_mcx_underlying_resolution.py               # unreviewed
 test/test_migrate_agent_needs_you.py                 # unreviewed
 test/test_migrate_alert_openalgo_updates.py          # unreviewed
 test/test_migrate_all.py                             # unreviewed
-test/test_migrate_chart_sync.py                      # unreviewed
 test/test_migrate_device_auth.py                     # unreviewed
 test/test_migrate_strategy_module.py                 # unreviewed
 test/test_migration_entrypoint_contracts.py          # unreviewed
@@ -206,7 +204,6 @@ test/test_openscript_parameters.py                   # unreviewed
 test/test_openscript_pause_and_stop.py               # unreviewed
 test/test_openscript_resume.py                       # unreviewed
 test/test_openscript_routing.py                      # unreviewed
-test/test_openscript_runner.py                       # unreviewed
 test/test_openscript_runner_facts.py                 # unreviewed
 test/test_openscript_runner_routes.py                # unreviewed
 test/test_openscript_seam.py                         # unreviewed
@@ -234,7 +231,7 @@ test/test_python_editor.py                           # manual
 test/test_python_strategy_edge_cases.py              # unreviewed
 test/test_python_strategy_exchange_aware.py          # unreviewed
 test/test_python_strategy_stop_lock.py               # unreviewed
-test/test_rate_limits_mock.py                        # unreviewed
+test/test_rate_limits_mock.py                        # manual
 test/test_react_app_device_routes.py                 # unreviewed
 test/test_reset_host_poisoning.py                    # unreviewed
 test/test_rotate_pepper_salt.py                      # unreviewed
@@ -299,7 +296,7 @@ test/test_strike_profile_service.py                  # unreviewed
 test/test_synthetic_future_forward.py                # unreviewed
 test/test_telegram_alert_api.py                      # manual
 test/test_telegram_alerts.py                         # unreviewed
-test/test_telegram_bot.py                            # unreviewed
+test/test_telegram_bot.py                            # manual
 test/test_telegram_charts.py                         # manual
 test/test_telegram_config.py                         # unreviewed
 test/test_telegram_link_ownership.py                 # unreviewed

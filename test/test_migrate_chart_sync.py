@@ -347,14 +347,14 @@ def _assignments(path: Path) -> dict:
     }
 
 
-def test_migrate_all_runs_it_once_last_and_does_not_require_it():
+def test_migrate_all_runs_it_once_after_device_sign_in_and_does_not_require_it():
     # Read, not imported: migrate_all replaces sys.stdout at import on Windows.
     assigned = _assignments(ROOT / "upgrade" / "migrate_all.py")
     names = [script for script, _description in ast.literal_eval(assigned["MIGRATIONS"])]
     required = ast.literal_eval(assigned["REQUIRED_MIGRATIONS"].args[0])
 
     assert names.count("migrate_chart_sync.py") == 1
-    assert names[-1] == "migrate_chart_sync.py"
+    assert names.index("migrate_chart_sync.py") > names.index("migrate_device_auth.py")
     assert "migrate_chart_sync.py" not in required
     assert SCRIPT.is_file()
 
