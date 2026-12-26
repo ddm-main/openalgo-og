@@ -1,0 +1,347 @@
+"""Builds the day's stock list from live prices, and tries filters on NSE's last day."""
+
+from __future__ import annotations
+
+import threading
+from collections.abc import Iterator, Mapping
+from contextlib import contextmanager
+from dataclasses import dataclass
+from datetime import date, datetime, timedelta
+from typing import Any
+
+from database import stock_filter_db as store
+from services.stock_filter import nse_daily
+from services.stock_filter.clock import IST, now_ist, stored
+from services.stock_filter.filters import (
+    AVERAGE_DAYS,
+    MIN_HISTORY_DAYS,
+    DailyFigures,
+    FilterConfig,
+    FilterConfigError,
+    Quote,
+    Side,
+    day_change_pct,
+    default_config,
+    parse_config,
+    passes_daily,
+    side_before_volume,
+    volume_passes,
+)
+from utils.logging import get_logger
+from utils.trading_calendar import is_trading_day, prev_trading_day
+
+logger = get_logger(__name__)
+
+_MARKET_OPENS_MINUTE = 9 * 60 + 15
+_MARKET_CLOSES_MINUTE = 15 * 60 + 30
+
+#: More stocks than this without a price means the list would mislead.
+_MOST_UNPRICED = 0.10
+
+#: Calendar days that hold 30 trading days.
+_HISTORY_CALENDAR_DAYS = 50
+
+
+class ScanError(Exception):
+    """The scan could not be done; the message is written for the trader."""
+
+
+# --- One job at a time -----------------------------------------------------
+
+_job_lock = threading.Lock()
+_job: str | None = None
+
+
+@contextmanager
+def claim(job: str) -> Iterator[bool]:
+    """Hold the only job slot for the block. Yields False when another job has it.
+
+    A load and a scan never overlap, so a scan does not read a half-loaded set
+    of days and the broker is not asked for the same prices twice at once.
+    """
+    global _job
+    with _job_lock:
+        won = _job is None
+        if won:
+            _job = job
+    try:
+        yield won
+    finally:
+        if won:
+            with _job_lock:
+                _job = None
+
+
+def running_job() -> str | None:
+    """``load``, ``scan`` or ``recheck`` while one runs."""
+    return _job
+
+
+# --- Settings --------------------------------------------------------------
+
+
+def settings_for(user_id: str) -> tuple[FilterConfig, bool]:
+    """The trader's filters and whether the daily scan is on; the starting set when never saved."""
+    found = store.get_settings(user_id)
+    if found is None:
+        return default_config(), False
+    stored_config, enabled = found
+    start = default_config().to_dict()
+    # A filter added in an update is absent from settings saved before it, and
+    # takes its starting value.
+    filters = {**start["filters"], **stored_config["filters"]}
+    return parse_config({**start, **stored_config, "filters": filters}), enabled
+
+
+# --- Inputs from the broker ------------------------------------------------
+
+
+def _symbols(exchange: str, column: str) -> frozenset[str]:
+    from database.symbol import SymToken, db_session
+
+    field = getattr(SymToken, column)
+    rows = db_session.query(field).filter(SymToken.exchange == exchange).distinct()
+    return frozenset(value for (value,) in rows if value)
+
+
+def _api_key(user_id: str) -> str:
+    from database.auth_db import get_api_key_for_tradingview
+
+    key = get_api_key_for_tradingview(user_id)
+    if not key:
+        raise ScanError("OpenAlgo has no API key yet. Create one on the API Key page.")
+    return key
+
+
+def _positive(value: Any) -> float | None:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    return float(value) if 0 < value < float("inf") else None
+
+
+def _quote(data: Any) -> Quote | None:
+    """A broker quote with a price, a previous close and a volume, or None."""
+    if not isinstance(data, Mapping):
+        return None
+    price = _positive(data.get("ltp"))
+    previous_close = _positive(data.get("prev_close"))
+    volume = data.get("volume")
+    if price is None or previous_close is None or volume is None:
+        return None
+    traded = 0.0 if volume == 0 else _positive(volume)
+    if traded is None:
+        return None
+    return Quote(price, previous_close, _positive(data.get("open")), traded)
+
+
+def _live_quotes(symbols: list[str], api_key: str) -> dict[str, Quote]:
+    from services.quotes_service import get_multiquotes, quote_rows
+
+    ok, response, code = get_multiquotes(
+        [{"symbol": symbol, "exchange": "NSE"} for symbol in symbols], api_key=api_key
+    )
+    if not ok:
+        logger.warning("Stock scan got no quotes (%s): %s", code, response.get("message"))
+        raise ScanError(
+            "Your broker is not logged in. Log in, then scan again."
+            if code == 403
+            else "Your broker did not send live prices. Scan again in a few minutes."
+        )
+    quotes: dict[str, Quote] = {}
+    for (symbol, _exchange), row in quote_rows(response).items():
+        quote = _quote(row)
+        if quote is not None:
+            quotes[symbol] = quote
+    return quotes
+
+
+def average_volume_by(candles: list[Any], cutoff_minute: int, today: date) -> float | None:
+    """Average volume traded from the open to ``cutoff_minute``, over the last 30 past days.
+
+    Args:
+        candles: Broker candles with an epoch-second ``timestamp`` and a ``volume``.
+        cutoff_minute: Minutes since midnight IST; a candle that starts at or
+            after it is left out.
+        today: Left out, along with anything later.
+
+    Returns:
+        The average, or None with too few days to take one over.
+    """
+    totals: dict[date, float] = {}
+    for candle in candles:
+        moment = datetime.fromtimestamp(candle["timestamp"], IST)
+        minute = moment.hour * 60 + moment.minute
+        if moment.date() >= today or minute < _MARKET_OPENS_MINUTE:
+            continue
+        totals.setdefault(moment.date(), 0.0)
+        if minute < cutoff_minute:
+            totals[moment.date()] += float(candle["volume"])
+    recent = sorted(totals, reverse=True)[:AVERAGE_DAYS]
+    if len(recent) < MIN_HISTORY_DAYS:
+        return None
+    return sum(totals[day] for day in recent) / len(recent)
+
+
+def _usual_volume_by_now(symbol: str, now: datetime, api_key: str) -> float | None:
+    from services.history_service import get_history
+
+    # Whole candles only, so the average never covers more time than today does.
+    minute = (now.hour * 60 + now.minute) // 5 * 5
+    interval = "15m" if minute % 15 == 0 else "5m"
+    today = now.date()
+    ok, response, _code = get_history(
+        symbol,
+        "NSE",
+        interval,
+        (today - timedelta(days=_HISTORY_CALENDAR_DAYS)).isoformat(),
+        prev_trading_day(today).isoformat(),
+        api_key=api_key,
+        background=True,
+    )
+    if not ok:
+        logger.warning("No past volume for %s: %s", symbol, response.get("message"))
+        return None
+    return average_volume_by(response.get("data") or [], minute, today)
+
+
+# --- Judging ---------------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class _VolumeMatch:
+    rule: str
+    compared: float | None
+
+
+def _match_volume(
+    daily: DailyFigures, quote: Quote, config: FilterConfig, usual_by_now: Any
+) -> _VolumeMatch | None:
+    """How a stock passes the volume filter: a full day's average, else the usual by this time."""
+    if not config.on("volume"):
+        return _VolumeMatch("off", None)
+    if volume_passes(quote.volume, daily.average_volume, config):
+        return _VolumeMatch("full_day", daily.average_volume)
+    if usual_by_now is not None:
+        usual = usual_by_now(daily.symbol)
+        if volume_passes(quote.volume, usual, config):
+            return _VolumeMatch("by_time", usual)
+    return None
+
+
+def _item(daily: DailyFigures, quote: Quote, side: Side, match: _VolumeMatch) -> dict[str, Any]:
+    return {
+        "symbol": daily.symbol,
+        "name": daily.name,
+        "side": side,
+        "price": quote.price,
+        "change_pct": round(day_change_pct(quote), 2),
+        "volume": int(quote.volume),
+        "compared_volume": match.compared,
+        "volume_rule": match.rule,
+        "market_cap": daily.market_cap,
+    }
+
+
+def _average_days(config: FilterConfig) -> int:
+    return int(config.number("moving_average", "days"))
+
+
+def _build(
+    config: FilterConfig, now: datetime, api_key: str, *, first: bool
+) -> tuple[list[dict[str, Any]], tuple[int, int]]:
+    """The stocks that qualify now, and how many were checked and could not be."""
+    newest = prev_trading_day(now.date())
+    sessions = nse_daily.sessions_back_from(newest, AVERAGE_DAYS, store.loaded_dates())
+    fno = _symbols("NFO", "name") if config.on("fno_only") else frozenset()
+    basis = nse_daily.basis(sessions[0], sessions, _average_days(config), fno, now.date())
+    wanted = [daily for daily in basis.figures.values() if passes_daily(daily, config)]
+    if not wanted:
+        return [], (0, 0)
+    listed = _symbols("NSE", "symbol")
+    if not listed:
+        raise ScanError("Your broker's stock list is not downloaded. Open Master Contract.")
+    quotes = _live_quotes([daily.symbol for daily in wanted if daily.symbol in listed], api_key)
+    unpriced = len(wanted) - len(quotes)
+    if unpriced > len(wanted) * _MOST_UNPRICED:
+        raise ScanError(
+            f"Your broker sent no price for {unpriced} of {len(wanted)} stocks, so no list was "
+            "made. Scan again in a few minutes."
+        )
+
+    def usual(symbol: str) -> float | None:
+        return _usual_volume_by_now(symbol, now, api_key)
+
+    items = []
+    for daily in wanted:
+        quote = quotes.get(daily.symbol)
+        side = side_before_volume(daily, quote, config) if quote is not None else None
+        if quote is None or side is None:
+            continue
+        match = _match_volume(daily, quote, config, usual if first else None)
+        if match is not None:
+            items.append(_item(daily, quote, side, match))
+    return items, (len(wanted) - unpriced, unpriced)
+
+
+def _refuse_outside_market(now: datetime) -> None:
+    if not is_trading_day(now.date()):
+        raise ScanError("The market is closed today. Use Try on the last trading day instead.")
+    minute = now.hour * 60 + now.minute
+    if not _MARKET_OPENS_MINUTE + 5 <= minute < _MARKET_CLOSES_MINUTE:
+        raise ScanError("Live scans run from 9:20 AM to 3:30 PM on trading days.")
+
+
+def run_scan(user_id: str, *, first: bool) -> None:
+    """Make the day's list (``first``), or add stocks that qualify later in the day.
+
+    The outcome, good or bad, is stored on the day's list for the page to show.
+    """
+    now = now_ist()
+    today = now.date()
+    try:
+        _refuse_outside_market(now)
+        config, _enabled = settings_for(user_id)
+        items, counts = _build(config, now, _api_key(user_id), first=first)
+    except (ScanError, FilterConfigError, nse_daily.NseDataError) as error:
+        store.record_failure(user_id, today, str(error), stored(now_ist()))
+        return
+    except Exception:
+        logger.exception("Stock scan failed")
+        store.record_failure(
+            user_id,
+            today,
+            "The scan stopped because of a fault in OpenAlgo. The details are in its error log.",
+            stored(now_ist()),
+        )
+        return
+    save = store.save_list if first else store.add_to_list
+    save(user_id, today, items, counts, stored(now_ist()))
+    logger.info("Stock scan (%s): %d stock(s)", "first" if first else "later", len(items))
+
+
+# --- On past data ----------------------------------------------------------
+
+
+def try_on_last_day(config: FilterConfig, now: datetime) -> dict[str, Any]:
+    """What the filters would have listed on NSE's newest loaded day, at its close.
+
+    Raises:
+        NseDataError: When NSE's figures are not loaded.
+    """
+    loaded = store.loaded_dates()
+    days = [day for day, shares in loaded.items() if shares > 0]
+    newest = max(days) if days else nse_daily.newest_expected(now)
+    sessions = nse_daily.sessions_back_from(newest, nse_daily.DAYS_NEEDED, loaded)
+    fno = _symbols("NFO", "name") if config.on("fno_only") else frozenset()
+    # Averages stop the day before, as they would have on that day.
+    basis = nse_daily.basis(newest, sessions[1:], _average_days(config), fno, newest)
+    items = []
+    for row in basis.rows:
+        daily = basis.figures[row.symbol]
+        quote = Quote(row.close, row.previous_close, row.open, row.volume)
+        side = side_before_volume(daily, quote, config)
+        match = _match_volume(daily, quote, config, None) if side is not None else None
+        if side is not None and match is not None:
+            items.append(_item(daily, quote, side, match))
+    items.sort(key=lambda item: -abs(item["change_pct"]))
+    return {"trade_date": newest.isoformat(), "checked": len(basis.rows), "stocks": items}

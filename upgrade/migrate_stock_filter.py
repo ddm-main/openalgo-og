@@ -1,0 +1,166 @@
+#!/usr/bin/env python3
+"""
+Migration: Stock Trading filters
+
+Adds the tables behind the Stock Trading page to the main database: NSE's daily
+figures (nse_daily_files, nse_daily_shares, nse_price_changes), the filters (stock_filter_settings)
+and each day's list (stock_day_lists, stock_day_items).
+
+They are new tables, so there is nothing to backfill. The app creates them at
+startup too; this script reaches installs that upgrade before restarting.
+
+This migration is idempotent - safe to run multiple times.
+
+Usage:
+    cd upgrade
+    uv run migrate_stock_filter.py           # Apply migration
+    uv run migrate_stock_filter.py --status  # Check status without changing anything
+"""
+
+import argparse
+import os
+import sys
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from sqlalchemy.engine import Engine
+
+PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+sys.path.insert(0, PROJECT_ROOT)
+# Register the app's SQLite pragmas on this process's engines, so a migration
+# waits the same 15s for a write lock the running app does instead of the
+# sqlite3 default of 5s (GitHub issue #1726).
+import _pragmas  # noqa: F401,E402
+
+TABLES = (
+    "nse_daily_files",
+    "nse_daily_shares",
+    "nse_price_changes",
+    "stock_filter_settings",
+    "stock_day_lists",
+    "stock_day_items",
+)
+
+
+def resolve_sqlite_path(db_url: str) -> str:
+    """Make a relative sqlite:/// path absolute against the project root.
+
+    The documented invocation runs from upgrade/, and DATABASE_URL is relative
+    by default ("sqlite:///db/openalgo.db"). Left relative it would point at
+    upgrade/db/openalgo.db, which SQLAlchemy creates empty on connect, and the
+    migration would report success against a database the app never opens.
+
+    Args:
+        db_url: The database URL.
+
+    Returns:
+        str: The URL with any relative SQLite path made absolute.
+    """
+    prefix = "sqlite:///"
+    if not db_url.startswith(prefix):
+        return db_url
+    path = db_url[len(prefix) :]
+    if not path or path == ":memory:" or os.path.isabs(path):
+        return db_url
+    return prefix + os.path.join(PROJECT_ROOT, path)
+
+
+def get_database_url() -> str:
+    """The database this instance uses.
+
+    Returns:
+        str: The SQLAlchemy URL.
+    """
+    from dotenv import load_dotenv
+
+    load_dotenv(os.path.join(PROJECT_ROOT, ".env"))
+    return resolve_sqlite_path(os.getenv("DATABASE_URL", "sqlite:///db/openalgo.db"))
+
+
+def sqlite_file(db_url: str) -> str | None:
+    """The file a sqlite URL points at, or None for any other backend.
+
+    Args:
+        db_url: The database URL.
+
+    Returns:
+        str | None: The file path.
+    """
+    prefix = "sqlite:///"
+    if not db_url.startswith(prefix):
+        return None
+    path = db_url[len(prefix) :]
+    return path if path and path != ":memory:" else None
+
+
+def missing_tables(engine: "Engine") -> list[str]:
+    """The tables that are not in the database yet."""
+    from sqlalchemy import inspect
+
+    present = set(inspect(engine).get_table_names())
+    return [table for table in TABLES if table not in present]
+
+
+def main() -> int:
+    """Entry point.
+
+    Returns:
+        int: 0 on success, 1 on failure.
+    """
+    parser = argparse.ArgumentParser(description="Add the Stock Trading filter tables")
+    parser.add_argument(
+        "--status", action="store_true", help="Report what would change without changing it"
+    )
+    args = parser.parse_args()
+
+    db_url = get_database_url()
+    path = sqlite_file(db_url)
+    if path is not None and not os.path.exists(path):
+        # Connecting would create an empty file; the app creates the tables on
+        # its first start.
+        print("No database yet. The app creates these tables on first start.")
+        return 0
+
+    # The database modules build their engines from DATABASE_URL at import.
+    os.environ["DATABASE_URL"] = db_url
+    from database.engine_factory import create_db_engine
+
+    engine = create_db_engine(db_url)
+    try:
+        missing = missing_tables(engine)
+        if args.status:
+            print("Stock Trading filter tables")
+            print("-" * 62)
+            for table in TABLES:
+                print(f"  {table:<24} {'missing' if table in missing else 'present'}")
+            print(f"Would create {len(missing)} table(s)." if missing else "Nothing to change.")
+            return 0
+
+        print("=" * 62)
+        print("Migration: Stock Trading filters")
+        print("=" * 62)
+        if not missing:
+            print("  [SKIP] The tables already exist")
+            return 0
+        # The schema has one source: the model the app itself uses.
+        from database.stock_filter_db import Base
+
+        Base.metadata.create_all(engine)
+        left = missing_tables(engine)
+        if left:
+            print(f"  [FAIL] Could not create {', '.join(left)}")
+            return 1
+        print(f"  [OK] Created {', '.join(missing)}")
+        print("-" * 62)
+        print("Migration complete.")
+        return 0
+    except Exception as exc:  # noqa: BLE001 - a script's last boundary; it reports and exits 1
+        print(f"  [FAIL] Could not create the tables: {type(exc).__name__}: {exc}")
+        return 1
+    finally:
+        engine.dispose()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -112,6 +112,7 @@ from blueprints.scalping import scalping_bp  # Import the Scalping terminal blue
 from blueprints.search import search_bp
 from blueprints.security import security_bp  # Import the security blueprint
 from blueprints.settings import settings_bp  # Import the settings blueprint
+from blueprints.stock_trading import stock_trading_bp
 from blueprints.straddle_chart import straddle_bp  # Import the straddle chart blueprint
 from blueprints.strategy_chart import strategy_chart_bp  # Import the strategy chart blueprint
 from blueprints.strategy_module import strategy_module_bp  # Multi-leg options strategies with RMS
@@ -150,6 +151,7 @@ from database.latency_db import init_latency_db as ensure_latency_tables_exists
 from database.sandbox_db import init_db as ensure_sandbox_tables_exists
 from database.scalping_db import init_db as ensure_scalping_tables_exists
 from database.settings_db import init_db as ensure_settings_tables_exists
+from database.stock_filter_db import init_db as ensure_stock_filter_tables_exists
 from database.strategy_module_db import init_db as ensure_strategy_module_tables_exists
 from database.symbol import init_db as ensure_master_contract_tables_exists
 from database.traffic_db import init_logs_db as ensure_traffic_logs_exists
@@ -341,6 +343,7 @@ def create_app():
     app.register_blueprint(latency_bp)
     app.register_blueprint(health_bp)  # Register Health monitoring blueprint
     app.register_blueprint(strategy_module_bp)  # Register Strategy Module blueprint
+    app.register_blueprint(stock_trading_bp)
     app.register_blueprint(master_contract_status_bp)
     app.register_blueprint(websocket_bp)  # Register WebSocket example blueprint
     app.register_blueprint(chart_test_bp)  # Register standalone chart test page (dev/testing only)
@@ -843,6 +846,7 @@ def setup_environment(app):
                 ("Flow DB", ensure_flow_tables_exists),
                 ("Scalping DB", ensure_scalping_tables_exists),
                 ("Watchlist DB", ensure_watchlist_tables_exists),
+                ("Stock Filter DB", ensure_stock_filter_tables_exists),
                 ("Alert Log DB", ensure_alert_log_tables_exists),
                 ("Alert Channels DB", ensure_alert_channel_tables_exists),
                 ("Chart Sync DB", ensure_chart_sync_tables_exists),
@@ -974,6 +978,14 @@ def setup_environment(app):
                 logger.debug("Strategy module initialized")
             except Exception as e:
                 logger.error(f"Failed to initialize Strategy module: {e}")
+
+            try:
+                # After the strategy module, whose scheduler it shares.
+                from services.stock_filter.schedule import start as start_stock_filter
+
+                start_stock_filter()
+            except Exception:
+                logger.exception("Failed to start the stock filter clock")
 
             try:
                 # Server-side scalping SL / target / trailing-stop engine. Runs

@@ -237,6 +237,12 @@ def react_holdings():
     return serve_react_app()
 
 
+# Stock Trading: filters and the day's stock list
+@react_bp.route("/stock-trading", strict_slashes=False)
+def react_stock_trading() -> ResponseReturnValue:
+    return serve_react_app()
+
+
 # Scalping Terminal
 @react_bp.route("/scalping", strict_slashes=False)
 def react_scalping():
