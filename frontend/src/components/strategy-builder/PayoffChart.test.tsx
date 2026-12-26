@@ -351,7 +351,7 @@ describe('PayoffChart exact geometry', () => {
     }
   })
 
-  it('formats Delta Exchange hover values in USD without a rupee chart label', () => {
+  it('formats custom hover values in USD without a rupee chart label', () => {
     const payoff = computePayoff(
       [leg('call', 'BUY', 'CE', 100, 2)],
       100,
@@ -370,7 +370,9 @@ describe('PayoffChart exact geometry', () => {
         scenario={BASE_SCENARIO}
         remainingYears={7 / 365}
         payoff={payoff}
-        formatCurrency={makeFormatCurrency('deltaexchange')}
+        formatCurrency={
+          new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format
+        }
       />
     )
 

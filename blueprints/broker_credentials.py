@@ -81,12 +81,13 @@ def _clean(value):
 def get_credentials():
     """The server settings, for the Profile Broker tab."""
     try:
-        valid_brokers = get_env_value("VALID_BROKERS")
+        from utils.broker_keys import enabled_brokers
+
         return jsonify(
             {
                 "status": "success",
                 "data": {
-                    "valid_brokers": [b.strip() for b in valid_brokers.split(",") if b.strip()],
+                    "valid_brokers": enabled_brokers(),
                     "ngrok_allow": get_env_value("NGROK_ALLOW").upper() == "TRUE",
                     "host_server": get_env_value("HOST_SERVER"),
                     "websocket_url": get_env_value("WEBSOCKET_URL"),

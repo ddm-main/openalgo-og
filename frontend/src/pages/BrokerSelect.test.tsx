@@ -82,7 +82,7 @@ beforeEach(() => {
   list = brokerList([
     brokerEntry('zerodha', 'Zerodha', 'redirect'),
     brokerEntry('angel', 'Angel One', 'form'),
-    brokerEntry('fivepaisaxts', '5 Paisa (XTS)', 'saved_keys'),
+    brokerEntry('dhan_sandbox', 'Dhan (Sandbox)', 'saved_keys'),
     brokerEntry('fyers', 'Fyers', 'redirect'),
   ])
   const loc = { ...realLocation, origin: 'http://127.0.0.1:5000', search: '' }
@@ -99,6 +99,17 @@ afterEach(() => {
 })
 
 describe('Select Broker cards', () => {
+  it('keeps the selection page free of external links and welcome text', async () => {
+    serve()
+    renderPage()
+    await screen.findByRole('heading', { name: 'Select Broker' })
+    expect(screen.queryByText(/Welcome,|Save keys for/)).toBeNull()
+    for (const link of screen.getAllByRole('link')) {
+      expect(link.getAttribute('href')).toMatch(/^\/(?!\/)/)
+    }
+    expect(screen.getByRole('button', { name: 'Sign out' })).toBeInTheDocument()
+  })
+
   it('shows one badge per broker, configured brokers first, with their exchanges', async () => {
     list = brokerList([
       brokerEntry('zerodha', 'Zerodha', 'redirect'),
@@ -166,9 +177,9 @@ describe('Select Broker cards', () => {
     serve()
     renderPage()
     expect(
-      (await card('zerodha')).getByText(/Zerodha requires an active Kite Connect/)
+      (await card('zerodha')).getByText(/Market data requires a Kite Connect/)
     ).toBeInTheDocument()
-    expect((await card('dhan')).queryByText(/Dhan requires/)).toBeNull()
+    expect((await card('dhan')).queryByText(/Dhan Data API/)).toBeNull()
   })
 })
 
@@ -213,7 +224,7 @@ describe('Login with a broker', () => {
   it.each([
     ['zerodha', 'Zerodha', 'redirect', 'https://broker.example/zerodha/login?state=s'],
     ['angel', 'Angel One', 'form', '/angel/callback'],
-    ['fivepaisaxts', '5 Paisa (XTS)', 'saved_keys', '/fivepaisaxts/callback'],
+    ['dhan_sandbox', 'Dhan (Sandbox)', 'saved_keys', '/dhan_sandbox/callback'],
   ] as const)('asks the server to start %s and goes where it answers', async (id, name, signIn, to) => {
     list = brokerList([saved(brokerEntry(id, name, signIn), {})])
     serve()
@@ -329,25 +340,25 @@ describe('Switching truthfully', () => {
   it('keeps the logged-in broker when the reply is lost, and says so', async () => {
     list = brokerList([
       { ...saved(brokerEntry('zerodha', 'Zerodha', 'redirect'), {}), active: true },
-      saved(brokerEntry('fivepaisaxts', '5 Paisa (XTS)', 'saved_keys'), {}),
+      saved(brokerEntry('dhan_sandbox', 'Dhan (Sandbox)', 'saved_keys'), {}),
     ])
     serve({ loseStartReply: true })
     renderPage()
     fireEvent.click(
-      (await card('fivepaisaxts')).getByRole('button', { name: 'Login with 5 Paisa (XTS)' })
+      (await card('dhan_sandbox')).getByRole('button', { name: 'Login with Dhan (Sandbox)' })
     )
-    const confirm = await screen.findByRole('button', { name: 'Log in to 5 Paisa (XTS)' })
+    const confirm = await screen.findByRole('button', { name: 'Log in to Dhan (Sandbox)' })
     const readsBefore = listReads
     fireEvent.click(confirm)
     expect(
-      await (await card('fivepaisaxts')).findByText('Could not reach OpenAlgo. Try again.')
+      await (await card('dhan_sandbox')).findByText('Could not reach OpenAlgo. Try again.')
     ).toBeInTheDocument()
     expect(assigned).toEqual([])
     // Read again: the server still has Zerodha logged in.
     await waitFor(() => expect(listReads).toBeGreaterThan(readsBefore))
     expect((await card('zerodha')).getByText('Active')).toBeInTheDocument()
     expect(
-      (await card('fivepaisaxts')).getByRole('button', { name: 'Login with 5 Paisa (XTS)' })
+      (await card('dhan_sandbox')).getByRole('button', { name: 'Login with Dhan (Sandbox)' })
     ).toBeEnabled()
   })
 })

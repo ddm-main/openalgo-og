@@ -115,15 +115,6 @@ def test_trigger_pending_is_a_first_class_status():
     }))
     assert fields["order_status"] == "trigger pending"
 
-    from broker.arrow.streaming.arrow_order_adapter import ArrowOrderUpdateAdapter
-
-    arrow = ArrowOrderUpdateAdapter(user_id="u", app_id="a", access_token="t")
-    fields = arrow.normalize(json.dumps({
-        "updateType": "ORDER_UPDATE", "id": "2", "symbol": "X", "exchange": "NSE",
-        "orderStatus": "TRIGGER_PENDING", "order": "SL", "quantity": "1",
-        "cumulativeFillQty": "0", "leavesQuantity": "1",
-    }))
-    assert fields["order_status"] == "trigger pending"
 
 
 # ---------------------------------------------------------------------------
@@ -240,56 +231,6 @@ def test_upstox_ignores_position_updates():
 # ---------------------------------------------------------------------------
 
 
-def test_aliceblue_normalize_rejected():
-    from broker.aliceblue.streaming.aliceblue_order_adapter import (
-        AliceBlueOrderUpdateAdapter,
-    )
-
-    adapter = AliceBlueOrderUpdateAdapter(user_id="u", alice_ucc="1332014", auth_token="t")
-    fields = adapter.normalize(json.dumps({
-        "t": "om", "norenordno": "24070600000744", "tsym": "MRF-EQ", "exch": "NSE",
-        "qty": "1", "prc": "0.00", "prctyp": "MKT", "trantype": "B", "pcode": "I",
-        "status": "REJECTED", "reporttype": "Rejected",
-        "rejreason": "RED:Margin Shortfall",
-    }))
-    assert fields["order_status"] == "rejected"
-    assert fields["rejection_reason"] == "RED:Margin Shortfall"
-    assert fields["action"] == "BUY"
-    assert fields["pricetype"] == "MARKET"
-
-
-def test_definedge_normalize_fill_and_ck_ack():
-    from broker.definedge.streaming.definedge_order_adapter import (
-        DefinedgeOrderUpdateAdapter,
-    )
-
-    adapter = DefinedgeOrderUpdateAdapter(user_id="u", definedge_uid="1272808", susertoken="s")
-    # connect-ack frame with no live socket: handled, produces no event
-    assert adapter.normalize(json.dumps({"t": "ck", "s": "Ok"})) is None
-
-    fields = adapter.normalize(json.dumps({
-        "t": "om", "norenordno": "1", "tsym": "INFY-EQ", "exch": "NSE",
-        "qty": "10", "fillshares": "10", "avgprc": "1500.5", "prc": "0",
-        "prctyp": "MKT", "trantype": "B", "prd": "M", "status": "COMPLETE",
-    }))
-    assert fields["order_status"] == "complete"
-    assert fields["product"] == "NRML"
-    assert fields["filled_quantity"] == 10
-    assert fields["average_price"] == 1500.5
-
-
-# ---------------------------------------------------------------------------
-# Shoonya / Flattrade / Zebu / TradeSmart — the other four Noren om feeds
-#
-# These four share the Noren frame layout but each was written against a
-# different source of truth: Shoonya and Flattrade against their published
-# WebSocket docs, TradeSmart against its task table, and Zebu against the live
-# market-data client (it has no published order-update spec at all). The field
-# names below are therefore the contract worth pinning — a protocol drift here
-# shows up as *silence*, not an error, so only a fixture catches it.
-# ---------------------------------------------------------------------------
-
-
 class _FakeWs:
     """Minimal websocket stand-in: records frames and close() calls."""
 
@@ -305,21 +246,10 @@ class _FakeWs:
 
 
 def _noren_adapters():
-    """One adapter per Noren broker, as (name, adapter, uid)."""
-    from broker.flattrade.streaming.flattrade_order_adapter import (
-        FlattradeOrderUpdateAdapter,
-    )
     from broker.shoonya.streaming.shoonya_order_adapter import ShoonyaOrderUpdateAdapter
-    from broker.tradesmart.streaming.tradesmart_order_adapter import (
-        TradeSmartOrderUpdateAdapter,
-    )
-    from broker.zebu.streaming.zebu_order_adapter import ZebuOrderUpdateAdapter
 
     return [
         ("shoonya", ShoonyaOrderUpdateAdapter(user_id="u", shoonya_uid="FA123", susertoken="s"), "FA123"),
-        ("flattrade", FlattradeOrderUpdateAdapter(user_id="u", flattrade_uid="FT123", accesstoken="s"), "FT123"),
-        ("zebu", ZebuOrderUpdateAdapter(user_id="u", zebu_uid="Z56004", susertoken="s"), "Z56004"),
-        ("tradesmart", TradeSmartOrderUpdateAdapter(user_id="u", tradesmart_uid="TS123", accesstoken="s"), "TS123"),
     ]
 
 
@@ -448,46 +378,16 @@ def test_noren_reporttype_fallback_when_status_is_unmapped():
         assert fields["order_status"] == "cancelled", name
 
 
-def test_shoonya_and_zebu_read_the_norenoordno_typo():
+def test_shoonya_reads_the_norenoordno_typo():
     # Shoonya's order-feed table spells the order number with a double o;
     # every other Noren payload uses norenordno. Both adapters read either.
     for name, adapter, _uid in _noren_adapters():
-        if name not in ("shoonya", "zebu"):
-            continue
         fields = adapter.normalize(json.dumps({
             "t": "om", "norenoordno": "25073100000999", "tsym": "INFY-EQ",
             "exch": "NSE", "qty": "1", "fillshares": "1", "prctyp": "LMT",
             "trantype": "B", "prd": "I", "status": "COMPLETE",
         }))
         assert fields["orderid"] == "25073100000999", name
-
-
-def test_zebu_and_tradesmart_accept_either_product_key():
-    # Noren uses "prd"; Flattrade/Firstock order feeds use "pcode". The two
-    # adapters written without a published order-update spec accept both.
-    for name, adapter, _uid in _noren_adapters():
-        if name not in ("zebu", "tradesmart"):
-            continue
-        fields = adapter.normalize(json.dumps({
-            "t": "om", "norenordno": "6", "tsym": "INFY-EQ", "exch": "NSE",
-            "qty": "1", "fillshares": "0", "prctyp": "LMT", "trantype": "B",
-            "pcode": "C", "status": "OPEN",
-        }))
-        assert fields["product"] == "CNC", name
-
-
-def test_tradesmart_passes_through_products_openalgo_has_no_name_for():
-    # Doc: C=CNC, M=NRML, I=MIS, F=MTF, H=Cover, B=Bracket. The last three have
-    # no OpenAlgo equivalent, so they must survive as raw codes rather than be
-    # mislabelled as one of the three.
-    _name, adapter, _uid = _noren_adapters()[3]
-    for code in ("F", "H", "B"):
-        fields = adapter.normalize(json.dumps({
-            "t": "om", "norenordno": "7", "tsym": "INFY-EQ", "exch": "NSE",
-            "qty": "1", "fillshares": "0", "prctyp": "LMT", "trantype": "B",
-            "prd": code, "status": "OPEN",
-        }))
-        assert fields["product"] == code
 
 
 # ---------------------------------------------------------------------------
@@ -523,292 +423,6 @@ def test_angel_connection_ack_ignored():
     })) is None
 
 
-# ---------------------------------------------------------------------------
-# IndMoney — thin order stream (08-websockets.md sample)
-# ---------------------------------------------------------------------------
-
-
-def test_indmoney_partially_executed_is_open():
-    from broker.indmoney.streaming.indmoney_order_adapter import (
-        IndmoneyOrderUpdateAdapter,
-    )
-
-    adapter = IndmoneyOrderUpdateAdapter(user_id="u", access_token="t")
-    fields = adapter.normalize(json.dumps({
-        "type": "order", "order_id": "INDM20250512ABC123",
-        "order_status": "PARTIALLY_EXECUTED", "filled_quantity": 5,
-        "remaining_quantity": 5, "average_price": 2500.40,
-    }))
-    assert fields["order_status"] == "open"
-    assert fields["quantity"] == 10
-    assert fields["filled_quantity"] == 5
-    assert fields["pending_quantity"] == 5
-
-
-# ---------------------------------------------------------------------------
-# Arrow — order-updates stream (12-order-data.md sample; string numerics)
-# ---------------------------------------------------------------------------
-
-
-def test_arrow_doc_sample_pending():
-    from broker.arrow.streaming.arrow_order_adapter import ArrowOrderUpdateAdapter
-
-    adapter = ArrowOrderUpdateAdapter(user_id="u", app_id="a", access_token="t")
-    assert adapter.normalize("PING") is None  # non-JSON heartbeat text
-
-    fields = adapter.normalize(json.dumps({
-        "updateType": "ORDER_UPDATE", "exchange": "NFO",
-        "symbol": "NIFTY27JAN26C25300", "id": "26012301000023", "price": "0.05",
-        "quantity": "65", "product": "M", "orderStatus": "PENDING",
-        "transactionType": "B", "order": "LMT", "cumulativeFillQty": "0",
-        "averagePrice": "0", "orderTriggerPrice": "0", "leavesQuantity": "65",
-    }))
-    assert fields["order_status"] == "open"
-    assert fields["pricetype"] == "LIMIT"
-    assert fields["product"] == "MIS"
-    assert fields["quantity"] == 65
-    assert fields["pending_quantity"] == 65
-
-
-# ---------------------------------------------------------------------------
-# Nubra — protobuf wire decoder (hand-encoded NubraToClientIntentUpdate)
-# ---------------------------------------------------------------------------
-
-
-def _varint(value: int) -> bytes:
-    out = bytearray()
-    while True:
-        bits = value & 0x7F
-        value >>= 7
-        if value:
-            out.append(bits | 0x80)
-        else:
-            out.append(bits)
-            return bytes(out)
-
-
-def _field(field_no: int, wire_type: int, payload: bytes) -> bytes:
-    return _varint((field_no << 3) | wire_type) + payload
-
-
-def _varint_field(field_no: int, value: int) -> bytes:
-    return _field(field_no, 0, _varint(value))
-
-
-def _bytes_field(field_no: int, value: bytes) -> bytes:
-    return _field(field_no, 2, _varint(len(value)) + value)
-
-
-def test_nubra_wire_decoder_and_normalize():
-    from google.protobuf.any_pb2 import Any as ProtoAny
-
-    from broker.nubra.streaming.nubra_order_adapter import NubraOrderUpdateAdapter
-
-    refdata = _bytes_field(5, b"RELIANCE") + _bytes_field(10, b"NSE")
-    intent_response = (
-        _varint_field(1, 987654321)      # intent_order_id
-        + _varint_field(2, 2)            # order_status: EXECUTED
-        + _varint_field(7, 2)            # delivery_type: IDAY -> MIS
-        + _varint_field(8, 2)            # price_type: MARKET
-        + _varint_field(13, 10)          # order_qty
-        + _varint_field(14, 10)          # filled_qty
-        + _varint_field(17, 142400)      # order_price (paise)
-        + _varint_field(18, 142385)      # filled_price (paise)
-        + _bytes_field(25, refdata)      # refdata
-        + _varint_field(29, 1)           # order_side: BUY
-    )
-    update = _bytes_field(1, intent_response)
-
-    inner = ProtoAny(type_url="type.googleapis.com/nubra.NubraToClientIntentUpdate",
-                     value=update)
-    outer = ProtoAny(type_url="type.googleapis.com/google.protobuf.Any",
-                     value=inner.SerializeToString())
-
-    adapter = NubraOrderUpdateAdapter(user_id="u", session_token="t")
-    fields = adapter.normalize(outer.SerializeToString())
-
-    assert fields["orderid"] == "987654321"
-    assert fields["order_status"] == "complete"
-    assert fields["action"] == "BUY"
-    assert fields["pricetype"] == "MARKET"
-    assert fields["product"] == "MIS"
-    assert fields["quantity"] == 10
-    assert fields["price"] == 1424.0          # paise -> rupees
-    assert fields["average_price"] == 1423.85
-    assert fields["symbol"] == "RELIANCE"
-    assert fields["exchange"] == "NSE"
-
-
-def test_nubra_connects_to_the_order_service_with_the_token_in_the_address(monkeypatch):
-    from broker.nubra.streaming import nubra_order_adapter
-
-    env = {"user_ws_url": "wss://old/ws", "order_service_ws_url": "wss://orders/ws"}
-    monkeypatch.setattr(nubra_order_adapter, "get_env_info", lambda token, device: env)
-    adapter = nubra_order_adapter.NubraOrderUpdateAdapter(user_id="u", session_token="a b")
-    sent = []
-
-    class Socket:
-        send = staticmethod(sent.append)
-
-    adapter.on_open_extra(Socket())
-
-    assert adapter.get_ws_url() == "wss://orders/ws?token=a+b"
-    assert sent == ["subscribe a b direct_intent notification"]
-
-
-def test_nubra_sends_its_token_nowhere_when_the_address_is_not_known(monkeypatch):
-    import pytest
-
-    from broker.nubra.streaming import nubra_order_adapter
-
-    monkeypatch.setattr(nubra_order_adapter, "get_env_info", lambda token, device: {})
-    adapter = nubra_order_adapter.NubraOrderUpdateAdapter(user_id="u", session_token="t")
-
-    with pytest.raises(ConnectionError):
-        adapter.get_ws_url()
-
-
-def test_nubra_ignores_text_and_foreign_frames():
-    from broker.nubra.streaming.nubra_order_adapter import NubraOrderUpdateAdapter
-
-    adapter = NubraOrderUpdateAdapter(user_id="u", session_token="t")
-    assert adapter.normalize("Invalid Token") is None
-    assert adapter.normalize(b"\x00garbage") is None
-
-
-# ---------------------------------------------------------------------------
-# 5Paisa — OrderTradeConfirmations feed
-# (broker-api-docs/fivepaisa-api-docs/08-order-tracking.md)
-# ---------------------------------------------------------------------------
-
-
-def _fivepaisa_adapter():
-    from broker.fivepaisa.streaming.fivepaisa_order_adapter import (
-        FivepaisaOrderUpdateAdapter,
-    )
-
-    return FivepaisaOrderUpdateAdapter(user_id="u", client_code="CC", access_token="t")
-
-
-# The five ReqType samples, verbatim from the docs.
-_5P_PLACE = {
-    "ReqType": "P", "ClientCode": "CC", "Exch": "N", "ExchType": "C", "ScripCode": 1660,
-    "Symbol": "ITC", "Series": "EQ", "BrokerOrderID": 132038757,
-    "ExchOrderID": "1200010221327930", "BuySell": "B", "Qty": 1, "Price": 425,
-    "ReqStatus": 0, "Status": "Placed", "AtMarket": "N", "Product": "D",
-    "WithSL": "N", "SLTriggerRate": 0, "DisclosedQty": 0, "PendingQty": 1, "TradedQty": 0,
-}
-_5P_TRADE = {
-    "ReqType": "T", "ClientCode": "CC", "Exch": "N", "ExchType": "C", "ScripCode": 1660,
-    "Symbol": "ITC", "Series": "EQ", "ExchOrderID": "1200010221327930",
-    "ExchTradeId": "234495", "BuySell": "B", "Qty": 1, "Price": 434.2, "PendingQty": 0,
-    "TotalTradedQty": 1, "OrderQty": 1, "OrderPrice": 434.15, "Product": "D",
-    "ReqStatus": 0, "Status": "Fully Executed",
-}
-_5P_SL = {
-    "ReqType": "S", "ClientCode": "CC", "Exch": "N", "ExchType": "D", "ScripCode": 1660,
-    "Symbol": "ITC", "ExchOrderID": "1100000043224370", "BuySell": "B", "Qty": 1,
-    "OrderPrice": 433.9, "AtMarket": "N", "Product": "D", "ReqStatus": 0,
-    "SLTriggerRate": 433.85, "Status": "SL Triggered",
-}
-
-
-def test_fivepaisa_place_doc_sample():
-    fields = _fivepaisa_adapter().normalize(dict(_5P_PLACE))
-    assert fields["orderid"] == "132038757"
-    assert fields["order_status"] == "open"
-    assert fields["exchange"] == "NSE"
-    assert fields["action"] == "BUY"
-    assert fields["pricetype"] == "LIMIT"
-    assert fields["product"] == "CNC"
-    assert fields["quantity"] == 1
-    assert fields["pending_quantity"] == 1
-
-
-def test_fivepaisa_trade_resolves_broker_order_id_from_earlier_place():
-    """Trade and SL-trigger frames carry only ExchOrderID. They must still
-    report the BrokerOrderID that place_order handed the caller."""
-    adapter = _fivepaisa_adapter()
-    adapter.normalize(dict(_5P_PLACE))
-    fields = adapter.normalize(dict(_5P_TRADE))
-    assert fields["orderid"] == "132038757"  # not the ExchOrderID
-    assert fields["order_status"] == "complete"
-    assert fields["quantity"] == 1          # OrderQty, not this trade's Qty
-    assert fields["filled_quantity"] == 1   # TotalTradedQty
-    assert fields["price"] == 434.15        # OrderPrice
-    assert fields["average_price"] == 434.2  # executed price of the fill
-
-
-def test_fivepaisa_trade_without_a_known_place_falls_back_to_exchange_id():
-    fields = _fivepaisa_adapter().normalize(dict(_5P_TRADE))
-    assert fields["orderid"] == "1200010221327930"
-
-
-def test_fivepaisa_sl_trigger_is_open_not_pending():
-    fields = _fivepaisa_adapter().normalize(dict(_5P_SL))
-    assert fields["order_status"] == "open"
-    assert fields["pricetype"] == "SL"
-    assert fields["trigger_price"] == 433.85
-    assert fields["exchange"] == "NFO"
-    assert fields["product"] == "NRML"
-
-
-def test_fivepaisa_array_frames_publish_every_confirmation():
-    adapter = _fivepaisa_adapter()
-    published = []
-    adapter._publish_event_fields = published.append
-    cancel = dict(_5P_PLACE, BrokerOrderID=222072376, Status="Cancelled", ReqType="C")
-    adapter._handle_message(json.dumps([_5P_PLACE, cancel]))
-    assert [p["orderid"] for p in published] == ["132038757", "222072376"]
-    assert [p["order_status"] for p in published] == ["open", "cancelled"]
-
-
-def test_fivepaisa_ignores_acks_and_unparseable_frames():
-    adapter = _fivepaisa_adapter()
-    published = []
-    adapter._publish_event_fields = published.append
-    for junk in ['{"Status":"Ack"}', '{"Exch":"N","LastRate":1}', "not json", b"\x01\x02"]:
-        adapter._handle_message(junk)
-    assert published == []
-
-
-def test_fivepaisa_after_hours_and_transmit_states_collapse_to_openalgo_vocabulary():
-    from broker.fivepaisa.streaming.fivepaisa_order_adapter import _STATUS_MAP
-
-    # Every status in the docs' "Order Status" table must be mapped; an
-    # unmapped one reaches the UI as raw broker text and loses its meaning.
-    for status, expected in [
-        ("Fully Executed", "complete"), ("Modified", "open"), ("Xmitted", "open"),
-        ("Rejected By 5P", "rejected"), ("AH Cancelled", "cancelled"),
-        ("AH Modified", "open"), ("Rejected by Exch", "rejected"),
-        ("AH Placed", "open"), ("Cancelled", "cancelled"), ("Pending", "open"),
-    ]:
-        assert _STATUS_MAP[status.lower()] == expected, status
-
-
-def test_fivepaisa_feed_url_is_sharded_by_the_token_redirect_server():
-    import base64
-
-    adapter = _fivepaisa_adapter()
-    for server, host in [
-        ("A", "aopenfeed"), ("B", "bopenfeed"), ("C", "openfeed"),
-    ]:
-        body = base64.urlsafe_b64encode(
-            json.dumps({"RedirectServer": server}).encode()
-        ).decode().rstrip("=")
-        adapter.access_token = f"h.{body}.s"
-        assert adapter.get_ws_url().startswith(f"wss://{host}.5paisa.com/")
-        assert adapter.get_ws_url().endswith("|CC")
-
-    adapter.access_token = "not-a-jwt"
-    assert "openfeed.5paisa.com" in adapter.get_ws_url()
-
-
-# ---------------------------------------------------------------------------
-# Postback normalizers (blueprints/postback.py)
-# ---------------------------------------------------------------------------
-
-
 def test_postback_normalizers_map_to_common_format():
     import blueprints.postback as pb
 
@@ -830,9 +444,6 @@ def test_postback_normalizers_map_to_common_format():
                   "tradingsymbol": "SBIN-EQ", "exchange": "NSE",
                   "transactiontype": "BUY", "quantity": "1", "filledshares": "1",
                   "unfilledshares": "0", "ordertype": "MARKET",
-                  "producttype": "DELIVERY"},
-        "aliceblue": {"norenordno": "6", "status": "Complete", "tsym": "SBIN-EQ",
-                      "exch": "NSE", "trantype": "B", "qty": 1, "fillshares": 1,
                       "prctyp": "MKT", "pcode": "CNC"},
     }
     for broker, payload in samples.items():

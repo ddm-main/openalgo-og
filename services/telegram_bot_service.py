@@ -52,7 +52,6 @@ from services.telegram_bot_reconnect import (
     retry_warning,
 )
 from utils import real_threading
-from utils.constants import CRYPTO_BROKERS
 from utils.logging import get_logger
 
 if TYPE_CHECKING:
@@ -353,7 +352,7 @@ class TelegramBotService:
 
     def _cs(self, telegram_user: dict) -> str:
         """Return the currency symbol for the user's broker ($ for crypto brokers, ₹ for others)."""
-        return "$" if telegram_user.get("broker") in CRYPTO_BROKERS else "₹"
+        return "₹"
 
     async def _make_sdk_call(self, telegram_id: int, method: str, **kwargs) -> dict | None:
         """Make an SDK call in async context"""

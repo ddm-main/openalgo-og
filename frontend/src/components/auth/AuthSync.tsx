@@ -48,7 +48,7 @@ async function applyBrokerSession(data: SessionStatus): Promise<void> {
 
 /**
  * Re-reads the session after a broker login that completes inside the app
- * (the TOTP and Samco pages). AuthSync only runs on a full page load, and
+ * (the TOTP page). AuthSync only runs on a full page load, and
  * those logins move on without one, so without this the API key, capabilities
  * and app mode stay unset until the trader reloads the page. Returns whether
  * the server reported a broker session.

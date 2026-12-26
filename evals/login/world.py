@@ -36,12 +36,7 @@ HOST_SERVER = "http://127.0.0.1:5000"
 BROKERS = (
     "zerodha",
     "dhan",
-    "compositedge",
-    "flattrade",
-    "fivepaisa",
     "shoonya",
-    "tradesmart",
-    "zebu",
 )
 HOOKS = ("drop_ended_sessions", "check_session_expiry", "csrf_error")
 _SAMPLE_LIMITS = (

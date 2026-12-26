@@ -4,17 +4,13 @@ import userEvent from '@testing-library/user-event'
 import type { ComponentProps } from 'react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { UPDATE_STATUS_KEY } from '@/api/updateCheck'
-import { externalLinks, navItems, profileMenuItems } from '@/config/navigation'
+import { navItems, profileMenuItems } from '@/config/navigation'
 import { useAuthStore } from '@/stores/authStore'
 import { useBrokerStore } from '@/stores/brokerStore'
 import { useSessionStore } from '@/stores/sessionStore'
 import { useThemeStore } from '@/stores/themeStore'
 import { showToast } from '@/utils/toast'
 import { AppChrome } from './AppChrome'
-
-// The badge asks the server for releases; nothing here is about it.
-vi.mock('./UpdateBadge', () => ({ UpdateBadge: () => null }))
 
 vi.mock('@/utils/toast', () => ({
   showToast: { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() },
@@ -123,29 +119,21 @@ describe('AppChrome navigation style', () => {
 })
 
 describe('AppChrome side rail', () => {
-  it('lists every navbar and profile menu entry, and Docs, exactly once', () => {
+  it('lists every navbar and profile menu entry, exactly once', () => {
     renderChrome('/dashboard')
 
-    for (const item of [...navItems, ...profileMenuItems, externalLinks.docs]) {
+    for (const item of [...navItems, ...profileMenuItems]) {
       const links = within(rail()).getAllByRole('link', { name: item.label })
       expect(links, item.label).toHaveLength(1)
       expect(links[0]).toHaveAttribute('href', item.href)
     }
     // The entries plus the logo, which leads to the dashboard.
     expect(within(rail()).getAllByRole('link')).toHaveLength(
-      navItems.length + profileMenuItems.length + 2
+      navItems.length + profileMenuItems.length + 1
     )
   })
 
-  it('hides Holdings for a crypto broker, as the profile menu does', () => {
-    setBroker({ broker_type: 'crypto', leverage_config: true })
-    renderChrome('/dashboard')
-
-    expect(within(rail()).queryByRole('link', { name: 'Holdings' })).not.toBeInTheDocument()
-    expect(within(rail()).getByRole('link', { name: 'Leverage' })).toBeInTheDocument()
-  })
-
-  it('lists Leverage only for a broker with leverage_config', () => {
+  it('shows Holdings and omits crypto leverage', () => {
     setBroker({ broker_type: 'IN_stock', leverage_config: false })
     renderChrome('/dashboard')
 
@@ -304,19 +292,13 @@ describe('AppChrome status strip', () => {
     expect(appInfoRequests(fetchMock)).toHaveLength(1)
   })
 
-  it("takes the version from /auth/app-info, never from the update badge's reply", async () => {
+  it('takes the version from /auth/app-info', async () => {
     const fetchMock = stubServer('2.0.4.2')
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    client.setQueryData(UPDATE_STATUS_KEY, {
-      enabled: true,
-      current_version: '9.9.9.9',
-      update: null,
-    })
     renderChrome('/dashboard', {}, client)
 
     const strip = screen.getByRole('contentinfo')
     expect(await within(strip).findByText('v2.0.4.2')).toBeInTheDocument()
-    expect(within(strip).queryByText('v9.9.9.9')).not.toBeInTheDocument()
     expect(appInfoRequests(fetchMock)).toEqual([['/auth/app-info']])
   })
 

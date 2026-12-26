@@ -1,8 +1,6 @@
 import { ArrowRight, BarChart3, Lightbulb, LineChart } from 'lucide-react'
 import { Link } from 'react-router'
-import { PageBand, PageRoot, RULE, TABLET } from '@/components/platforms/parts'
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
-import { Button } from '@/components/ui/button'
+import { PageBand, PageRoot, RULE } from '@/components/platforms/parts'
 import { cn } from '@/lib/utils'
 
 export default function Platforms() {
@@ -63,30 +61,6 @@ export default function Platforms() {
             <ArrowRight className="size-4 shrink-0 text-text-3 transition-colors group-hover:text-foreground lg:absolute lg:top-6 lg:right-6" />
           </Link>
         ))}
-      </div>
-
-      {/* Information Section */}
-      <div className={cn('border-b border-line p-3 xl:p-4', RULE)}>
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-4 sm:rounded-md sm:border sm:border-line sm:bg-raised sm:pr-3">
-          <Alert className="sm:border-0 sm:bg-transparent">
-            <Lightbulb />
-            <AlertTitle>Getting Started</AlertTitle>
-            <AlertDescription>
-              Each platform requires webhook configuration. Click on a platform to generate your
-              webhook URLs and JSON payloads. Make sure you have set up your API key before
-              configuring webhooks.
-            </AlertDescription>
-          </Alert>
-          <Button
-            asChild
-            variant="outline"
-            className={cn('h-11 w-full shrink-0 sm:h-8 sm:w-auto', TABLET)}
-          >
-            <a href="https://docs.openalgo.in" target="_blank" rel="noopener noreferrer">
-              View Documentation
-            </a>
-          </Button>
-        </div>
       </div>
     </PageRoot>
   )

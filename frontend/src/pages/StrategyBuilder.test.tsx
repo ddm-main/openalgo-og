@@ -483,12 +483,12 @@ describe('StrategyBuilder live request orchestration', () => {
     )
   })
 
-  it('formats currency output for the authenticated Delta Exchange broker', async () => {
-    mocks.broker = 'deltaexchange'
+  it('formats currency output for the authenticated Zerodha broker', async () => {
+    mocks.broker = 'zerodha'
     renderBuilder()
     await addOneLeg()
 
-    expect(screen.getAllByText('$125.00').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('₹125.00').length).toBeGreaterThan(0)
   })
 
   it('adds a manual far-expiry option only from that expiry response', async () => {

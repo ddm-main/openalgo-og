@@ -535,17 +535,6 @@ export default function PythonStrategyGuide() {
           </code>
         </div>
       </div>
-      <p className="text-sm text-text-2">
-        For complete SDK documentation, visit:{' '}
-        <a
-          href="https://docs.openalgo.in"
-          target="_blank"
-          rel="noopener noreferrer"
-          className={LINK}
-        >
-          docs.openalgo.in
-        </a>
-      </p>
     </GuideSection>
   )
 

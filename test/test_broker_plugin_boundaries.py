@@ -45,8 +45,18 @@ def foreign_imports(root: Path, plugin: str) -> list[str]:
 
 def test_every_plugin_is_found():
     plugins = plugin_names(BROKER_ROOT)
-    assert "zerodha" in plugins
-    assert "groww" in plugins
+    assert set(plugins) == {
+        "kotak",
+        "angel",
+        "dhan",
+        "dhan_sandbox",
+        "fyers",
+        "hdfcsecurities",
+        "hdfcsky",
+        "shoonya",
+        "upstox",
+        "zerodha",
+    }
 
 
 def test_no_plugin_imports_another_plugin():
@@ -71,3 +81,26 @@ def test_a_foreign_import_is_reported(tmp_path):
         "alpha/mapping/order_data.py imports broker.beta.mapping.transform_data"
     ]
     assert foreign_imports(tmp_path, "beta") == []
+
+
+def test_local_plugin_interfaces():
+    from importlib import import_module
+
+    from flask import Flask
+
+    from utils.plugin_loader import load_broker_auth_functions, load_broker_capabilities
+    from websocket_proxy.broker_factory import BROKER_ADAPTERS
+
+    names = set(plugin_names(BROKER_ROOT))
+    app = Flask(__name__, root_path=str(BROKER_ROOT.parent))
+    with app.app_context():
+        assert set(load_broker_capabilities()) == names
+        auth = load_broker_auth_functions()
+        for name in names:
+            assert callable(auth.get(f"{name}_auth")), name
+            orders = import_module(f"broker.{name}.api.order_api")
+            for method in ("place_order_api", "cancel_order", "modify_order"):
+                assert callable(getattr(orders, method)), name
+            import_module(f"broker.{name}.api.data")
+    assert set(BROKER_ADAPTERS) == names
+    assert BROKER_ADAPTERS["dhan"] is not BROKER_ADAPTERS["dhan_sandbox"]

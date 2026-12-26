@@ -1,12 +1,11 @@
-import { ExternalLink, RefreshCw, Search } from 'lucide-react'
+import { RefreshCw, Search } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { LocalhostWarning, PageBand, PageRoot, TABLET } from '@/components/platforms/parts'
+import { LocalhostWarning, PageBand, PageRoot } from '@/components/platforms/parts'
 import {
   BuilderLayout,
   CONTROL,
   ConfigPanel,
   GeneratedJsonPanel,
-  NeedHelp,
   SEGMENT,
   TRIGGER,
   WebhookUrlPanel,
@@ -399,24 +398,6 @@ export default function TradingView() {
             json={generatedJson}
             onCopy={() => copyToClipboard(generatedJson, 'JSON')}
           />
-        }
-        help={
-          <NeedHelp>
-            <p className="text-sm leading-5 text-text-2">
-              Learn how to set up automated trading using TradingView webhooks with our step-by-step
-              guide.
-            </p>
-            <Button asChild variant="outline" className={cn('max-md:h-11 max-md:w-full', TABLET)}>
-              <a
-                href="https://docs.openalgo.in/trading-platform/tradingview"
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                View Documentation
-                <ExternalLink />
-              </a>
-            </Button>
-          </NeedHelp>
         }
       />
     </PageRoot>

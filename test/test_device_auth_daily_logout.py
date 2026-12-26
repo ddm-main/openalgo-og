@@ -7,8 +7,8 @@ boundary and calls ``revoke_user_tokens(revoke_db_tokens=True)``, which
 publishes ``CACHE_INVALIDATE_ALL`` and revokes the stored broker token. A
 device grant is independent of both the web session and the broker session:
 the logout never signs a device out, and afterwards a device behaves exactly as
-the same API-key client does, on /api/v1 and on the WebSocket. Crypto installs
-never run the logout.
+the same API-key client does, on /api/v1 and on the WebSocket. An install with
+the daily logout switched off never runs it.
 
 Everything here is the real code against scratch databases: the expiry hook is
 the one in app.py (lifted out of ``create_app`` unchanged), ``upsert_auth``,
@@ -59,7 +59,6 @@ ROOT = Path(__file__).resolve().parents[1]
 IST = pytz.timezone("Asia/Kolkata")
 USER = "trader"
 BROKER = "zerodha"
-CRYPTO_BROKER = "deltaexchange"
 API_KEY = "ab" * 32  # obviously fake test key
 LAN_DEVICE = "192.168.1.23"
 NO_BROKER = {
@@ -589,27 +588,22 @@ def test_a_logged_out_device_socket_is_still_signed_out_at_once(trader, clock, b
     assert device.closed == (4403, "device signed out")
 
 
-# --- crypto installs never run the logout ---------------------------------------------------
+# --- the daily logout switched off -----------------------------------------------------------
 
 
-@pytest.fixture(params=["switch", "plugin"])
-def crypto_install(request, monkeypatch, auth_store, bus):
-    """A crypto install, by DISABLE_SESSION_EXPIRY or by the logged-in broker's plugin.json."""
+@pytest.fixture
+def no_daily_logout_install(monkeypatch, auth_store, bus):
+    """An install whose daily logout is switched off with DISABLE_SESSION_EXPIRY."""
     auth_db.upsert_api_key(USER, API_KEY)
-    if request.param == "switch":
-        monkeypatch.setenv("DISABLE_SESSION_EXPIRY", "true")
-        broker = BROKER
-    else:
-        broker = CRYPTO_BROKER
-        assert broker_keys.broker_type(broker) == "crypto"
-    _log_in_broker(broker=broker)
+    monkeypatch.setenv("DISABLE_SESSION_EXPIRY", "true")
+    _log_in_broker(broker=BROKER)
     bus.take()
     _clear_auth_caches()
-    return broker
+    return BROKER
 
 
-def test_a_crypto_install_revokes_nothing_and_devices_keep_streaming(
-    crypto_install, clock, bus, adapters
+def test_an_install_with_no_daily_logout_revokes_nothing_and_devices_keep_streaming(
+    no_daily_logout_install, clock, bus, adapters
 ):
     body = signed_in_device()
     proxy = _proxy()
@@ -625,7 +619,7 @@ def test_a_crypto_install_revokes_nothing_and_devices_keep_streaming(
 
         later = await _authenticate(proxy, 2, access_token=body["access_token"])
         assert later.sent[-1]["status"] == "success"
-        assert later.sent[-1]["broker"] == crypto_install
+        assert later.sent[-1]["broker"] == no_daily_logout_install
         return device
 
     asyncio.run(scenario())
@@ -714,8 +708,8 @@ def test_a_device_gets_the_same_reply_as_the_api_key_byte_for_byte(
     assert web_session == []
 
 
-def test_a_crypto_install_keeps_device_rest_calls_working(
-    crypto_install, clock, limiter_left_as_found, web_session, monkeypatch
+def test_an_install_with_no_daily_logout_keeps_device_rest_calls_working(
+    no_daily_logout_install, clock, limiter_left_as_found, web_session, monkeypatch
 ):
     gate = _api_gate()
     seen = []

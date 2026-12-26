@@ -66,7 +66,9 @@ describe('PnLTab closed-leg boundary', () => {
         legs={[closedAtZero()]}
         fnoExchange="NFO"
         fallbackPrices={{}}
-        formatCurrency={makeFormatCurrency('deltaexchange')}
+        formatCurrency={
+          new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format
+        }
       />
     )
 

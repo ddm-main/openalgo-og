@@ -1,4 +1,4 @@
-import { BarChart3, BookOpen, LogOut, Moon, Sun, Zap } from 'lucide-react'
+import { BarChart3, LogOut, Moon, Sun, Zap } from 'lucide-react'
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import { authApi } from '@/api/auth'
@@ -208,17 +208,6 @@ export function AccountControls({ variant = 'navbar' }: { variant?: 'navbar' | '
               </DropdownMenuItem>
             )
           )}
-          <DropdownMenuItem asChild>
-            <a
-              href="https://docs.openalgo.in"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex items-center gap-2"
-            >
-              <BookOpen className="size-4" />
-              Docs
-            </a>
-          </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem variant="destructive" onClick={() => setShowLogoutDialog(true)}>
             <LogOut className="size-4" />

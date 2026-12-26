@@ -114,30 +114,6 @@ def _assert_trader_sentence(error):
 # --- the six pacers: one far-away slot, both runtimes -------------------------
 
 
-def _aliceblue(monkeypatch):
-    from broker.aliceblue.api import rate_limiter as rl
-
-    rl.reset()
-    monkeypatch.setattr(rl, "_request_times", rl.deque([time.monotonic()] * 1750))
-    return rl, (lambda: rl.apply_rate_limit()), (lambda: len(rl._request_times)), 900
-
-
-def _flattrade(monkeypatch):
-    from broker.flattrade.api import rate_limit as rl
-
-    limiter = rl.SlidingWindowLimiter("data", max_per_second=9, max_per_minute=110)
-    limiter._reserved.extend([time.time()] * 110)
-    return rl, limiter.acquire, (lambda: len(limiter._reserved)), 60
-
-
-def _flattrade_orders(monkeypatch):
-    from broker.flattrade.api import rate_limit as rl
-
-    limiter = rl.SlidingWindowLimiter("order", max_per_second=9, max_per_minute=38, kind="order")
-    limiter._reserved.extend([time.time()] * 38)
-    return rl, limiter.acquire, (lambda: len(limiter._reserved)), 60
-
-
 def _dhan(monkeypatch):
     from broker.dhan.api import data
 
@@ -169,26 +145,10 @@ def _angel(monkeypatch):
     )
 
 
-def _definedge(monkeypatch):
-    from broker.definedge.api import rate_limiter as rl
-
-    monkeypatch.setattr(rl, "_last_call_time", {"trade": time.time() + 60})
-    return (
-        rl,
-        (lambda: rl.apply_rate_limit("trade")),
-        (lambda: round(rl._last_call_time["trade"])),
-        60,
-    )
-
-
 PACERS = {
-    "aliceblue": _aliceblue,
-    "flattrade-data": _flattrade,
-    "flattrade-orders": _flattrade_orders,
     "dhan": _dhan,
     "fyers": _fyers,
     "angel": _angel,
-    "definedge": _definedge,
 }
 
 
@@ -288,101 +248,12 @@ def test_a_burst_of_64_request_threads_never_waits_past_the_bound(mode, request,
 # --- Retry-After --------------------------------------------------------------
 
 
-def test_a_long_retry_after_is_not_slept_under_gthread(gthread):
-    from broker.definedge.api import rate_limiter as definedge
-    from broker.fyers.api import rate_limiter as fyers
-
-    with pytest.raises(bp.BrokerBusyError) as refused:
-        fyers.retry_delay_from_headers({"Retry-After": "60"}, 0)
-    _assert_trader_sentence(refused.value)
-    with pytest.raises(bp.BrokerBusyError):
-        definedge.retry_delay({"Retry-After": "60"}, 0)
-    # A short one is still honoured.
-    assert fyers.retry_delay_from_headers({"Retry-After": "2"}, 0) == 2.0
-    assert definedge.retry_delay({"Retry-After": "2"}, 0) == 2.0
-
-
-def test_a_long_retry_after_is_honoured_outside_gthread(not_gthread):
-    from broker.definedge.api import rate_limiter as definedge
-    from broker.fyers.api import rate_limiter as fyers
-
-    assert fyers.retry_delay_from_headers({"Retry-After": "60"}, 0) == 60.0
-    assert fyers.retry_delay_from_headers({"X-Retry-After-Ms": "90000"}, 0) == 90.0
-    assert definedge.retry_delay({"Retry-After": "60"}, 0) == 60.0
-    assert definedge.retry_delay({}, 2) == 4.0
-
-
-def test_definedge_sent_order_throttle_is_not_a_pre_send_refusal(gthread, monkeypatch):
-    from broker.definedge.api import rate_limiter as definedge
-
-    response = SimpleNamespace(status_code=429, headers={"Retry-After": "60"})
-    sent = []
-
-    class Client:
-        def request(self, method, url, **kwargs):
-            sent.append((method, url))
-            return response
-
-    monkeypatch.setattr(definedge, "_last_call_time", {})
-    recorder = bp.RefusalRecorder().start()
-    try:
-        result = definedge.rate_limited_request(
-            Client(), "POST", "https://example.invalid/placeorder", wait_kind="order"
-        )
-        assert result is response
-        assert sent == [("POST", "https://example.invalid/placeorder")]
-        assert not recorder.refused, "a sent order may not be returned for reapproval"
-    finally:
-        recorder.stop()
-
-
-def test_definedge_legacy_order_throttle_still_retries(not_gthread, monkeypatch, module_sleep):
-    from broker.definedge.api import rate_limiter as definedge
-
-    throttled = SimpleNamespace(status_code=429, headers={"Retry-After": "0.05"})
-    accepted = SimpleNamespace(status_code=200, headers={})
-    responses = iter((throttled, accepted))
-    sent = []
-
-    class Client:
-        def request(self, method, url, **kwargs):
-            sent.append(method)
-            return next(responses)
-
-    monkeypatch.setattr(definedge, "_last_call_time", {})
-    module_sleep(definedge, lambda _seconds: None)
-    result = definedge.rate_limited_request(
-        Client(), "POST", "https://example.invalid/placeorder", wait_kind="order"
-    )
-
-    assert result is accepted
-    assert sent == ["POST", "POST"]
-
-
-# --- a refusal is never read as data --------------------------------------------
-
-
 def _saturate(monkeypatch, broker_name):
     """Make the broker's next data read wait a minute."""
-    if broker_name == "aliceblue":
-        _aliceblue(monkeypatch)
-    elif broker_name == "flattrade":
-        from broker.flattrade.api import order_api
-
-        limiter = order_api.DATA_LIMITER.__class__("data", 9, 110)
-        limiter._reserved.extend([time.time()] * 110)
-        monkeypatch.setattr(order_api, "DATA_LIMITER", limiter)
-    elif broker_name == "fyers":
-        _fyers(monkeypatch)
-    elif broker_name == "definedge":
-        from broker.definedge.api import rate_limiter as rl
-
-        monkeypatch.setattr(
-            rl, "_last_call_time", {"integrate.definedgesecurities.com": time.time() + 60}
-        )
+    _fyers(monkeypatch)
 
 
-@pytest.mark.parametrize("broker_name", ["aliceblue", "flattrade", "fyers", "definedge"])
+@pytest.mark.parametrize("broker_name", ["fyers"])
 def test_a_refused_position_read_fails_the_smart_order_and_sends_nothing(
     broker_name, gthread, monkeypatch
 ):
@@ -416,104 +287,6 @@ def test_a_refused_position_read_fails_the_smart_order_and_sends_nothing(
     _assert_trader_sentence(data["message"])
 
 
-class _FlattradeQuotes:
-    """Flattrade's quote for a MARKET order's price protection, read before the order limiter."""
-
-    def __init__(self, auth_token):
-        pass
-
-    def get_quotes(self, symbol, exchange):
-        return {"ltp": 100.0, "bid": 99.95, "ask": 100.05, "tick_size": 0.05}
-
-
-class _StoppedClock:
-    """``time`` for Flattrade's limiter: its clock stands still and nothing sleeps on it,
-    so a slow test cannot age the slots it reserved."""
-
-    def __init__(self, now):
-        self.now = now
-
-    def time(self):
-        return self.now
-
-    def sleep(self, seconds):
-        raise AssertionError(f"the order limiter slept {seconds} s instead of refusing")
-
-    def __getattr__(self, name):
-        return getattr(time, name)
-
-
-@pytest.fixture
-def flattrade_orders_full(monkeypatch):
-    """Flattrade's order limiter with its minute's 38 orders taken, and every order post
-    recorded instead of sent; returns the posts."""
-    from broker.flattrade.api import order_api, rate_limit
-    from broker.flattrade.mapping import transform_data
-
-    clock = _StoppedClock(1_000_000.0)
-    monkeypatch.setattr(rate_limit, "time", clock)
-    limiter = rate_limit.SlidingWindowLimiter("order", 9, 38, kind="order")
-    limiter._reserved.extend([clock.now] * 38)
-    monkeypatch.setattr(order_api, "ORDER_LIMITER", limiter)
-    monkeypatch.setattr(transform_data, "BrokerData", _FlattradeQuotes)
-    sent = []
-    monkeypatch.setattr(
-        order_api, "get_httpx_client", lambda: SimpleNamespace(post=lambda *a, **k: sent.append(a))
-    )
-    return sent
-
-
-def test_flattrade_refused_orders_are_reported_not_squared_off(
-    gthread, monkeypatch, flattrade_orders_full
-):
-    from broker.flattrade.api import order_api
-
-    positions = [
-        {"stat": "Ok", "netqty": "5", "token": "1", "exch": "NSE", "prd": "I"},
-        {"stat": "Ok", "netqty": "-2", "token": "2", "exch": "NSE", "prd": "I"},
-    ]
-    monkeypatch.setattr(order_api, "get_positions", lambda auth: positions)
-    monkeypatch.setattr(order_api, "get_symbol", lambda token, exch: f"SYM{token}")
-    monkeypatch.setattr(order_api, "get_token", lambda symbol, exchange: "1")
-
-    body, status = order_api.close_all_positions("k", "tok")
-
-    assert flattrade_orders_full == []
-    assert status == 429
-    assert body["status"] == "error"
-    assert body["message"].startswith("2 of 2 open positions were not squared off")
-
-
-def test_flattrade_order_placement_refusal_sends_nothing(
-    gthread, monkeypatch, flattrade_orders_full
-):
-    from broker.flattrade.api import order_api
-
-    monkeypatch.setattr(order_api, "get_token", lambda symbol, exchange: "1")
-
-    res, data, orderid = order_api.place_order_api(
-        {
-            "apikey": "k",
-            "symbol": "SBIN",
-            "exchange": "NSE",
-            "action": "BUY",
-            "quantity": "1",
-            "pricetype": "MARKET",
-            "product": "MIS",
-            "price": "0",
-            "trigger_price": "0",
-            "disclosed_quantity": "0",
-        },
-        "tok",
-    )
-    assert flattrade_orders_full == []
-    assert (res.status, orderid) == (429, None)
-    _assert_trader_sentence(data["message"])
-
-
-# --- under a real eventlet hub ----------------------------------------------------
-
-
 @pytest.mark.skipif(
     __import__("importlib.util").util.find_spec("eventlet") is None,
     reason="eventlet is installed by the production installer, not on Windows dev",
@@ -538,8 +311,6 @@ def test_under_real_eventlet_a_far_slot_is_still_waited(tmp_path):
     from utils import runtime
     from utils import broker_backpressure as bp
     from broker.dhan.api import data
-    from broker.flattrade.api import rate_limit
-    from broker.aliceblue.api import rate_limiter as alice
 
     assert runtime.worker_class() == "eventlet"
     assert bp.max_queue_wait("data") is None and bp.max_queue_wait("order") is None
@@ -547,12 +318,7 @@ def test_under_real_eventlet_a_far_slot_is_still_waited(tmp_path):
     time.sleep = slept.append  # the patched module-level sleep, in this child only
     data._last_api_call_time["quote"] = time.time() + 60
     data._apply_rate_limit("quote")
-    limiter = rate_limit.SlidingWindowLimiter("order", 9, 38, kind="order")
-    limiter._reserved.extend([time.time()] * 38)
-    limiter.acquire()
-    alice._request_times.extend([time.monotonic()] * 1750)
-    alice.apply_rate_limit()
-    assert len(slept) == 3 and all(s > 50 for s in slept), slept
+    assert len(slept) == 1 and slept[0] > 50, slept
     print("OK")
     """
     proc = subprocess.run(

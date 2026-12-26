@@ -98,7 +98,7 @@ def sandbox_config():
     except Exception as e:
         logger.exception(f"Error rendering sandbox config: {str(e)}")
         flash("Error loading sandbox configuration", "error")
-        return redirect(url_for("core_bp.home"))
+        return redirect("/dashboard")
 
 
 @sandbox_bp.route("/api/configs")

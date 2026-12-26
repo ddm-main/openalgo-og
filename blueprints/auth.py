@@ -807,12 +807,10 @@ def broker_login():
         logger.info(
             f"Broker token invalid for {session.get('user')} - allowing re-authentication"
         )
-    if request.method == "GET":
-        if "user" not in session:
-            return redirect("/login")
+    if "user" not in session:
+        return redirect("/login")
 
-        # Redirect to React broker selection page
-        return redirect("/broker")
+    return redirect("/broker")
 
 
 def _sign_out_devices(username):

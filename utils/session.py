@@ -11,48 +11,12 @@ logger = get_logger(__name__)
 
 
 def is_session_expiry_disabled():
-    """Check if session expiry is disabled (e.g., for crypto brokers with 24/7 markets).
-
-    True when DISABLE_SESSION_EXPIRY is set (the install script sets it when a
-    crypto broker such as deltaexchange is chosen), or when the broker whose
-    keys are in use is a crypto broker by its plugin.json. One broker is logged
-    in at a time, so this follows whichever it is.
-    """
-    if os.getenv("DISABLE_SESSION_EXPIRY", "false").lower() == "true":
-        return True
-    # The installer sets the flag when a crypto broker is chosen at install
-    # time. A crypto broker whose keys are saved in OpenAlgo was never seen by
-    # the installer, so the broker logged in decides as well: its plugin.json
-    # says whether it trades around the clock. The stored session names it,
-    # not the environment, which changes as soon as a login is started.
-    try:
-        from utils.broker_keys import broker_type, logged_in_broker
-
-        return broker_type(logged_in_broker()) == "crypto"
-    except Exception:
-        return False
+    return os.getenv("DISABLE_SESSION_EXPIRY", "false").lower() == "true"
 
 
 def get_session_expiry_time(broker=None):
-    """Get session expiry time set to 3 AM IST next day.
-
-    Args:
-        broker: The broker being logged in to, when known. A login computes its
-            cookie lifetime before its session is stored, so the stored session
-            still names the previous broker (or none) at that moment; passing
-            the broker lets a crypto login get its year-long cookie.
-    """
-    crypto_login = False
-    if broker:
-        try:
-            from utils.broker_keys import broker_type
-
-            crypto_login = broker_type(broker) == "crypto"
-        except Exception:
-            crypto_login = False
-    # Skip expiry for crypto brokers (24/7 markets)
-    if crypto_login or is_session_expiry_disabled():
-        logger.debug("Session expiry disabled (crypto broker / 24/7 market)")
+    """Time to the configured daily logout in IST."""
+    if is_session_expiry_disabled():
         return timedelta(days=365)
 
     now_utc = datetime.now(pytz.timezone("UTC"))

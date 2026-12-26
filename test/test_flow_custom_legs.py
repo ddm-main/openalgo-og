@@ -314,6 +314,21 @@ class _FakeClient:
         return {"status": "success", "results": []}
 
 
+@pytest.fixture(autouse=True)
+def listed_contract_date(monkeypatch):
+    """Use the trading month represented by the expiry fixtures."""
+    from datetime import datetime
+
+    from services import flow_node_contracts
+
+    class AugustClock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls(2026, 8, 24, 10, tzinfo=tz)
+
+    monkeypatch.setattr(flow_node_contracts, "datetime", AugustClock)
+
+
 class TestALegReachesTheBrokerAsBuilt:
     """The end of the chain: what the editor builds is what gets placed.
 

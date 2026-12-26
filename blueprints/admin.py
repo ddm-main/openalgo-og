@@ -1555,10 +1555,10 @@ def _safe_config_snapshot():
     # Per-secret randomization status (APP_KEY / API_KEY_PEPPER / FERNET_SALT
     # not the publicly-known sample placeholder values). Surfaces operators
     # who skipped install.sh and copied .sample.env directly. See #1394.
+    from utils.broker_keys import enabled_brokers
+
     return {
-        "valid_brokers": [
-            b.strip() for b in (os.getenv("VALID_BROKERS") or "").split(",") if b.strip()
-        ],
+        "valid_brokers": enabled_brokers(),
         "log_level": os.getenv("LOG_LEVEL", "INFO"),
         "log_to_file": (os.getenv("LOG_TO_FILE") or "False").lower() == "true",
         "log_dir": os.getenv("LOG_DIR", "log"),
@@ -1817,18 +1817,8 @@ _BROKER_PROBE_HOSTS = {
     "dhan": "api.dhan.co",
     "upstox": "api.upstox.com",
     "fyers": "api.fyers.in",
-    "icici": "api.icicidirect.com",
     "kotak": "tradeapi.kotaksecurities.com",
-    "5paisa": "openapi.5paisa.com",
-    "alice": "ant.aliceblueonline.com",
-    "iifl": "api.iiflsecurities.com",
-    "aliceblue": "ant.aliceblueonline.com",
     "shoonya": "api.shoonya.com",
-    "flattrade": "piconnect.flattrade.in",
-    "definedge": "trading.definedgesecurities.com",
-    "wisdom": "api.wisdomcapital.in",
-    "groww": "api.groww.in",
-    "sahi": "direct.sahi.com",
 }
 
 

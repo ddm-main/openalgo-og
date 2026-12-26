@@ -58,11 +58,9 @@ FRONTEND_DIST = Path(__file__).parent.parent / "frontend" / "dist"
 
 def _configured_brokers():
     """Broker names this deployment loads, per VALID_BROKERS in .env."""
-    return {
-        broker.strip().lower()
-        for broker in (os.getenv("VALID_BROKERS") or "").split(",")
-        if broker.strip()
-    }
+    from utils.broker_keys import enabled_brokers
+
+    return set(enabled_brokers())
 
 
 def is_react_frontend_available():
@@ -132,18 +130,6 @@ def react_reset_password():
     return serve_react_app()
 
 
-# Download page
-@react_bp.route("/download")
-def react_download():
-    return serve_react_app()
-
-
-# FAQ page
-@react_bp.route("/faq")
-def react_faq():
-    return serve_react_app()
-
-
 # Error page
 @react_bp.route("/error")
 def react_error():
@@ -207,12 +193,8 @@ def react_broker_config():
 # Broker TOTP routes - serve React for broker authentication forms
 @react_bp.route("/broker/<broker>/totp")
 def react_broker_totp(broker):
-    return serve_react_app()
-
-
-# Samco keeps its own auth form path rather than the generic TOTP one.
-@react_bp.route("/broker/samco/auth", strict_slashes=False)
-def react_broker_samco_auth():
+    if broker not in _configured_brokers():
+        abort(404)
     return serve_react_app()
 
 
@@ -726,12 +708,6 @@ def react_admin_remote_mcp():
 # Admin - Device sign-in (the OpenAlgo mobile and TV apps)
 @react_bp.route("/admin/device-sign-in", strict_slashes=False)
 def react_admin_device_sign_in():
-    return serve_react_app()
-
-
-# Leverage Configuration (Crypto)
-@react_bp.route("/leverage", strict_slashes=False)
-def react_leverage():
     return serve_react_app()
 
 

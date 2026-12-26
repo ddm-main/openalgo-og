@@ -1,7 +1,6 @@
 import { AccountControls } from './AccountControls'
 import { NavMenuSheet } from './NavMenuSheet'
 import { PageHeading } from './PageHeading'
-import { UpdateBadge } from './UpdateBadge'
 
 interface TopBarProps {
   menuOpen: boolean
@@ -24,7 +23,6 @@ export function TopBar({ menuOpen, onMenuOpenChange }: TopBarProps) {
       <NavMenuSheet open={menuOpen} onOpenChange={onMenuOpenChange} />
       <PageHeading className="flex-1" />
       <div className="flex shrink-0 items-center gap-1 md:gap-3">
-        <UpdateBadge />
         <div className="flex items-center md:gap-1">
           <AccountControls />
         </div>

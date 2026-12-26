@@ -155,17 +155,6 @@ def test_the_cutoff_follows_its_setting(monkeypatch):
     assert auth_utils.cutoff_refresh_due_at("kotak", now=ist(8, 20)) == ist(8, 45)
 
 
-def test_a_crypto_broker_is_never_due(monkeypatch):
-    """Its cutoff is 00:00 UTC, so every download of the UTC day is after it."""
-    from utils.constants import CRYPTO_BROKERS
-
-    crypto = sorted(CRYPTO_BROKERS)[0]
-    last_download_at(monkeypatch, UTC.localize(datetime(2026, 12, 1, 0, 5)))
-    assert (
-        auth_utils.cutoff_refresh_due_at(crypto, now=UTC.localize(datetime(2026, 12, 1, 1))) is None
-    )
-
-
 @pytest.fixture
 def refresh_world(monkeypatch):
     world = types.SimpleNamespace(live="kotak", due=True, started=True, downloads=[])

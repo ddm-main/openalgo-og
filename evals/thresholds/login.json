@@ -77,7 +77,7 @@
     },
     {
       "id": "credential-schema",
-      "reason": "utils/broker_keys._KEY_FORMATS (utils/broker_keys.py:345) declares only dhan, flattrade and fivepaisa; Shoonya, TradeSmart and Zebu keys the setup guide asks as userid:::... are saved in any shape and fail at login.",
+      "reason": "utils/broker_keys._KEY_FORMATS declares a shape for few brokers; Shoonya keys the setup guide asks as userid:::... are saved in any shape and fail at login.",
       "issue": "#173, #183, #293"
     },
     {

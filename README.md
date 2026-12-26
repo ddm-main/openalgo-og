@@ -10,6 +10,93 @@
 
 </div>
 
+## Migrate this private installation to a Mac or Linux VPS
+
+**Run sync on only one machine at a time.** This repository contains plaintext
+credentials and unencrypted database backups. Use a trusted account and keep
+the repository private.
+
+### 1. Run this single command on the old Mac or Linux VPS
+
+Stop trading strategies and OpenAlgo first. In the installation folder
+containing `app.py`, use the account that installed the jobs and run this
+**only when ready to migrate**.
+
+```bash
+.venv/bin/python -I scripts/prepare_migration.py
+```
+
+This syncs and verifies GitHub’s `.env`, creates a fresh database ZIP, checks
+the downloaded release, then disables both scheduled jobs. On macOS it prints
+the folder holding the disabled LaunchAgents. On Linux it stops the user
+services and disables their timers. The app stays stopped.
+
+**Wait for “Ready to migrate”** and keep the printed release tag. If backup
+verification fails, the command leaves the jobs alone. If shutdown fails,
+check both jobs before retrying. Do not activate the new host until both
+old jobs are disabled.
+
+<details>
+<summary>Manual alternative for older installations without prepare_migration.py</summary>
+
+From the old installation folder, run the final backup commands first.
+Continue only if both succeed and the database command prints a verified tag.
+
+```bash
+.venv/bin/python -I scripts/openalgo_env_sync.py sync &&
+.venv/bin/python -I scripts/state_backup.py backup
+```
+
+Use the commands for the old machine's operating system under the account that
+installed the jobs. Stopping the web app alone leaves these jobs running.
+
+**macOS** — Unload both LaunchAgents and move their files out of the login
+startup directory. Keep the printed folder path if you need to roll back.
+
+```bash
+(
+  set -e
+  saved=$(mktemp -d "$HOME/openalgo-disabled.XXXXXX")
+  echo "$saved"
+  for job in local.openalgo.env-sync local.openalgo.state-backup; do
+    launchctl bootout "gui/$(id -u)/$job"
+    mv "$HOME/Library/LaunchAgents/$job.plist" "$saved/"
+  done
+)
+```
+
+**Linux VPS** — Disable both user timers and check the associated services.
+
+```bash
+systemctl --user disable --now local.openalgo.env-sync.timer local.openalgo.state-backup.timer
+systemctl --user is-active local.openalgo.env-sync.timer local.openalgo.state-backup.timer local.openalgo.env-sync.service local.openalgo.state-backup.service
+```
+
+Wait for all four units to show `inactive`. If a service is finishing a backup,
+repeat the status command. The status command returns a nonzero exit code when
+all units are inactive.
+
+</details>
+
+### 2. Run this single command on the new machine
+
+Install GitHub CLI (`gh`), `curl` and `tar`. Use an interactive terminal with
+write access to this repository. Linux requires a systemd user session.
+Leave `~/OpenAlgo` available as a new directory.
+
+```bash
+(gh auth status -h github.com || gh auth login -h github.com -w) && installer=$(gh api -H 'Accept: application/vnd.github.raw+json' repos/ddm-main/openalgo/contents/scripts/install_restore.sh) && bash -c "$installer"
+```
+
+Type `YES` only after both old jobs have stopped. The installer verifies the
+latest ZIP, restores the databases and strategies, applies the current GitHub
+`.env`, and enables minute-by-minute settings sync and daily database backups.
+OpenAlgo starts in **Analyzer mode** in the foreground. Sign in to your broker
+again and check the new host's public IP before live trading.
+
+See [the restore guide](RESTORE.md) for a rehearsal without enabling jobs,
+SSH access, and recovery options.
+
 ## What is OpenAlgo?
 
 OpenAlgo is a free, open source, self-hosted **trading platform**, not just a broker bridge. Built on Python Flask + React 19, it gives traders a full-stack environment to **design, host, and execute strategies** through **39 broker plugins**, including Dhan Sandbox and Delta Exchange for crypto derivatives. Whether you write Python, prefer drag-and-drop, or trade options, OpenAlgo provides a common interface without tying strategy code to one adapter.

@@ -22,7 +22,7 @@ import pytest
 from flask import Flask
 
 API_SECRET = "the-zerodha-api-secret"
-UNSIGNED = ["dhan", "fyers", "upstox", "angel", "aliceblue"]
+UNSIGNED = ["dhan", "fyers", "upstox", "angel"]
 
 #: A filled order as each broker's postback names its fields: the shapes the
 #: normalizers accept, so the unpatched route publishes every one of them. A
@@ -74,17 +74,6 @@ FORGED = {
         "unfilledshares": "0",
         "ordertype": "MARKET",
         "producttype": "DELIVERY",
-    },
-    "aliceblue": {
-        "norenordno": "6",
-        "status": "Complete",
-        "tsym": "SBIN-EQ",
-        "exch": "NSE",
-        "trantype": "B",
-        "qty": 1,
-        "fillshares": 1,
-        "prctyp": "MKT",
-        "pcode": "CNC",
     },
 }
 

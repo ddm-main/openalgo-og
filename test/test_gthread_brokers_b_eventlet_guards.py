@@ -31,7 +31,7 @@ from utils import runtime, shared_executors
 
 REPO = Path(__file__).resolve().parents[1]
 
-QUOTE_MODULES = ["broker.shoonya.api.data", "broker.zebu.api.data"]
+QUOTE_MODULES = ["broker.shoonya.api.data"]
 ZERODHA_STREAMING = [
     "broker.zerodha.streaming.zerodha_adapter",
     "broker.zerodha.streaming.zerodha_websocket",
@@ -127,7 +127,7 @@ for name in {QUOTE_MODULES!r}:
     with module._quote_pool(5) as again:
         assert again is pool, "a second batch must reuse the pool"
     assert not pool._shutdown, "the with block must not shut the shared pool down"
-assert {{"shoonya-quotes", "zebu-quotes"}} <= set(executor_stats())
+assert {{"shoonya-quotes"}} <= set(executor_stats())
 assert "eventlet" not in sys.modules
 print("OK")
 """,

@@ -318,23 +318,6 @@ export function PayoffChart({
     // surfaced in the Strategy Positions metrics panel, and the lines added
     // visual clutter across the plot area.
 
-    // Watermark: bottom-right corner, plain text only (no symbols).
-    annotations.push({
-      x: 1,
-      y: 0,
-      xref: 'paper',
-      yref: 'paper',
-      text: 'openalgo.in',
-      showarrow: false,
-      xanchor: 'right',
-      yanchor: 'top',
-      // Nudge below the plot area so it sits just under the x-axis labels.
-      yshift: -36,
-      xshift: -6,
-      font: { size: 10, color: colors.tick },
-      opacity: 0.85,
-    })
-
     const chartLayout: Partial<PlotlyTypes.Layout> = {
       uirevision: chartIdentity,
       title: {

@@ -3,7 +3,6 @@ and a login for another account is refused."""
 
 from __future__ import annotations
 
-import json
 from collections.abc import Mapping
 from typing import Any
 
@@ -148,56 +147,4 @@ def dhan_other_account(world: LoginWorld, case: Mapping[str, Any], seen: Seen) -
     seen.expect(
         _stored_token(),
         f"a Dhan token for the configured account was not stored ({answer.status_code})",
-    )
-
-
-def _xts_post(world: LoginWorld, state: str | None, address: str) -> tuple[Browser, Any]:
-    """CompositEdge's site posting the session back: no cookie, the state on the return address."""
-    poster = world.browser(address)
-    session = json.dumps({"accessToken": "evals-xts-access-token"})
-    path = "/compositedge/callback" + (f"?state={state}" if state else "")
-    answer = poster.post(
-        path, data=f"session={session}", content_type="application/x-www-form-urlencoded"
-    )
-    return poster, answer
-
-
-@check("xts-login-for-another-account-refused")
-def xts_other_account(world: LoginWorld, case: Mapping[str, Any], seen: Seen) -> None:
-    browser = _password_only(world, "198.51.100.107")
-    _, state = world.start_broker_login(browser, "compositedge")
-    world.fakes.xts_feed_account = str(case["given"]["market_data_account"])
-    poster, answer = _xts_post(world, state, "198.51.100.107")
-    seen.note(f"another account: {answer.status_code} {answer.headers.get('Location', '')}")
-    seen.expect(
-        refused_as(answer, "account_mismatch"),
-        f"a session for another account answered {answer.status_code}",
-    )
-    seen.expect(
-        not _stored_token(), "a session for another account than the market data keys was stored"
-    )
-    seen.expect("user" not in poster.cookie(), "the refused post-back was given a sign-in")
-
-
-@check("xts-post-without-cookie-needs-its-state")
-def xts_post_without_cookie(world: LoginWorld, case: Mapping[str, Any], seen: Seen) -> None:
-    browser = _password_only(world, "198.51.100.108")
-    _, state = world.start_broker_login(browser, "compositedge")
-    poster, answer = _xts_post(world, None, "198.51.100.108")
-    seen.expect(
-        not _stored_token(), f"a post-back with no state stored a session ({answer.status_code})"
-    )
-    seen.expect("user" not in poster.cookie(), "a post-back with no state was given a sign-in")
-    poster, answer = _xts_post(world, state, "198.51.100.108")
-    seen.expect(
-        _stored_token(),
-        f"the post-back with its state did not complete the login ({answer.status_code})",
-    )
-    seen.expect(
-        bool(poster.cookie().get("logged_in")), "the post-back with its state was not signed in"
-    )
-    replay, answer = _xts_post(world, state, "198.51.100.109")
-    seen.expect(
-        not replay.cookie().get("logged_in"),
-        f"a replayed post-back was signed in ({answer.status_code})",
     )

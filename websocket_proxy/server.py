@@ -725,7 +725,7 @@ class WebSocketProxy:
         if user_id and adapter is not None and not has_other_live_client:
             broker_name = self.user_broker_mapping.get(user_id)
             keep_special_adapter = False
-            if broker_name in ["flattrade", "shoonya"] and hasattr(
+            if broker_name == "shoonya" and hasattr(
                 adapter, "unsubscribe_all"
             ):
                 logger.info(
@@ -887,8 +887,9 @@ class WebSocketProxy:
             }
 
             # Validate broker is supported
-            valid_brokers_list = os.getenv("VALID_BROKERS", "").split(",")
-            valid_brokers_list = [b.strip() for b in valid_brokers_list if b.strip()]
+            from utils.broker_keys import enabled_brokers
+
+            valid_brokers_list = enabled_brokers()
 
             if broker_name not in valid_brokers_list:
                 logger.error(
@@ -1553,8 +1554,9 @@ class WebSocketProxy:
             client_id: ID of the client
         """
         try:
-            valid_brokers = os.getenv("VALID_BROKERS", "").split(",")
-            supported_brokers = [broker.strip() for broker in valid_brokers if broker.strip()]
+            from utils.broker_keys import enabled_brokers
+
+            supported_brokers = enabled_brokers()
 
             await self.send_message(
                 client_id,

@@ -34,24 +34,12 @@ from utils.smart_order_guard import SMART_ORDER_BUSY_MESSAGE, SymbolLocks
 os.environ.setdefault("BROKER_API_KEY", "client:::key:::secret")
 
 BROKERS = [
-    "aliceblue",
     "angel",
-    "arrow",
-    "compositedge",
-    "definedge",
-    "deltaexchange",
     "dhan",
     "dhan_sandbox",
-    "firstock",
-    "fivepaisa",
-    "fivepaisaxts",
-    "flattrade",
     "fyers",
-    "groww",
     "hdfcsecurities",
     "hdfcsky",
-    "ibulls",
-    "iifl",
 ]
 
 #: The bound used by the gthread cases, short so the suite stays fast.

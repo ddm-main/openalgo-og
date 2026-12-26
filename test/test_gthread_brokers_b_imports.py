@@ -27,24 +27,9 @@ import pytest
 REPO = Path(__file__).resolve().parents[1]
 
 BROKERS = [
-    "iiflcapital",
-    "indmoney",
-    "jainamxts",
     "kotak",
-    "motilal",
-    "mstock",
-    "nubra",
-    "paytm",
-    "pocketful",
-    "rmoney",
-    "rupeezy",
-    "samco",
     "shoonya",
-    "tradejini",
-    "tradesmart",
     "upstox",
-    "wisdom",
-    "zebu",
     "zerodha",
 ]
 

@@ -302,19 +302,6 @@
     }
   },
   {
-    "id": "xts-login-for-another-account-refused",
-    "group": "broker-login",
-    "why": "An XTS session for another account than the market data keys is refused and the post-back gets no sign-in.",
-    "given": {
-      "market_data_account": "XT0002"
-    }
-  },
-  {
-    "id": "xts-post-without-cookie-needs-its-state",
-    "group": "broker-login",
-    "why": "The XTS post-back arrives without the cookie: it completes a login only with the state of one started here, once."
-  },
-  {
     "id": "device-code-is-single-use",
     "group": "device-sign-in",
     "why": "A device code issues tokens once; redeeming it again is refused."

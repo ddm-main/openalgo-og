@@ -267,15 +267,9 @@ class TestPositionCache:
 # Test each broker's position logic matches the spec
 # ---------------------------------------------------------------------------
 
-# List of all brokers to test
-ALL_BROKERS = [
-    "aliceblue", "angel", "compositedge", "definedge", "deltaexchange",
-    "dhan", "dhan_sandbox", "firstock", "fivepaisa", "fivepaisaxts",
-    "flattrade", "fyers", "groww", "ibulls", "iifl", "indmoney",
-    "jainamxts", "kotak", "motilal", "mstock", "nubra", "paytm",
-    "pocketful", "rmoney", "samco", "shoonya", "tradejini", "upstox",
-    "wisdom", "zebu", "zerodha",
-]
+from utils.broker_keys import BROKER_NAMES
+
+ALL_BROKERS = sorted(BROKER_NAMES)
 
 
 class TestBrokerModuleStructure:

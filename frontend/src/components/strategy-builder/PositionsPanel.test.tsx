@@ -44,10 +44,10 @@ describe('PositionsPanel probability of profit', () => {
     expect(screen.getByText('Prob. of Profit').nextElementSibling).toHaveTextContent('--')
   })
 
-  it('uses the injected Delta Exchange formatter for currency-denominated metrics', () => {
+  it('uses the injected custom formatter for currency-denominated metrics', () => {
     renderPanel(0.5, {
       maxProfit: 1_234.5,
-      formatCurrency: makeFormatCurrency('deltaexchange'),
+      formatCurrency: new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format,
     })
 
     expect(screen.getByText('$1,234.50')).toBeVisible()

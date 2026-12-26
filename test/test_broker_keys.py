@@ -14,7 +14,6 @@ Each test runs on its own SQLite file and its own .env file.
 """
 
 import contextvars
-import json
 import os
 import subprocess
 import sys
@@ -116,7 +115,7 @@ def environment(tmp_path, monkeypatch):
     """
     for var in broker_keys.ENV_VARS.values():
         monkeypatch.delenv(var, raising=False)
-    monkeypatch.setenv("VALID_BROKERS", "zerodha,fyers,angel,compositedge,fivepaisa,dhan")
+    monkeypatch.setenv("VALID_BROKERS", "zerodha,fyers,angel,dhan")
     monkeypatch.setenv("HOST_SERVER", "http://127.0.0.1:5000")
     env_file = tmp_path / ".env"
     monkeypatch.setattr(broker_keys, "env_file_path", lambda: env_file)
@@ -311,19 +310,13 @@ def test_the_broker_list_names_each_broker_once_env_first(stores, environment, m
 
 def test_a_joined_key_is_checked_part_by_part():
     assert broker_keys.key_format_error("dhan", "client:::key") is None
-    assert broker_keys.key_format_error("fivepaisa", "ukey:::uid:::code") is None
     assert broker_keys.key_format_error("zerodha", "anything") is None
     assert (
         broker_keys.key_format_error("dhan", "only-one-part")
         == "Dhan needs the Client ID and API Key, each in its own box."
     )
-    assert (
-        broker_keys.key_format_error("fivepaisa", "ukey::::::code")
-        == "Enter the User ID to save 5 Paisa."
-    )
-    # Shoonya, TradeSmart and Zebu read joined keys too, so theirs are checked as well.
-    for broker in ("flattrade", "shoonya", "tradesmart", "zebu"):
-        assert broker_keys.key_format_error(broker, "one-part") is not None
+    assert broker_keys.key_format_error("dhan", "client:::") == "Enter the API Key to save Dhan."
+    assert broker_keys.key_format_error("shoonya", "one-part") is not None
 
 
 def test_each_joined_key_is_asked_for_one_box_per_part():
@@ -338,11 +331,7 @@ def test_each_joined_key_is_asked_for_one_box_per_part():
     }
     assert parted == {
         "dhan": ["Client ID", "API Key"],
-        "fivepaisa": ["User Key", "User ID", "Client Code"],
-        "flattrade": ["Client ID", "API Key"],
         "shoonya": ["User ID", "Client ID"],
-        "tradesmart": ["User ID", "App ID"],
-        "zebu": ["User ID", "Client ID"],
     }
     for entry in GUIDES.values():
         for field in entry["fields"]:
@@ -352,15 +341,11 @@ def test_each_joined_key_is_asked_for_one_box_per_part():
             assert all(p["label"] and p["hint"] for p in parts)
 
 
-def test_each_broker_links_to_its_own_setup_guide():
-    from utils.broker_setup_guide import GUIDES, docs_url
+def test_local_guides_cover_only_installed_brokers():
+    from utils.broker_setup_guide import GUIDES
 
-    assert docs_url("fivepaisa") == "https://docs.openalgo.in/connect-brokers/brokers/5paisa"
-    assert docs_url("kotak") == "https://docs.openalgo.in/connect-brokers/brokers/kotak-securities"
-    # The crypto brokers have no page on docs.openalgo.in yet.
-    assert {broker for broker in GUIDES if docs_url(broker) is None} == {"coindcx", "deltaexchange"}
-    pages = [docs_url(broker) for broker in GUIDES if docs_url(broker)]
-    assert len(set(pages)) == len(pages)
+    assert set(GUIDES) == set(broker_keys.BROKER_NAMES)
+    assert all("docs_url" not in entry and "banner" not in entry for entry in GUIDES.values())
 
 
 # --------------------------------------------------------------------------
@@ -646,25 +631,24 @@ def test_every_broker_is_listed_before_any_broker_login(stores, environment):
 def test_the_list_gives_each_part_of_a_joined_key_and_the_brokers_guide(stores, environment):
     _, brokers = _listed(_signed_in(_app()))
 
-    fivepaisa = brokers["fivepaisa"]
-    key = fivepaisa["fields"][0]
+    key = brokers["dhan"]["fields"][0]
     assert key["key"] == "api_key"
-    assert [p["label"] for p in key["parts"]] == ["User Key", "User ID", "Client Code"]
-    assert fivepaisa["docs_url"] == "https://docs.openalgo.in/connect-brokers/brokers/5paisa"
+    assert [p["label"] for p in key["parts"]] == ["Client ID", "API Key"]
+    assert all("docs_url" not in row and "banner" not in row for row in brokers.values())
     assert "parts" not in brokers["zerodha"]["fields"][0]
 
 
 def test_a_joined_key_with_an_empty_part_is_not_saved(stores, environment):
     client = _signed_in(_app())
 
-    reply = _put(client, "fivepaisa", api_key="ukey::::::code", api_secret="enc-key")
+    reply = _put(client, "dhan", api_key="client:::", api_secret="enc-key")
 
     assert reply.status_code == 400
-    assert reply.get_json()["message"] == "Enter the User ID to save 5 Paisa."
-    assert broker_keys.resolve("fivepaisa") is None
-    saved = _put(client, "fivepaisa", api_key="ukey:::uid:::code", api_secret="enc-key")
+    assert reply.get_json()["message"] == "Enter the API Key to save Dhan."
+    assert broker_keys.resolve("dhan") is None
+    saved = _put(client, "dhan", api_key="client:::key", api_secret="enc-key")
     assert saved.status_code == 200
-    assert broker_keys.resolve("fivepaisa").api_key == "ukey:::uid:::code"
+    assert broker_keys.resolve("dhan").api_key == "client:::key"
 
 
 def test_the_list_never_returns_a_secret(stores, environment):
@@ -1245,87 +1229,6 @@ def test_a_state_broker_answer_is_checked_against_its_state(stores, environment,
     assert completed == []
 
 
-def _xts_post(client, state=None, token="xts-access"):
-    query = f"?state={state}" if state else ""
-    return client.post(
-        f"/compositedge/callback{query}",
-        data=f'session={{"accessToken": "{token}"}}',
-        content_type="application/x-www-form-urlencoded",
-    )
-
-
-@pytest.fixture
-def xts(stores, environment, monkeypatch):
-    """CompositEdge with saved keys and an admin account, as the callback needs."""
-    import database.user_db as user_db
-
-    monkeypatch.setattr(user_db, "find_user_by_username", lambda: SimpleNamespace(username=USER))
-    keys_db.save_broker_keys("compositedge", {"api_key": "ce-app", "api_secret": "ce-secret"}, None)
-    app = _app()
-    app.broker_auth_functions = {
-        "compositedge_auth": lambda token: ("ce-token", "feed", "uid", None)
-    }
-    return app
-
-
-def _started_xts_state(app):
-    url = (
-        _signed_in(app)
-        .post("/auth/broker/login", json={"broker": "compositedge"})
-        .get_json()["url"]
-    )
-    from urllib.parse import parse_qs, unquote, urlparse
-
-    return_url = unquote(parse_qs(urlparse(url).query)["returnURL"][0])
-    return parse_qs(urlparse(return_url).query)["state"][0]
-
-
-def test_the_xts_return_address_carries_the_state(xts):
-    url = (
-        _signed_in(xts)
-        .post("/auth/broker/login", json={"broker": "compositedge"})
-        .get_json()["url"]
-    )
-
-    assert url.startswith(
-        "https://xts.compositedge.com/interactive/thirdparty?appKey=ce-app&returnURL="
-    )
-    assert "http%3A%2F%2F127.0.0.1%3A5000%2Fcompositedge%2Fcallback%3Fstate%3D" in url
-
-
-def test_an_xts_post_without_the_state_is_refused(xts, completed):
-    """PINNED DEFECT. CompositEdge posts back without the cookie, and any such
-    post logged the admin in with no password and no check at all."""
-    _started_xts_state(xts)
-    stranger = xts.test_client()
-
-    missing = _xts_post(stranger)
-    guessed = _xts_post(stranger, state="guessed")
-
-    assert (
-        missing.headers["Location"].split("&broker=")[0].endswith("/broker?error=login_not_started")
-    )
-    assert (
-        guessed.headers["Location"].split("&broker=")[0].endswith("/broker?error=login_not_started")
-    )
-    with stranger.session_transaction() as sess:
-        assert "user" not in sess and "logged_in" not in sess
-    assert completed == []
-
-
-def test_an_xts_post_with_the_state_completes_once(xts, completed):
-    state = _started_xts_state(xts)
-
-    accepted = _xts_post(xts.test_client(), state=state)
-    replay = _xts_post(xts.test_client(), state=state)
-
-    assert accepted.get_data(as_text=True) == "logged in"
-    assert completed == [("ce-token", USER, "compositedge")]
-    assert (
-        replay.headers["Location"].split("&broker=")[0].endswith("/broker?error=login_not_started")
-    )
-
-
 def test_a_login_form_post_needs_the_csrf_token(stores, environment):
     keys_db.save_broker_keys("angel", {"api_key": "angel-app"}, None)
     calls = []
@@ -1437,21 +1340,6 @@ def test_the_proxy_puts_the_keys_in_place_after_importing_the_adapter(monkeypatc
     factory.create_broker_adapter("fyers", use_pooling=False)
 
     assert order == ["import", ("keys", "fyers", False)]
-
-
-def test_fivepaisa_reads_its_keys_when_called(monkeypatch):
-    """PINNED DEFECT. 5paisa split BROKER_API_KEY at import, so importing it with
-    another broker's keys in place raised, and it kept stale keys after a switch."""
-    import importlib
-
-    monkeypatch.setenv("BROKER_API_KEY", "not-a-5paisa-key")
-    order_api = importlib.reload(importlib.import_module("broker.fivepaisa.api.order_api"))
-    data = importlib.reload(importlib.import_module("broker.fivepaisa.api.data"))
-
-    monkeypatch.setenv("BROKER_API_KEY", "UK:::UID:::CL1")
-
-    assert order_api._client_request() == {"head": {"key": "UK"}, "body": {"ClientCode": "CL1"}}
-    assert data._fivepaisa_keys() == ("UK", "UID", "CL1")
 
 
 def _migrate(db_file, *args):
@@ -2028,32 +1916,6 @@ def test_a_login_that_would_strand_live_automation_does_not_complete(
     assert auth_db.Auth.query.filter_by(name=USER).one().broker == "zerodha"
 
 
-def test_a_logged_in_crypto_broker_keeps_its_session_past_the_rollover(
-    stores, environment, monkeypatch
-):
-    """Delta Exchange trades around the clock. The installer turns the daily
-    expiry off when it is chosen at install time; a crypto broker whose keys are
-    saved in OpenAlgo never passed the installer, so the logged-in broker
-    decides. An abandoned Delta login decides nothing: its callback put Delta's
-    keys in the environment, but the stored session is unchanged."""
-    from utils.session import is_session_expiry_disabled
-
-    monkeypatch.delenv("DISABLE_SESSION_EXPIRY", raising=False)
-    monkeypatch.setenv("VALID_BROKERS", "zerodha,deltaexchange")
-    environment.write(ENV_ZERODHA)
-    keys_db.save_broker_keys("deltaexchange", {"api_key": "d-key", "api_secret": "d-sec"}, None)
-    broker_keys.forget_logged_in_broker()
-
-    broker_keys.use_broker_keys("deltaexchange")
-    assert os.environ["BROKER_API_KEY"] == "d-key"
-    assert is_session_expiry_disabled() is False
-
-    _logged_in("deltaexchange")
-    broker_keys.forget_logged_in_broker()
-    assert is_session_expiry_disabled() is True
-    assert broker_keys.broker_type("../zerodha") == ""
-
-
 def _password_changed_today(broker):
     """A live broker token whose device sessions a password change cleared."""
     now = datetime.now(IST).replace(tzinfo=None)
@@ -2465,41 +2327,6 @@ def test_dhan_consent_needs_a_started_login(stores, environment, monkeypatch):
     assert asked == ["1100"]
 
 
-def test_iifl_capital_carries_the_state_and_its_answer_is_checked(
-    stores, environment, completed, monkeypatch
-):
-    """IIFL Capital returns to the callback address as given, by a GET or a
-    POST; the state rides on that address, as OpenAlgo Desktop sends it."""
-    from urllib.parse import parse_qs, urlparse
-
-    import database.user_db as user_db
-
-    monkeypatch.setattr(user_db, "find_user_by_username", lambda: SimpleNamespace(username=USER))
-    monkeypatch.setenv("VALID_BROKERS", "iiflcapital")
-    keys_db.save_broker_keys("iiflcapital", {"api_key": "iifl-app", "api_secret": "iifl-sec"}, None)
-    app = _app()
-    app.broker_auth_functions = {"iiflcapital_auth": lambda code, client: ("iifl-token", None)}
-    starter = _signed_in(app)
-    starter.post("/auth/broker/login", json={"broker": "iiflcapital"})
-
-    start = starter.get("/iiflcapital/callback")
-    return_url = parse_qs(urlparse(start.headers["Location"]).query)["redirecturl"][0]
-    state = parse_qs(urlparse(return_url).query)["state"][0]
-
-    forged = app.test_client().post(
-        "/iiflcapital/callback?state=guessed", data={"authCode": "x", "clientId": "c"}
-    )
-    answered = app.test_client().post(
-        f"/iiflcapital/callback?state={state}", data={"authCode": "a1", "clientId": "c1"}
-    )
-
-    assert (
-        forged.headers["Location"].split("&broker=")[0].endswith("/broker?error=login_not_started")
-    )
-    assert answered.get_data(as_text=True) == "logged in"
-    assert [c[2] for c in completed] == ["iiflcapital"]
-
-
 def test_a_state_broker_answer_needs_its_state_even_in_the_browser_that_started(
     stores, environment, completed
 ):
@@ -2530,64 +2357,6 @@ def test_a_state_broker_answer_needs_its_state_even_in_the_browser_that_started(
     # Refused before the code ever reaches the broker.
     assert exchanged == ["mine"]
     assert completed == [("fy-token", USER, "fyers")]
-
-
-def test_an_iifl_capital_answer_without_its_state_never_completes(
-    stores, environment, completed, monkeypatch
-):
-    """IIFL Capital starts at the callback with no state, so a stateless request
-    from the browser that pressed Connect gets in; an answer without the state
-    must still not complete the login."""
-    monkeypatch.setenv("VALID_BROKERS", "iiflcapital")
-    keys_db.save_broker_keys("iiflcapital", {"api_key": "iifl-app", "api_secret": "iifl-sec"}, None)
-    app = _app()
-    app.broker_auth_functions = {"iiflcapital_auth": lambda code, client: ("iifl-token", None)}
-    client = _signed_in(app)
-    client.post("/auth/broker/login", json={"broker": "iiflcapital"})
-
-    answer = client.get("/iiflcapital/callback?authCode=attacker&clientId=c")
-
-    assert (
-        answer.headers["Location"].split("&broker=")[0].endswith("/broker?error=login_not_started")
-    )
-    assert completed == []
-
-
-def test_an_rmoney_login_starts_at_the_callback_with_saved_keys(
-    stores, environment, completed, monkeypatch
-):
-    """RMoney has no OAuth redirect: the callback signs in with the saved key and
-    secret, for the browser that pressed Connect and no other."""
-    monkeypatch.setenv("VALID_BROKERS", "rmoney")
-    keys_db.save_broker_keys("rmoney", {"api_key": "rm-app", "api_secret": "rm-sec"}, None)
-    app = _app()
-    app.broker_auth_functions = {"rmoney_auth": lambda *args: ("tok", "feed", "AB1", None)}
-    client = _signed_in(app)
-    client.post("/auth/broker/login", json={"broker": "rmoney"})
-
-    other = _signed_in(app).get("/rmoney/callback")
-    start = client.get("/rmoney/callback")
-
-    assert start.get_data(as_text=True) == "logged in"
-    assert completed == [("tok", USER, "rmoney")]
-    assert (
-        other.headers["Location"].split("&broker=")[0].endswith("/broker?error=login_not_started")
-    )
-
-
-def test_a_refused_rmoney_login_is_reported(stores, environment, completed, monkeypatch):
-    monkeypatch.setenv("VALID_BROKERS", "rmoney")
-    keys_db.save_broker_keys("rmoney", {"api_key": "rm-app", "api_secret": "rm-sec"}, None)
-    app = _app()
-    app.broker_auth_functions = {
-        "rmoney_auth": lambda *args: (None, None, None, "API error: Invalid appKey")
-    }
-    client = _signed_in(app)
-    client.post("/auth/broker/login", json={"broker": "rmoney"})
-
-    client.get("/rmoney/callback")
-
-    assert completed == []
 
 
 # --------------------------------------------------------------------------
@@ -2801,20 +2570,6 @@ def test_a_password_reset_ends_every_sign_in(stores, environment, password_paths
     assert password_paths == [USER]
 
 
-def test_a_crypto_login_gets_a_cookie_past_the_rollover(stores, environment, monkeypatch):
-    """PINNED DEFECT (review round 2). The cookie lifetime is set before the
-    login's session is stored, so it must follow the broker being logged in
-    to, not the stored session, or a Delta Exchange login with keys saved in
-    OpenAlgo got a cookie that ran out at the next rollover."""
-    from utils.session import get_session_expiry_time
-
-    monkeypatch.delenv("DISABLE_SESSION_EXPIRY", raising=False)
-    broker_keys.forget_logged_in_broker()
-
-    assert get_session_expiry_time("deltaexchange") == timedelta(days=365)
-    assert get_session_expiry_time("zerodha") < timedelta(days=1)
-
-
 # --------------------------------------------------------------------------
 # Audit of PR 2337 (fresh, 65/100): one test per finding, written as the
 # policy that must hold. Each was seen to fail on the code the audit read.
@@ -2857,42 +2612,6 @@ def test_a_logout_does_not_open_a_switch_under_live_automation(
     assert broker_switch.previous_broker(USER) == "zerodha"
 
 
-def test_a_sign_out_cancels_every_started_broker_login(xts, commit):
-    """AUDIT R03. A started login outlived a logout or password reset, and the
-    XTS post-back, which arrives without the cookie, signed a fresh browser in
-    with it."""
-    state = _started_xts_state(xts)
-    assert auth_db.revoke_all_sessions(USER)
-    stranger = xts.test_client()
-
-    answer = _xts_post(stranger, state=state)
-
-    assert (
-        answer.headers["Location"].split("&broker=")[0].endswith("/broker?error=login_not_started")
-    )
-    with stranger.session_transaction() as sess:
-        assert "user" not in sess and "logged_in" not in sess
-    assert auth_db.Auth.query.filter_by(name=USER).first() is None
-
-
-def test_a_sign_out_during_the_exchange_stops_the_login(xts, commit):
-    """AUDIT R03. The sign-out lands while the broker exchange is under way."""
-    state = _started_xts_state(xts)
-
-    def exchange(token):
-        auth_db.revoke_all_sessions(USER)
-        return "ce-token", "feed", "uid", None
-
-    xts.broker_auth_functions = {"compositedge_auth": exchange}
-    stranger = xts.test_client()
-    answer = _xts_post(stranger, state=state)
-
-    assert "/broker?error=" in answer.headers["Location"]
-    with stranger.session_transaction() as sess:
-        assert "logged_in" not in sess
-    assert auth_db.Auth.query.filter_by(name=USER).first() is None
-
-
 def test_a_sign_out_after_the_answer_was_matched_stops_the_commit(stores, environment, commit):
     """AUDIT R03. The last window: the answer is matched, then a sign-out lands
     before the token is stored. The commit compares when the login started."""
@@ -2920,7 +2639,6 @@ def test_a_sign_out_after_the_answer_was_matched_stops_the_commit(stores, enviro
     [
         ("zerodha", {"api_key": "zkey"}, "request_token"),
         ("upstox", {"api_key": "ukey", "api_secret": "usecret"}, "code"),
-        ("paytm", {"api_key": "pkey", "api_secret": "psecret"}, "requestToken"),
     ],
 )
 def test_the_answer_must_bring_back_its_own_state(
@@ -2933,11 +2651,7 @@ def test_the_answer_must_bring_back_its_own_state(
     keys_db.save_broker_keys(broker, keys, None)
     _save_fyers()
     app = _app()
-    app.broker_auth_functions = {
-        f"{broker}_auth": lambda *a: (
-            ("access", "feed", None) if broker == "paytm" else ("access", None)
-        )
-    }
+    app.broker_auth_functions = {f"{broker}_auth": lambda *a: (("access", None))}
     client = _signed_in(app)
     url = client.post("/auth/broker/login", json={"broker": broker}).get_json()["url"]
     state = _url_state(url)
@@ -3252,7 +2966,7 @@ def test_the_setup_guide_matches_where_each_login_goes(stores, environment, monk
 
     wrong = {b: kind for b, kind in checked.items() if GUIDES[b]["sign_in"] != kind}
     assert wrong == {}
-    assert {"shoonya", "zebu", "angel", "fyers", "zerodha"} <= set(checked)
+    assert {"shoonya", "kotak", "angel", "fyers", "zerodha"} <= set(checked)
 
 
 @pytest.mark.skipif(
@@ -3329,31 +3043,6 @@ def test_a_login_form_needs_a_started_login_and_uses_it_up(stores, environment, 
     assert sent == [("A1", "1234", "123456")]
     assert completed == [("angel-token", USER, "angel")]
     assert keys_db.BrokerLoginState.query.count() == 0
-
-
-@pytest.mark.parametrize(("typed", "sent_totp"), [("042917", "042917"), ("", "")])
-def test_sahi_logs_in_from_its_card_with_an_optional_code(
-    stores, environment, completed, monkeypatch, typed, sent_totp
-):
-    """Sahi's login card asks for the TOTP code of a TOTP key and passes a
-    blank one for a Regular key; the API key and secret come from the keys."""
-    monkeypatch.setenv("VALID_BROKERS", "zerodha,sahi")
-    keys_db.save_broker_keys("sahi", {"api_key": "pk_1", "api_secret": "sahi_sk_1"}, None)
-    app = _app()
-    sent = []
-    app.broker_auth_functions = {
-        "sahi_auth": lambda code, totp=None: sent.append((code, totp)) or ("sahi-token", None)
-    }
-    client = _signed_in(app)
-    client.post("/auth/broker/login", json={"broker": "sahi"})
-
-    card = client.get("/sahi/callback")
-    accepted = client.post("/sahi/callback", data={"totp": typed}, headers=JSON)
-
-    assert card.headers["Location"].endswith("/broker/sahi/totp")
-    assert accepted.get_data(as_text=True) == "logged in"
-    assert sent == [("sahi", sent_totp)]
-    assert completed == [("sahi-token", USER, "sahi")]
 
 
 def test_the_migration_adds_the_pre_broker_column_to_an_existing_table(tmp_path):
@@ -3455,37 +3144,6 @@ def test_a_sign_out_landing_at_the_write_stores_nothing(stores, environment, com
     assert answer.headers["Location"] == "/broker?error=signed_out&broker=fyers"
     assert auth_db.Auth.query.filter_by(name=USER).first() is None
     assert broker_keys._process_value("BROKER_API_KEY") is None
-
-
-def test_a_sign_out_landing_at_the_write_gives_a_cookieless_browser_nothing(
-    xts, commit, monkeypatch
-):
-    """AUDIT N01. The XTS post-back arrives without a cookie: a sign-out after
-    its final check used to be overridden by a fresh, working sign-in."""
-    state = _started_xts_state(xts)
-    _at_the_write(monkeypatch, lambda *a, **k: auth_db.revoke_all_sessions(USER))
-    stranger = xts.test_client()
-
-    answer = _xts_post(stranger, state=state)
-
-    assert "/broker?error=signed_out" in answer.headers["Location"]
-    with stranger.session_transaction() as sess:
-        assert "user" not in sess and "logged_in" not in sess
-    assert _probe(stranger) == 401
-    assert auth_db.Auth.query.filter_by(name=USER).first() is None
-
-
-def test_a_sign_out_after_the_commit_ends_the_cookieless_session_it_opened(xts, commit):
-    """The session the XTS post-back opens dates from the commit, so a logout
-    anywhere afterwards ends it like any other sign-in."""
-    state = _started_xts_state(xts)
-    stranger = xts.test_client()
-    _xts_post(stranger, state=state)
-    assert _probe(stranger) == 200
-
-    auth_db.revoke_all_sessions(USER)
-
-    assert _probe(stranger) == 401
 
 
 def test_a_key_change_landing_at_the_write_stores_nothing(stores, environment, commit, monkeypatch):
@@ -4136,3 +3794,16 @@ def test_forgetting_a_broker_with_no_plan_removes_its_row(stores, environment):
     assert _forget(client, "fyers").status_code == 200
 
     assert keys_db.get_broker_keys("fyers") is None and keys_db.get_rate_plan("fyers") is None
+
+
+def test_local_catalog_and_login_boundaries(stores, environment, monkeypatch):
+    from utils.broker_keys import BROKER_NAMES
+
+    monkeypatch.setenv("VALID_BROKERS", ",".join([*BROKER_NAMES, "samco", "unknown"]))
+    client = _signed_in(_app())
+    _, listed = _listed(client)
+    assert set(listed) == set(BROKER_NAMES)
+    for broker in ("samco", "unknown"):
+        assert client.get(f"/{broker}/callback").status_code == 404
+        assert client.post("/auth/broker/login", json={"broker": broker}).status_code >= 400
+        assert _put(client, broker, api_key="dummy", api_secret="dummy").status_code >= 400

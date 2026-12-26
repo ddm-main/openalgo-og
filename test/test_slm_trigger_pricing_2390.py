@@ -1,4 +1,4 @@
-"""Regression contracts for GitHub issue #2390 (Shoonya, Flattrade, Firstock:
+"""Regression contracts for GitHub issue #2390 (Shoonya:
 SL-M converted to SL-LMT is priced off the LTP, not the trigger).
 
 These brokers refuse SL-MKT from API sessions, so an SL-M goes out as SL-LMT
@@ -15,10 +15,6 @@ from types import SimpleNamespace
 
 import pytest
 
-import broker.firstock.api.order_api as firstock_orders
-import broker.firstock.mapping.transform_data as firstock_map
-import broker.flattrade.api.order_api as flattrade_orders
-import broker.flattrade.mapping.transform_data as flattrade_map
 import broker.shoonya.api.order_api as shoonya_orders
 import broker.shoonya.mapping.transform_data as shoonya_map
 
@@ -53,12 +49,10 @@ def market(monkeypatch):
     def symbol_info(symbol, exchange):
         return SimpleNamespace(tick_size=state["master_tick"])
 
-    for mod in (shoonya_map, flattrade_map, firstock_map):
+    for mod in (shoonya_map,):
         monkeypatch.setattr(mod, "get_br_symbol", lambda s, e: f"{s}-EQ")
         monkeypatch.setattr(mod, "get_symbol_info", symbol_info)
     monkeypatch.setattr("broker.shoonya.api.data.BrokerData", _Quotes)
-    monkeypatch.setattr(flattrade_map, "BrokerData", _Quotes)
-    monkeypatch.setattr("broker.firstock.api.data.BrokerData", _Quotes)
     return state
 
 
@@ -79,15 +73,11 @@ def order(action, trigger, pricetype="SL-M", **extra):
 
 
 def _price_and_type(broker, payload):
-    if broker == "firstock":
-        return float(payload["price"]), payload["priceType"], float(payload["triggerPrice"])
     return float(payload["prc"]), payload["prctyp"], float(payload["trgprc"])
 
 
 BROKERS = {
     "shoonya": shoonya_map,
-    "flattrade": flattrade_map,
-    "firstock": firstock_map,
 }
 
 
@@ -147,14 +137,13 @@ def test_sell_trigger_one_tick_above_zero_keeps_the_trigger(broker, market):
 def test_no_tick_size_anywhere_uses_the_trigger(broker, market, monkeypatch):
     market["master_tick"] = None
     monkeypatch.setattr("broker.shoonya.api.data.BrokerData", _NoTickQuotes)
-    monkeypatch.setattr(flattrade_map, "BrokerData", _NoTickQuotes)
     payload = BROKERS[broker].transform_data(order("SELL", "980"), "token", "auth")
     price, prctyp, _ = _price_and_type(broker, payload)
     assert prctyp == "SL-LMT"
     assert price == 980.0
 
 
-@pytest.mark.parametrize("broker", ["shoonya", "flattrade"])
+@pytest.mark.parametrize("broker", ["shoonya"])
 def test_no_auth_token_prices_off_the_trigger_with_the_master_tick(broker, market):
     payload = BROKERS[broker].transform_data(order("SELL", "980"), "token", None)
     price, prctyp, _ = _price_and_type(broker, payload)
@@ -180,8 +169,6 @@ class _NoHttp:
 
 ORDER_APIS = {
     "shoonya": shoonya_orders,
-    "flattrade": flattrade_orders,
-    "firstock": firstock_orders,
 }
 
 
@@ -198,21 +185,3 @@ def test_place_order_api_refuses_sl_m_without_trigger(broker, market, monkeypatc
     assert data["status"] == "error"
     assert "needs a trigger price" in data["message"]
     assert orderid is None
-
-
-def test_firstock_modify_prices_sl_m_off_the_trigger(market):
-    data = order("SELL", "980", orderid="1")
-    payload = firstock_map.transform_modify_order_data(data, "token", "auth")
-    assert payload["priceType"] == "SL-LMT"
-    assert float(payload["price"]) == 975.1
-
-
-def test_firstock_modify_refuses_sl_m_without_trigger(market, monkeypatch):
-    monkeypatch.setenv("BROKER_API_KEY", "AB1234_API")
-    monkeypatch.setattr(firstock_orders, "get_token", lambda s, e: "3045")
-    monkeypatch.setattr(firstock_orders, "get_httpx_client", lambda: _NoHttp())
-
-    result, status = firstock_orders.modify_order(order("SELL", "0", orderid="1"), "auth")
-
-    assert status == 400
-    assert "needs a trigger price" in result["message"]

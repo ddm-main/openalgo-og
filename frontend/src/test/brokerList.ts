@@ -36,13 +36,6 @@ export function brokerEntry(
     active: false,
     sign_in: signIn,
     exchanges: ['NSE', 'BSE', 'NFO'],
-    banner:
-      signIn === 'redirect'
-        ? `Login with ${name} takes you to ${name}'s login page. Log in there and ${name} sends you back to OpenAlgo.`
-        : signIn === 'form'
-          ? `Login with ${name} opens a short form in OpenAlgo.`
-          : `Login with ${name} signs you in with one click using the keys you saved.`,
-    docs_url: `https://docs.openalgo.in/connect-brokers/brokers/${id}`,
     fields: [{ ...KEY }, { ...SECRET }],
     redirect_url: redirect,
     redirect_url_automatic: redirect,

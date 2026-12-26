@@ -1,14 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import {
-  ArrowLeft,
-  BookOpen,
-  CircleAlert,
-  Info,
-  RotateCcw,
-  Save,
-  Trash2,
-  TriangleAlert,
-} from 'lucide-react'
+import { ArrowLeft, CircleAlert, Info, RotateCcw, Save, Trash2, TriangleAlert } from 'lucide-react'
 import { type FormEvent, useEffect, useInsertionEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import {
@@ -21,14 +12,7 @@ import {
 } from '@/api/broker-config'
 import { BrokerSwitchConfirm } from '@/components/auth/BrokerSwitchConfirm'
 import { PlateTitle, SignInFrame, SignInSplit } from '@/components/sign-in/SignInFrame'
-import {
-  ACTION,
-  CAPTION,
-  FIELD,
-  FIELD_STACK,
-  FORM_STACK,
-  LEAD,
-} from '@/components/sign-in/signInStyles'
+import { ACTION, CAPTION, FIELD, FIELD_STACK, FORM_STACK } from '@/components/sign-in/signInStyles'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import {
   AlertDialog,
@@ -59,7 +43,7 @@ import { useBrokerStore } from '@/stores/brokerStore'
  * the page keeps no broker list of its own. Saved values are shown masked
  * and never returned in full; each key has a separate, empty replacement
  * input, and a blank one keeps what is saved. A key the broker reads as
- * several values joined (5paisa's User Key, User ID and Client Code) gets a
+ * several values joined (Dhan's Client ID and API Key) gets a
  * box for each value, joined here as the broker reads them. The broker the
  * .env file names keeps its keys there; the server saves them where they
  * belong.
@@ -393,10 +377,6 @@ export default function BrokerConfig() {
                   Back to Select Broker
                 </Link>
                 <PlateTitle>Broker Configuration</PlateTitle>
-                <p className={LEAD}>
-                  Save the keys for each broker you use. Keys stay saved per broker, so switching
-                  back to a broker needs only a login. One broker is logged in at a time.
-                </p>
               </div>
 
               {list.error &&
@@ -441,33 +421,15 @@ export default function BrokerConfig() {
               </div>
 
               {broker && (
-                <>
-                  <div className="flex items-center gap-2">
-                    {broker.active ? (
-                      <Badge variant="profit">Active</Badge>
-                    ) : broker.configured ? (
-                      <Badge variant="secondary">Configured</Badge>
-                    ) : (
-                      <Badge variant="outline">Not Configured</Badge>
-                    )}
-                  </div>
-
-                  <div
-                    className="rounded-md border border-line bg-raised p-3 text-sm leading-5 text-text-2"
-                    data-testid="broker-banner"
-                  >
-                    {broker.banner}
-                  </div>
-
-                  {broker.docs_url && (
-                    <Button asChild variant="link" size="sm" className="h-11 w-fit p-0 lg:h-auto">
-                      <a href={broker.docs_url} target="_blank" rel="noopener noreferrer">
-                        <BookOpen aria-hidden="true" />
-                        How to get your {broker.name} keys
-                      </a>
-                    </Button>
+                <div className="flex items-center gap-2">
+                  {broker.active ? (
+                    <Badge variant="profit">Active</Badge>
+                  ) : broker.configured ? (
+                    <Badge variant="secondary">Configured</Badge>
+                  ) : (
+                    <Badge variant="outline">Not Configured</Badge>
                   )}
-                </>
+                </div>
               )}
             </div>
           }

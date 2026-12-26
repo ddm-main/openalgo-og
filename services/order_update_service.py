@@ -4,7 +4,7 @@ Order-update adapter lifecycle service.
 Owns the single always-on order-feed adapter per broker session (per
 CLAUDE.md's multi-session invariant: one adapter per {user, broker}, NOT one
 per browser tab / WS client). Adapters ingest broker push feeds (dedicated
-order WebSockets, or REST polling for brokers without push) in the Flask
+order WebSockets) in the Flask
 process, publish events.OrderUpdateEvent on the in-process event bus, and the
 registered subscribers fan out to socketio + the ZMQ relay
 (subscribers/wsproxy_subscriber.py) for websocket_proxy clients.
@@ -37,86 +37,16 @@ _BROKER_FACTORIES: dict[str, tuple[str, str]] = {
     "dhan": ("broker.dhan.streaming.dhan_order_adapter", "create_dhan_order_adapter"),
     "fyers": ("broker.fyers.streaming.fyers_order_adapter", "create_fyers_order_adapter"),
     "upstox": ("broker.upstox.streaming.upstox_order_adapter", "create_upstox_order_adapter"),
-    "aliceblue": (
-        "broker.aliceblue.streaming.aliceblue_order_adapter",
-        "create_aliceblue_order_adapter",
-    ),
-    "definedge": (
-        "broker.definedge.streaming.definedge_order_adapter",
-        "create_definedge_order_adapter",
-    ),
-    "indmoney": (
-        "broker.indmoney.streaming.indmoney_order_adapter",
-        "create_indmoney_order_adapter",
-    ),
     "angel": ("broker.angel.streaming.angel_order_adapter", "create_angel_order_adapter"),
     "zerodha": ("broker.zerodha.streaming.zerodha_order_adapter", "create_zerodha_order_adapter"),
-    "nubra": ("broker.nubra.streaming.nubra_order_adapter", "create_nubra_order_adapter"),
-    "arrow": ("broker.arrow.streaming.arrow_order_adapter", "create_arrow_order_adapter"),
-    "nuvama": ("broker.nuvama.streaming.nuvama_order_adapter", "create_nuvama_order_adapter"),
     "kotak": ("broker.kotak.streaming.kotak_order_adapter", "create_kotak_order_adapter"),
-    "motilal": (
-        "broker.motilal.streaming.motilal_order_adapter",
-        "create_motilal_order_adapter",
-    ),
-    "iiflcapital": (
-        "broker.iiflcapital.streaming.iiflcapital_order_adapter",
-        "create_iiflcapital_order_adapter",
-    ),
     "shoonya": (
         "broker.shoonya.streaming.shoonya_order_adapter",
         "create_shoonya_order_adapter",
     ),
-    "flattrade": (
-        "broker.flattrade.streaming.flattrade_order_adapter",
-        "create_flattrade_order_adapter",
-    ),
-    "zebu": ("broker.zebu.streaming.zebu_order_adapter", "create_zebu_order_adapter"),
-    "tradesmart": (
-        "broker.tradesmart.streaming.tradesmart_order_adapter",
-        "create_tradesmart_order_adapter",
-    ),
-    "pocketful": (
-        "broker.pocketful.streaming.pocketful_order_adapter",
-        "create_pocketful_order_adapter",
-    ),
-    "tradejini": (
-        "broker.tradejini.streaming.tradejini_order_adapter",
-        "create_tradejini_order_adapter",
-    ),
-    "groww": (
-        "broker.groww.streaming.groww_order_adapter",
-        "create_groww_order_adapter",
-    ),
-    "sahi": (
-        "broker.sahi.streaming.sahi_order_adapter",
-        "create_sahi_order_adapter",
-    ),
-    "rmoney": (
-        "broker.rmoney.streaming.rmoney_order_adapter",
-        "create_rmoney_order_adapter",
-    ),
 }
 
-# Brokers with no *usable* push mechanism fall back to REST-orderbook polling.
-#
-# samco: no push feed at all. Trade API v3.2 exposes exactly one socket
-# (wss://stream.samco.in) and it carries market data only. The documented
-# streaming_type values are "quote" and "quote2"; there is no order/trade
-# confirmation stream, postback or webhook anywhere in the v3.2 reference.
-#
-# fivepaisa: it does document an OrderTradeConfirmations WebSocket, but 5Paisa
-# permits only ONE feed connection per {access_token, client_code} and a new
-# connection evicts the existing one. A dedicated order socket therefore fights
-# the market-data adapter: each evicts the other ~150ms after connecting, and
-# both flap forever (verified live 2026-08-07 — see the header of
-# broker/fivepaisa/streaming/fivepaisa_order_adapter.py). Multiplexing order
-# updates onto the market-data socket instead is not viable either: that adapter
-# runs in the websocket_proxy *subprocess* under gunicorn+eventlet and Docker, so
-# the OrderUpdateEvent would be published on the wrong process's event bus.
-_POLLING_BROKERS = {"fivepaisa", "samco"}
-
-# Brokers deliberately left out of both sets above, so they get no order updates:
+# Brokers without push order updates:
 #
 # hdfcsky, hdfcsecurities: the broker provides no order-update push. The feed
 # proto lists ORDER (8) and TRADE (9) packet types, but the docs give no way to
@@ -124,7 +54,7 @@ _POLLING_BROKERS = {"fivepaisa", "samco"}
 # orders placed, modified and cancelled while it was open (checked 2026-11-13
 # and 2026-11-19). They are not polled either.
 
-# user_id -> live adapter (BaseOrderUpdateAdapter or PollingOrderUpdateAdapter)
+# user_id -> live adapter
 _ADAPTERS: dict[str, object] = {}
 _LOCK = threading.Lock()
 
@@ -135,11 +65,6 @@ def _order_updates_enabled() -> bool:
 
 def _build_adapter(user_id: str, broker: str):
     broker = (broker or "").lower()
-
-    if broker in _POLLING_BROKERS:
-        from websocket_proxy.order_adapter import PollingOrderUpdateAdapter
-
-        return PollingOrderUpdateAdapter(broker_name=broker, user_id=user_id)
 
     entry = _BROKER_FACTORIES.get(broker)
     if entry is None:

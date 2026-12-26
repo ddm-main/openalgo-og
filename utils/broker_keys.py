@@ -68,45 +68,15 @@ _CALLBACK_PATTERN = re.compile(r"/([^/]+)/callback$")
 
 #: Display names for messages a trader reads.
 BROKER_NAMES = {
-    "fivepaisa": "5 Paisa",
-    "fivepaisaxts": "5 Paisa (XTS)",
-    "aliceblue": "Alice Blue",
     "angel": "Angel One",
-    "arrow": "Arrow",
-    "coindcx": "CoinDCX",
-    "compositedge": "CompositEdge",
     "dhan": "Dhan",
-    "deltaexchange": "Delta Exchange",
-    "indmoney": "IndMoney",
     "dhan_sandbox": "Dhan (Sandbox)",
-    "definedge": "Definedge",
-    "firstock": "Firstock",
-    "flattrade": "Flattrade",
-    "motilal": "Motilal Oswal",
     "fyers": "Fyers",
-    "groww": "Groww",
     "hdfcsecurities": "HDFC Securities",
     "hdfcsky": "HDFC Sky",
-    "ibulls": "Ibulls",
-    "iifl": "IIFL",
-    "iiflcapital": "IIFL Capital",
-    "jainamxts": "JainamXts",
     "kotak": "Kotak Securities",
-    "mstock": "mStock by Mirae Asset",
-    "nubra": "Nubra",
-    "nuvama": "Nuvama",
-    "paytm": "Paytm Money",
-    "pocketful": "Pocketful",
-    "rmoney": "RMoney",
-    "rupeezy": "Rupeezy",
-    "sahi": "Sahi",
-    "samco": "Samco",
     "shoonya": "Shoonya",
-    "tradejini": "Tradejini",
-    "tradesmart": "TradeSmart",
     "upstox": "Upstox",
-    "wisdom": "Wisdom Capital",
-    "zebu": "Zebu",
     "zerodha": "Zerodha",
 }
 
@@ -378,7 +348,7 @@ def enabled_brokers():
     """
     listed = [b.strip().lower() for b in os.getenv("VALID_BROKERS", "").split(",") if b.strip()]
     broker_dir = PROJECT_ROOT / "broker"
-    return [b for b in dict.fromkeys(listed) if (broker_dir / b / "api" / "auth_api.py").is_file()]
+    return [b for b in dict.fromkeys(listed) if b in BROKER_NAMES and (broker_dir / b / "api" / "auth_api.py").is_file()]
 
 
 def resolve(broker):
@@ -434,10 +404,8 @@ def configured_brokers():
 
 
 def _never_expires(broker):
-    """Whether a broker's session runs past the daily rollover (crypto, or the flag)."""
-    if os.getenv("DISABLE_SESSION_EXPIRY", "false").lower() == "true":
-        return True
-    return broker_type(broker) == "crypto"
+    """Whether the daily rollover is disabled."""
+    return os.getenv("DISABLE_SESSION_EXPIRY", "false").lower() == "true"
 
 
 def token_issued_since_rollover(username: str, broker: str) -> bool:

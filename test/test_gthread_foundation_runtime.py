@@ -57,7 +57,6 @@ FOUNDATION_MODULES = [
 #: Modules whose eventlet guard was swept, and the attribute that guard sets.
 GUARDED_THREADING_ATTRS = [
     ("websocket_proxy.app_integration", "_original_threading"),
-    ("broker.arrow.streaming.arrow_websocket", "_real_threading"),
     ("broker.dhan_sandbox.streaming.dhan_websocket", "_original_threading"),
     ("broker.hdfcsecurities.api.data", "_real_threading"),
     ("broker.hdfcsecurities.streaming.hdfcsecurities_adapter", "_real_threading"),
@@ -70,10 +69,7 @@ GUARDED_THREADING_ATTRS = [
 ]
 
 USE_ASYNC_MODULES = [
-    "broker.flattrade.api.data",
-    "broker.definedge.api.data",
     "broker.shoonya.api.data",
-    "broker.zebu.api.data",
 ]
 
 

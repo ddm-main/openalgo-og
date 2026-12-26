@@ -2,9 +2,6 @@ import { useAppVersion } from '@/hooks/useAppVersion'
 import { cn } from '@/lib/utils'
 import { useAuthStore } from '@/stores/authStore'
 import { useSessionStore } from '@/stores/sessionStore'
-import { COMMUNITY_LINKS } from './communityLinks'
-
-const LINK = 'rounded-sm outline-ring hover:text-foreground focus-visible:outline-2'
 
 function Rule({ className }: { className?: string }) {
   return <span aria-hidden="true" className={cn('h-3 w-px shrink-0 bg-line', className)} />
@@ -61,24 +58,6 @@ export function StatusStrip({ className, showVersion = false }: StatusStripProps
 
       <span className="min-w-0 flex-1" />
 
-      <span className="hidden xl:inline">Open Source Algo Platform for Everyone</span>
-      <Rule className="hidden xl:block" />
-      <a href="https://www.openalgo.in" target="_blank" rel="noopener noreferrer" className={LINK}>
-        www.openalgo.in
-      </a>
-      {COMMUNITY_LINKS.map((link) => (
-        <a
-          key={link.href}
-          href={link.href}
-          target="_blank"
-          rel="noopener noreferrer"
-          aria-label={link.name}
-          title={link.title}
-          className={LINK}
-        >
-          {link.label}
-        </a>
-      ))}
       {showVersion && <VersionTag />}
       <Rule className="hidden xl:block" />
       <span className="hidden xl:inline">Copyright 2026</span>

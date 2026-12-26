@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { BookOpen, Info, Search, Settings } from 'lucide-react'
+import { Info, Search, Settings } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import {
@@ -26,7 +26,6 @@ import {
   startBrokerLogin,
 } from '@/lib/brokerProfiles'
 import { cn } from '@/lib/utils'
-import { useAuthStore } from '@/stores/authStore'
 import { useBrokerStore } from '@/stores/brokerStore'
 
 /** Page controls: 44 on touch widths, 36 on tablets, 32 from 1280. */
@@ -47,8 +46,8 @@ const CARD_ACTION = cn(CONTROL, 'w-full')
 
 /** Brokers whose market data needs a paid data subscription. */
 const DATA_SUBSCRIPTION_NOTE: Record<string, string> = {
-  zerodha: 'Zerodha requires an active Kite Connect data subscription for market data access.',
-  dhan: 'Dhan requires an active Data API subscription for market data access.',
+  zerodha: 'Market data requires a Kite Connect subscription.',
+  dhan: 'Market data requires a Dhan Data API subscription.',
 }
 
 /**
@@ -91,7 +90,6 @@ function StatusBadge({ broker }: { broker: BrokerEntry }) {
 }
 
 export default function BrokerSelect() {
-  const { user } = useAuthStore()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const [searchParams, setSearchParams] = useSearchParams()
@@ -249,32 +247,16 @@ export default function BrokerSelect() {
   return (
     <CentredSignInFrame place="top">
       <div className="flex w-full max-w-6xl flex-col gap-6">
-        <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
-          <div className="flex min-w-0 flex-col gap-1">
-            <h1 className="text-2xl leading-8 font-semibold tracking-[-0.02em] font-stretch-[112.5%] text-foreground">
-              Select Broker
-            </h1>
-            <p className="text-sm leading-5 text-text-2">
-              {user?.username ? (
-                <>
-                  Welcome, <span className="font-medium text-foreground">{user.username}</span>.{' '}
-                </>
-              ) : null}
-              Save keys for as many brokers as you like; one broker is logged in at a time.
-            </p>
-          </div>
-          <div className="grid shrink-0 grid-cols-2 items-center gap-2 md:flex md:gap-3">
-            <Button asChild variant="outline" className={cn(CONTROL, 'col-span-2')}>
+        <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+          <h1 className="text-2xl leading-8 font-semibold tracking-[-0.02em] font-stretch-[112.5%] text-foreground">
+            Select Broker
+          </h1>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <Button asChild variant="outline" className={CONTROL}>
               <Link to={BROKER_SETUP_PATH}>
                 <Settings />
                 Broker Configuration
               </Link>
-            </Button>
-            <Button asChild variant="ghost" className={cn(CONTROL, 'text-text-2')}>
-              <a href="https://docs.openalgo.in" target="_blank" rel="noopener noreferrer">
-                <BookOpen />
-                Documentation
-              </a>
             </Button>
             <BrokerAuthSignOut className={cn(CONTROL, 'justify-center')} />
           </div>

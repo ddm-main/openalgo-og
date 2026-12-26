@@ -1,12 +1,11 @@
 import {
   ArrowRight,
   BarChart3,
-  BookOpen,
+  Briefcase,
   ChevronRight,
   CircleAlert,
-  ExternalLink,
+  ClipboardList,
   FileText,
-  GraduationCap,
   Search,
   Zap,
 } from 'lucide-react'
@@ -80,7 +79,6 @@ function QuickAccessTile({
     label: string
     description: string
     icon: typeof Search
-    external?: boolean
   }
 }) {
   const className = cn(
@@ -101,30 +99,13 @@ function QuickAccessTile({
         </h3>
         <p className="text-text-2 text-xs leading-4 md:text-sm md:leading-5">{card.description}</p>
       </div>
-      {card.external ? (
-        <ExternalLink
-          aria-hidden="true"
-          className="text-text-3 size-4 shrink-0 md:absolute md:top-3 md:right-3 xl:top-4 xl:right-4"
-        />
-      ) : (
-        <>
-          <ChevronRight aria-hidden="true" className="text-text-3 size-4 shrink-0 md:hidden" />
-          <ArrowRight
-            aria-hidden="true"
-            className="text-text-3 absolute top-3 right-3 hidden size-4 md:block xl:top-4 xl:right-4"
-          />
-        </>
-      )}
+      <ChevronRight aria-hidden="true" className="text-text-3 size-4 shrink-0 md:hidden" />
+      <ArrowRight
+        aria-hidden="true"
+        className="text-text-3 absolute top-3 right-3 hidden size-4 md:block xl:top-4 xl:right-4"
+      />
     </>
   )
-
-  if (card.external) {
-    return (
-      <a href={card.href} target="_blank" rel="noopener noreferrer" className={className}>
-        {content}
-      </a>
-    )
-  }
   return (
     <Link to={card.href} className={className}>
       {content}
@@ -296,11 +277,10 @@ export default function Dashboard() {
       icon: FileText,
     },
     {
-      href: 'https://docs.openalgo.in',
-      label: 'Documentation',
-      description: 'Tutorials, API docs & features',
-      icon: BookOpen,
-      external: true,
+      href: '/positions',
+      label: 'Positions',
+      description: 'View and manage positions',
+      icon: Briefcase,
     },
     {
       href: '/pnl-tracker',
@@ -309,11 +289,10 @@ export default function Dashboard() {
       icon: BarChart3,
     },
     {
-      href: 'https://www.openalgo.in/learn',
-      label: 'OpenVarsity',
-      description: 'Learn algo trading with OpenAlgo',
-      icon: GraduationCap,
-      external: true,
+      href: '/orderbook',
+      label: 'Order Book',
+      description: 'Track and manage orders',
+      icon: ClipboardList,
     },
     {
       href: '/logs/latency',

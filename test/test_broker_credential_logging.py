@@ -5,34 +5,6 @@ from pathlib import Path
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
 FORBIDDEN_LOG_PATTERNS = {
-    "broker/fivepaisa/api/auth_api.py": (
-        'f"The Request Token response is :{totp_data}"',
-        'f"The Access Token response is :{token_data}"',
-    ),
-    "broker/mstock/api/auth_api.py": (
-        'f"Using clientcode: {clientcode}"',
-        'f"Available fields in data: {data}"',
-        'f"Available fields in data: {final_data}"',
-        "refresh_token[:30]",
-        "dict(token_response.headers)",
-        "token_response.text",
-        'f"HTTP Error: {e.response.status_code}, Details: {error_detail}"',
-        'f"HTTP Error: {e.response.status_code}, Raw: {e.response.text}"',
-    ),
-    "broker/mstock/api/funds.py": (
-        'f"Full margin data response: {margin_data}"',
-        'f"Response body: {e.response.text}"',
-        'f"Error details: {error_detail}"',
-    ),
-    "broker/groww/api/funds.py": (
-        'f"Getting margin data with token: {auth_token}..."',
-        'f"Funds Details: {response_data}"',
-    ),
-    "broker/flattrade/api/auth_api.py": (
-        'f"Request Data: {data}"',
-        'f"Response Content: {response.text}"',
-        'f"Exception: {e}"',
-    ),
     "broker/dhan/api/auth_api.py": (
         'f"Generating consent for Dhan Client ID: {dhan_client_id}"',
         "BROKER_API_SECRET[:8]",
@@ -42,10 +14,6 @@ FORBIDDEN_LOG_PATTERNS = {
         'f"Exception in consume_consent: {str(e)}"',
         'f"Dhan authentication successful, client_id: {dhan_client_id}"',
         'f"Exception in authenticate_broker: {str(e)}"',
-    ),
-    "broker/paytm/api/auth_api.py": (
-        'f"Token: {response_data}"',
-        'f"Full response: {response_data}"',
     ),
     "broker/kotak/database/master_contract_db.py": (
         "access_token[:10]",

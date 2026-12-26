@@ -22,7 +22,7 @@ export type BrokerKeyName =
   | 'api_key_market'
   | 'api_secret_market'
 
-/** One value of a key the broker reads as several, joined (5paisa's User ID). */
+/** One value of a key the broker reads as several, joined (Dhan's Client ID). */
 export interface BrokerKeyPart {
   label: string
   hint: string
@@ -67,10 +67,6 @@ export interface BrokerEntry {
   active: boolean
   sign_in: BrokerSignIn
   exchanges: string[]
-  /** How this broker's sign-in works, in a sentence or two. */
-  banner: string
-  /** The broker's setup page on docs.openalgo.in, or null when it has none. */
-  docs_url: string | null
   fields: BrokerKeyField[]
   /** The redirect URL in use (redirect brokers only). */
   redirect_url: string | null

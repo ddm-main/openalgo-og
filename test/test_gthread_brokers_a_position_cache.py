@@ -28,24 +28,12 @@ from utils.position_read import PositionReadError
 os.environ.setdefault("BROKER_API_KEY", "client:::key:::secret")
 
 BROKERS = [
-    "aliceblue",
     "angel",
-    "arrow",
-    "compositedge",
-    "definedge",
-    "deltaexchange",
     "dhan",
     "dhan_sandbox",
-    "firstock",
-    "fivepaisa",
-    "fivepaisaxts",
-    "flattrade",
     "fyers",
-    "groww",
     "hdfcsecurities",
     "hdfcsky",
-    "ibulls",
-    "iifl",
 ]
 
 

@@ -1,4 +1,6 @@
-# OpenAlgo Documentation Map
+# Local reference
+
+[Local setup](../README.md) · [Broker connections](userguide/06-broker-connection/README.md)
 
 The entry point for humans and AI agents. This file is a **map, not a copy** —
 it points at the canonical docs that already live under `docs/`. Edit a source
@@ -37,13 +39,10 @@ need → drill into the specific file. Don't load everything at once.
 
 | Topic | Entry point |
 |---|---|
-| Ubuntu server install | [installation-guidelines/getting-started/ubuntu-server-installation.md](installation-guidelines/getting-started/ubuntu-server-installation.md) |
 | Docker | [docker/README.md](docker/README.md) |
 | Optional gthread web server: fresh installs, switching on Ubuntu and Docker, verification and rollback | [gthread/README.md](gthread/README.md) |
 | Upgrade / SMTP / TOTP / forgot-password | [Upgrade](design/30-upgrade-procedure/README.md) · [SMTP](design/47-smtp-config/README.md) · [TOTP](design/50-totp-configuration/README.md) · [Password reset](design/48-password-reset/README.md) |
 | Desktop and companion apps on the public `/download` page | [Installation guide](userguide/04-installation/README.md) |
-| Broker integration (40 plugins, including Dhan Sandbox, Delta Exchange and CoinDCX) | [broker-integration-guide.md](broker-integration-guide.md) |
-| Release notes & changelog | [releases/](releases/) · [CHANGELOG.md](CHANGELOG.md) |
 
 ## Feature surfaces
 
@@ -65,8 +64,6 @@ need → drill into the specific file. Don't load everything at once.
 
 | Topic | Entry point |
 |---|---|
-| First-time contributor setup (devsprint prep) | [devsprint/README.md](devsprint/README.md) |
-| How OpenAlgo is built with Claude Code: deny rules, checks, review, merges and where it is heading | [building-with-claude-code.md](building-with-claude-code.md) |
 | System design (frontend, backend, DB, UI) | [design/README.md](design/README.md) |
 | Visual design: the standard every screen is measured against, the design before v3, and the gap page by page at that baseline | [DESIGN.md](../DESIGN.md) · [design/current-design.md](design/current-design.md) · [design/ui-audit.md](design/ui-audit.md) |
 | Product requirements — Flow, Python strategies, Strategy module & RMS, Sandbox, Historify, MCP, event bus, websocket proxy | [prd/README.md](prd/README.md) · [prd/PRD.md](prd/PRD.md) |
@@ -74,14 +71,11 @@ need → drill into the specific file. Don't load everything at once.
 | Chart sync: web `/trading` saves its chart setup to the server, signed-in devices given the Charts permission read it each time the app opens, OpenScript studies served by content hash (custom JavaScript indicators stay on the web in this release); server, web and app designs, the server and web plan and the device read routes; released in OpenAlgo 2.0.3.7 | [prd/chart-sync.md](prd/chart-sync.md) · [prd/chart-sync-plan.md](prd/chart-sync-plan.md) · [prd/chart-sync-mobile.md](prd/chart-sync-mobile.md) · [device read routes](api/README.md#chart-sync-for-signed-in-devices) |
 | BDD feature specs (Gherkin `.feature`) | [bdd/README.md](bdd/README.md) |
 | WebSocket architecture & quote feed | [websocket-architecture.md](websocket-architecture.md) · [websocket-quote-feed.md](websocket-quote-feed.md) |
-| Documentation gap audit and verification limits (2026-11-06) | [audit/2026-11-06-documentation-gap-audit.md](audit/2026-11-06-documentation-gap-audit.md) |
-| Security audits (historical findings) | [audit/README.md](audit/README.md) |
 | CI/CD | [prd/ci-cd.md](prd/ci-cd.md) |
 | Benchmarks | [benchmarks/](benchmarks/) |
 | Migration plans | [migration/](migration/) |
 | Implementation plans | [plans/](plans/) |
 | Testing guides | [test/](test/) |
-| XTS API | [xtsapi.md](xtsapi.md) |
 
 ---
 

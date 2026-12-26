@@ -125,12 +125,10 @@ describe('pageHeading', () => {
 
   // Every path App.tsx routes, with a sample value for each parameter.
   it.each([
-    ['/', 'Home'],
-    ['/faq', 'FAQ'],
+    ['/', 'Login'],
     ['/setup', 'Setup'],
     ['/login', 'Login'],
     ['/reset-password', 'Reset Password'],
-    ['/download', 'Download'],
     ['/error', 'OpenAlgo'],
     ['/rate-limited', 'OpenAlgo'],
     ['/device', 'OpenAlgo'],
@@ -206,7 +204,6 @@ describe('pageHeading', () => {
     ['/chartink/12/configure', 'Configure Symbols'],
     ['/flow', 'Flow Editor'],
     ['/flow/shortcuts', 'Keyboard Shortcuts'],
-    ['/leverage', 'Leverage'],
     ['/admin', 'Admin Dashboard'],
     ['/admin/freeze', 'Freeze Quantities'],
     ['/admin/holidays', 'Market Holidays'],

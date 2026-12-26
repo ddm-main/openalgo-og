@@ -103,6 +103,9 @@ def app_environment(root: Path, host_server: str = "") -> dict[str, str]:
         "FLASK_ENV": "production",
         "CSRF_ENABLED": "TRUE",
         "CORS_ENABLED": "FALSE",
+        # The broker the world signs in to and the routes are probed with: a
+        # broker this server does not load answers 404 before any login check.
+        "VALID_BROKERS": "zerodha",
         **({"HOST_SERVER": host_server} if host_server else {}),
     }
 

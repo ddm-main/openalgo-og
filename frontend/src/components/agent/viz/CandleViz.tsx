@@ -308,7 +308,6 @@ function brandMark(inline: boolean, isDark: boolean): LogoWatermarkOptions {
     // it names itself when looked at without occupying the corner always.
     label: 'OpenAlgo Charts',
     labelColor: isDark ? '#e4e8f4' : '#3c4354',
-    href: 'https://openalgo.in',
   }
 }
 

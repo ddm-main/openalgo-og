@@ -2,12 +2,10 @@ import { useEffect } from 'react'
 import { useLocation } from 'react-router'
 
 const PAGE_TITLES: Record<string, string> = {
-  '/': 'Home',
-  '/faq': 'FAQ',
+  '/': 'Login',
   '/setup': 'Setup',
   '/login': 'Login',
   '/reset-password': 'Reset Password',
-  '/download': 'Download',
   '/broker': 'Select Broker',
   '/broker/config': 'Broker Configuration',
   '/dashboard': 'Dashboard',
@@ -52,7 +50,6 @@ const PAGE_TITLES: Record<string, string> = {
   '/chartink/new': 'New Chartink Strategy',
   '/flow': 'Flow',
   '/flow/shortcuts': 'Flow Shortcuts',
-  '/leverage': 'Leverage',
   '/admin': 'Admin',
   '/admin/freeze': 'Freeze Qty',
   '/admin/holidays': 'Holidays',

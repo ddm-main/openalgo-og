@@ -65,8 +65,7 @@ def get_broker_capabilities(broker_name):
 def load_broker_auth_functions(broker_directory="broker"):
     """Return a lazy dict that imports broker auth modules on first access.
 
-    Instead of importing all 30 broker SDKs at startup (which takes ~3.5s),
-    each broker's auth_api module is imported only when its auth function
+    Each broker's auth_api module is imported only when its auth function
     is actually requested (i.e. at login time).
     """
     broker_path = os.path.join(current_app.root_path, broker_directory)
@@ -74,7 +73,7 @@ def load_broker_auth_functions(broker_directory="broker"):
     broker_names = {
         d
         for d in os.listdir(broker_path)
-        if os.path.isdir(os.path.join(broker_path, d)) and d != "__pycache__"
+        if os.path.isfile(os.path.join(broker_path, d, "api", "auth_api.py"))
     }
 
     return _LazyBrokerAuthDict(broker_names, broker_directory)

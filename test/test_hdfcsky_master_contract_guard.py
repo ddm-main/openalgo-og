@@ -41,7 +41,15 @@ class Socket:
 
 
 @pytest.fixture
-def hdfcsky(monkeypatch):
+def hdfcsky(monkeypatch, tmp_path):
+    # An earlier broker test can leave a different symtoken schema in the shared test DB.
+    from sqlalchemy.orm import scoped_session, sessionmaker
+
+    engine = mcd.create_db_engine(f"sqlite:///{tmp_path / 'sky.db'}")
+    session = scoped_session(sessionmaker(bind=engine))
+    monkeypatch.setattr(mcd, "engine", engine)
+    monkeypatch.setattr(mcd, "db_session", session)
+    monkeypatch.setattr(mcd.SymToken, "query", session.query_property())
     mcd.init_db()
     mcd.SymToken.query.delete()
     mcd.db_session.bulk_insert_mappings(
@@ -55,10 +63,11 @@ def hdfcsky(monkeypatch):
     fresh = pd.DataFrame([row("NEW1", "100"), row("NEW2", "101", "BSE")])
     monkeypatch.setattr(mcd, "process_security_master", lambda raw: fresh.copy())
 
-    yield socket
-
-    mcd.SymToken.query.delete()
-    mcd.db_session.commit()
+    try:
+        yield socket
+    finally:
+        session.remove()
+        engine.dispose()
 
 
 def symbols():
@@ -74,7 +83,6 @@ def test_a_failed_insert_rolls_back_to_the_old_symbols(hdfcsky, monkeypatch):
     with pytest.raises(RuntimeError, match="disk full"):
         mcd.master_contract_download()
 
-    monkeypatch.undo()
     assert symbols() == ["OLD1", "OLD2"]
     assert hdfcsky.emitted[-1][1]["status"] == "error"
 

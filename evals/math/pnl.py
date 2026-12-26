@@ -384,15 +384,21 @@ def check_margin_reports_initial_and_final(check: Check) -> None:
 
 def check_holdings_with_zero_cost(check: Check) -> None:
     """A holding with no cost (bonus or gifted shares) is a P&L percent of nothing, not a crash."""
-    from broker.fivepaisa.mapping.order_data import transform_holdings_data
+    from broker.zerodha.mapping.order_data import transform_holdings_data
 
-    holdings = {
-        "Data": [
-            {"Symbol": "BONUS", "Exch": "N", "Quantity": 10, "AvgRate": 0.0, "CurrentPrice": 125.5}
+    rows = transform_holdings_data(
+        [
+            {
+                "tradingsymbol": "BONUS",
+                "quantity": 10,
+                "average_price": 0.0,
+                "last_price": 125.5,
+                "pnl": 1255.0,
+            }
         ]
-    }
-    rows = transform_holdings_data(holdings)
-    check.same("pnl of 10 shares at 125.50 with no cost", rows[0]["pnl"], 1255.0)
+    )
+    check.same("pnl of 10 shares at zero cost", rows[0]["pnl"], 1255.0)
+    check.same("percentage with no cost basis", rows[0]["pnlpercent"], 0.0)
 
 
 def _parents(tree: ast.AST) -> dict[ast.AST, ast.AST]:

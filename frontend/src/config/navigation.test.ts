@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
   bottomNavItems,
-  externalLinks,
   isActiveRoute,
   navGroups,
   navItems,
@@ -103,11 +102,10 @@ describe('Navigation Config', () => {
       ])
     })
 
-    it('lists every navbar and profile menu entry, and Docs, exactly once', () => {
+    it('lists every navbar and profile menu entry, exactly once', () => {
       const expected = [
         ...navItems.map((item) => item.href),
         ...profileMenuItems.map((item) => item.href),
-        externalLinks.docs.href,
       ]
       const hrefs = grouped.map((item) => item.href)
 

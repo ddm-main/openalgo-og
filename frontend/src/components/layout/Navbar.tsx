@@ -14,7 +14,6 @@ import { AccountControls } from './AccountControls'
 import { BrandMark } from './BrandMark'
 import { NavMenuSheet } from './NavMenuSheet'
 import { PageHeading } from './PageHeading'
-import { UpdateBadge } from './UpdateBadge'
 
 // Desktop tab: full bar height so the current-page rule lands on the bar's
 // bottom hairline. The hover ground sits on an inner 32px block, as a control
@@ -161,7 +160,6 @@ export function Navbar({ menuOpen, onMenuOpenChange }: NavbarProps) {
 
         {/* Right Side: shared with the charting terminal's toolbar row. */}
         <div className="ml-auto flex shrink-0 items-center gap-1 md:gap-3">
-          <UpdateBadge />
           <div className="flex items-center md:gap-1">
             <AccountControls />
           </div>

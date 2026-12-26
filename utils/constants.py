@@ -24,11 +24,6 @@ EXCHANGE_CRYPTO = "CRYPTO"  # Crypto Exchanges (broker-agnostic; brexchange carr
 # onboarding a second crypto exchange (e.g. BINANCE, BYBIT) is a one-line change here.
 CRYPTO_EXCHANGES: set[str] = {EXCHANGE_CRYPTO}
 
-# Set of broker names that map to crypto exchanges.
-# Used to select the correct download cutoff timezone (UTC vs IST).
-# Add new crypto brokers here — the smart download logic picks this up automatically.
-CRYPTO_BROKERS: set[str] = {"coindcx", "deltaexchange"}
-
 # Instrument type for crypto perpetual futures (used in symbol DB queries).
 INSTRUMENT_PERPFUT: str = "PERPFUT"
 

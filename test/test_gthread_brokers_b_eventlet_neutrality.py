@@ -85,7 +85,7 @@ def _assert_ok(result):
     assert "OK" in result.stdout, result.stdout[-3000:] + result.stderr[-3000:]
 
 
-@pytest.mark.parametrize("broker", ["zerodha", "upstox", "shoonya", "indmoney"])
+@pytest.mark.parametrize("broker", ["zerodha", "upstox", "shoonya"])
 def test_green_smart_orders_for_one_symbol_place_one_order(tmp_path, broker):
     """Eight greenlets, one symbol, a broker that takes 0.1s per order.
 
@@ -151,53 +151,14 @@ def test_a_full_limiter_still_sleeps_under_eventlet(tmp_path):
         tmp_path,
         """
         from broker.upstox.api import rate_limiter as rl
-        from broker.iiflcapital.api import rate_limiter as iifl
-        from broker.indmoney.api import rate_limiter as indmoney
-        from broker.tradesmart.api import rate_limiter as tradesmart
-
         slept = []
-        for module in (rl, iifl, indmoney, tradesmart):
-            module.time.sleep = slept.append  # the same time module, patched once
+        rl.time.sleep = slept.append
 
         limiter = rl.SlidingWindowLimiter("t", 1, 1, 1, kind="order")
         limiter.acquire()
         limiter.acquire()
         assert slept and slept[-1] > 1700, slept
 
-        iifl._last_call_time = time.time() + 100
-        iifl.apply_rate_limit("order")
-        assert slept[-1] > 99
-
-        indmoney._next_free["order"] = time.monotonic() + 100
-        indmoney.apply_rate_limit("order")
-        assert slept[-1] > 99
-
-        lock, reserved = threading.Lock(), __import__("collections").deque()
-        for _ in range(3):
-            tradesmart._reserve_slot(lock, reserved, 100, 2)
-        print("OK")
-        """,
-    )
-    _assert_ok(result)
-
-
-def test_the_feed_gates_and_pools_stay_out_of_the_way_under_eventlet(tmp_path):
-    result = _run(
-        tmp_path,
-        """
-        from concurrent.futures import ThreadPoolExecutor
-        from broker.motilal.api import data as motilal
-        from broker.iiflcapital.api import data as iifl
-        from utils.shared_executors import executor_stats
-
-        for _ in range(motilal._FEED_WAITERS_MAX):
-            assert motilal._feed_waiters.acquire(timeout=1)
-        gated = motilal._feed_gated()(lambda: "ran")
-        assert gated() == "ran", "a gate applied outside gthread"
-
-        with iifl._oi_pool(40) as pool:
-            assert isinstance(pool, ThreadPoolExecutor) and pool._max_workers == 32
-        assert pool._shutdown and executor_stats() == {}
         print("OK")
         """,
     )

@@ -424,7 +424,7 @@ def test_failed_release_with_another_live_client_is_reclaimed_at_real_last_disco
     assert 8 not in proxy.user_mapping
 
 
-@pytest.mark.parametrize("broker_name", ["flattrade", "shoonya"])
+@pytest.mark.parametrize("broker_name", ["shoonya"])
 def test_special_broker_disconnect_uses_successful_unsubscribe_all_and_keeps_pool(
     broker_name: str,
 ) -> None:
@@ -445,7 +445,7 @@ def test_special_broker_disconnect_uses_successful_unsubscribe_all_and_keeps_poo
     assert 7 not in proxy.user_mapping
 
 
-@pytest.mark.parametrize("broker_name", ["flattrade", "shoonya"])
+@pytest.mark.parametrize("broker_name", ["shoonya"])
 @pytest.mark.parametrize(
     "unsubscribe_all_outcome",
     [{"status": "error", "message": "batch refusal"}, None, RuntimeError("batch exploded")],

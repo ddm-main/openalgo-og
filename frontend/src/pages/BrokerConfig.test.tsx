@@ -76,7 +76,7 @@ beforeEach(() => {
         },
       ],
     }),
-    brokerEntry('fivepaisaxts', '5 Paisa (XTS)', 'saved_keys', {
+    brokerEntry('dhan_sandbox', 'Dhan (Sandbox)', 'saved_keys', {
       fields: [...brokerEntry('x', 'x', 'saved_keys').fields, ...MARKET],
     }),
     saved(brokerEntry('fyers', 'Fyers', 'redirect'), { api_key: 'APP***100', api_secret: '***' }),
@@ -123,9 +123,9 @@ describe('Broker Configuration', () => {
   it('asks a redirect broker for its keys and redirect URL, prefilled with the automatic one', async () => {
     serve()
     renderPage('zerodha')
-    expect(await screen.findByTestId('broker-banner')).toHaveTextContent(
-      "Login with Zerodha takes you to Zerodha's login page"
-    )
+    expect(await screen.findByLabelText('API Key')).toBeInTheDocument()
+    expect(screen.queryByTestId('broker-banner')).toBeNull()
+    expect(document.querySelector('a[href^="http"]')).toBeNull()
     expect(screen.getByLabelText('API Key')).toBeInTheDocument()
     expect(screen.getByLabelText('API Secret')).toHaveAttribute('type', 'password')
     expect(screen.getByLabelText('Redirect URL')).toHaveValue(
@@ -140,15 +140,13 @@ describe('Broker Configuration', () => {
     expect(await screen.findByLabelText('SmartAPI Key')).toBeInTheDocument()
     expect(screen.queryByLabelText('API Secret')).toBeNull()
     expect(screen.queryByLabelText('Redirect URL')).toBeNull()
-    expect(screen.getByTestId('broker-banner')).toHaveTextContent('opens a short form')
   })
 
-  it('asks an XTS broker for its market data keys too', async () => {
+  it('asks a broker with separate market keys for its market data keys too', async () => {
     serve()
-    renderPage('fivepaisaxts')
+    renderPage('dhan_sandbox')
     expect(await screen.findByLabelText(/Market Data App Key/)).toBeInTheDocument()
     expect(screen.getByLabelText(/Market Data Secret Key/)).toHaveAttribute('type', 'password')
-    expect(screen.getByTestId('broker-banner')).toHaveTextContent('one click')
   })
 
   it('shows what is saved masked, with empty replacement inputs', async () => {
@@ -193,12 +191,16 @@ describe('Broker Configuration', () => {
     })
     fireEvent.change(await select(), { target: { value: 'zerodha' } })
     await waitFor(() =>
-      expect(screen.getByTestId('broker-banner')).toHaveTextContent('Login with Zerodha')
+      expect(screen.getByLabelText('Redirect URL')).toHaveValue(
+        'http://127.0.0.1:5000/zerodha/callback'
+      )
     )
     expect(screen.getByLabelText('API Key')).toHaveValue('')
     fireEvent.change(await select(), { target: { value: 'fyers' } })
     await waitFor(() =>
-      expect(screen.getByTestId('broker-banner')).toHaveTextContent('Login with Fyers')
+      expect(screen.getByLabelText('Redirect URL')).toHaveValue(
+        'http://127.0.0.1:5000/fyers/callback'
+      )
     )
     expect(screen.getByLabelText('API Key')).toHaveValue('')
   })
@@ -372,7 +374,7 @@ describe('Broker Configuration', () => {
   })
 })
 
-const FIVEPAISA_KEY: BrokerKeyField = {
+const MULTIPART_KEY: BrokerKeyField = {
   key: 'api_key',
   label: 'User Key, User ID and Client Code',
   hint: 'The User Key and User ID of your 5paisa app and your client code.',
@@ -393,29 +395,27 @@ const ENCRYPTION_KEY: BrokerKeyField = {
   required: true,
   saved: null,
 }
-const FIVEPAISA_DOCS = 'https://docs.openalgo.in/connect-brokers/brokers/5paisa'
 
-function fivepaisa() {
-  return brokerEntry('fivepaisa', '5 Paisa', 'form', {
-    fields: [FIVEPAISA_KEY, ENCRYPTION_KEY],
-    docs_url: FIVEPAISA_DOCS,
+function multiPartBroker() {
+  return brokerEntry('multiPartBroker', 'Multi-part broker', 'form', {
+    fields: [MULTIPART_KEY, ENCRYPTION_KEY],
   })
 }
 
 describe('A key the broker reads as several values', () => {
   it('asks for each value in its own box and saves them joined as the broker reads them', async () => {
-    list = brokerList([fivepaisa()])
-    serve({ status: 'success', message: 'Saved your 5 Paisa settings.' })
-    renderPage('fivepaisa')
+    list = brokerList([multiPartBroker()])
+    serve({ status: 'success', message: 'Saved your Multi-part broker settings.' })
+    renderPage('multiPartBroker')
     fireEvent.change(await screen.findByLabelText('User Key'), { target: { value: ' ukey ' } })
     fireEvent.change(screen.getByLabelText('User ID'), { target: { value: 'uid' } })
     fireEvent.change(screen.getByLabelText('Client Code'), { target: { value: 'code' } })
     fireEvent.change(screen.getByLabelText('Encryption Key'), { target: { value: 'enc' } })
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
-    expect(await screen.findByText('Saved your 5 Paisa settings.')).toBeInTheDocument()
+    expect(await screen.findByText('Saved your Multi-part broker settings.')).toBeInTheDocument()
     expect(calls).toEqual([
       {
-        url: '/api/broker/credentials/fivepaisa',
+        url: '/api/broker/credentials/multiPartBroker',
         method: 'PUT',
         body: { api_key: 'ukey:::uid:::code', api_secret: 'enc' },
       },
@@ -424,34 +424,38 @@ describe('A key the broker reads as several values', () => {
   })
 
   it('names the boxes still empty instead of saving part of a key', async () => {
-    list = brokerList([saved(fivepaisa(), { api_key: 'ukey12********', api_secret: '********' })])
+    list = brokerList([
+      saved(multiPartBroker(), { api_key: 'ukey12********', api_secret: '********' }),
+    ])
     serve()
-    renderPage('fivepaisa')
+    renderPage('multiPartBroker')
     fireEvent.change(await screen.findByLabelText('Client Code'), { target: { value: 'code2' } })
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
     expect(
       await screen.findByText(
-        'Enter the User Key and User ID too. 5 Paisa needs the User Key, User ID and Client Code together.'
+        'Enter the User Key and User ID too. Multi-part broker needs the User Key, User ID and Client Code together.'
       )
     ).toBeInTheDocument()
     expect(calls).toEqual([])
   })
 
   it('keeps a saved key when its boxes are left blank', async () => {
-    list = brokerList([saved(fivepaisa(), { api_key: 'ukey12********', api_secret: '********' })])
-    serve({ status: 'success', message: 'Saved your 5 Paisa settings.' })
-    renderPage('fivepaisa')
+    list = brokerList([
+      saved(multiPartBroker(), { api_key: 'ukey12********', api_secret: '********' }),
+    ])
+    serve({ status: 'success', message: 'Saved your Multi-part broker settings.' })
+    renderPage('multiPartBroker')
     expect(await screen.findByTestId('saved-api_key')).toHaveTextContent('Saved: ukey12')
     fireEvent.change(screen.getByLabelText('Encryption Key'), { target: { value: 'enc2' } })
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
-    expect(await screen.findByText('Saved your 5 Paisa settings.')).toBeInTheDocument()
+    expect(await screen.findByText('Saved your Multi-part broker settings.')).toBeInTheDocument()
     expect(calls.map((c) => c.body)).toEqual([{ api_secret: 'enc2' }])
   })
 
   it('refuses a box that holds more than its own value', async () => {
-    list = brokerList([fivepaisa()])
+    list = brokerList([multiPartBroker()])
     serve()
-    renderPage('fivepaisa')
+    renderPage('multiPartBroker')
     fireEvent.change(await screen.findByLabelText('User Key'), {
       target: { value: 'ukey:::uid:::code' },
     })
@@ -461,25 +465,5 @@ describe('A key the broker reads as several values', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
     expect(await screen.findByText('Enter only the User Key in its box.')).toBeInTheDocument()
     expect(calls).toEqual([])
-  })
-})
-
-describe("The broker's setup guide", () => {
-  it('links to the page that says where the broker shows each key', async () => {
-    list = brokerList([fivepaisa()])
-    serve()
-    renderPage('fivepaisa')
-    const guide = await screen.findByRole('link', { name: 'How to get your 5 Paisa keys' })
-    expect(guide).toHaveAttribute('href', FIVEPAISA_DOCS)
-    expect(guide).toHaveAttribute('target', '_blank')
-    expect(guide).toHaveAttribute('rel', 'noopener noreferrer')
-  })
-
-  it('offers no link for a broker without a page', async () => {
-    list = brokerList([brokerEntry('coindcx', 'CoinDCX', 'saved_keys', { docs_url: null })])
-    serve()
-    renderPage('coindcx')
-    expect(await screen.findByTestId('broker-banner')).toBeInTheDocument()
-    expect(screen.queryByRole('link', { name: /How to get your/ })).toBeNull()
   })
 })

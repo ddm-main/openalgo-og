@@ -18,7 +18,7 @@ interface BuilderLayoutProps {
   webhook: ReactNode
   config: ReactNode
   json: ReactNode
-  help: ReactNode
+  help?: ReactNode
 }
 
 export function BuilderLayout({ webhook, config, json, help }: BuilderLayoutProps) {

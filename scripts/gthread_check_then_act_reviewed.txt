@@ -12,12 +12,10 @@
 # --- Idempotent lazy initialisation -------------------------------------
 blueprints/admin.py::_get_client_logger::_client_logger  # benign: logging.getLogger returns the same logger to every caller, so a second initialisation changes nothing
 blueprints/python_strategy.py::init_scheduler::SCHEDULER  # benign: called once, at module import, which the import lock serialises
-broker/tradesmart/api/data.py::_websocket_cls::TradeSmartWebSocket  # benign: binds the same class object on every call
 
 # --- Warn-once and log-once flags ----------------------------------------
 # A race costs at most one repeated log line.
 broker/fyers/api/rate_limiter.py::_count_day::_day_warned  # benign: warn-once set, and apply_rate_limit calls _count_day only while holding _lock, so the check and the add are never concurrent
-broker/pocketful/api/data.py::_book_price::_rupee_book_noted  # benign: log-once flag
 services/agent/catalog.py::_litellm::_import_failed  # benign: records a failed optional import; a repeat only repeats the log line
 services/agent/stream.py::_estimate_cost_usd::_cost_lookup_warned  # benign: warn-once flag
 services/agent/tools/base.py::OpenAlgoToolkit._write_audit::_audit_sink_warned  # benign: warn-once flag

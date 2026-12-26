@@ -1,7 +1,6 @@
 /**
  * A broker key typed in boxes: one box for most keys, one per value for a key
- * the broker reads as several values joined (5paisa's User Key, User ID and
- * Client Code). The page joins the boxes the way the broker reads them, so no
+ * the broker reads as several values joined (Dhan's Client ID and API Key). The page joins the boxes the way the broker reads them, so no
  * trader types the separator; the server checks the joined key again.
  */
 import type { BrokerKeyField, BrokerKeyPart } from '@/api/broker-config'

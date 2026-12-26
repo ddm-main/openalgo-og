@@ -2,7 +2,6 @@ import {
   BarChart3,
   Bell,
   BellRing,
-  BookOpen,
   Bot,
   Boxes,
   CandlestickChart,
@@ -13,7 +12,6 @@ import {
   FileStack,
   FileText,
   FlaskConical,
-  Gauge,
   Key,
   Layers,
   LayoutDashboard,
@@ -86,14 +84,8 @@ export const profileMenuItems: NavItem[] = [
   { href: '/historify', label: 'Historify', icon: Database },
   { href: '/search/token', label: 'Search', icon: Search },
   { href: '/sandbox', label: 'Sandbox', icon: FlaskConical },
-  { href: '/leverage', label: 'Leverage', icon: Gauge },
   { href: '/admin', label: 'Admin', icon: Settings },
 ]
-
-// External links
-export const externalLinks = {
-  docs: { href: 'https://docs.openalgo.in', label: 'Docs', icon: BookOpen },
-}
 
 // Shared utility to check if a route is active.
 // Every nav item is a leaf route, so an exact match is all that is needed.
@@ -115,10 +107,8 @@ function entry(href: string): NavItem {
 }
 
 /**
- * Every destination of the navbar and the profile menu, plus Docs, regrouped
- * for the side rail and the phone menu. Holdings and Leverage are listed
- * unconditionally here; `useNavGroups` drops whatever `useProfileMenuItems`
- * drops, so the broker's capabilities are decided in one place.
+ * Every destination of the navbar and the profile menu, regrouped
+ * for the side rail and the phone menu.
  */
 export const navGroups: NavGroup[] = [
   { label: 'Home', items: [entry('/dashboard')] },
@@ -156,10 +146,8 @@ export const navGroups: NavGroup[] = [
       entry('/sandbox'),
       entry('/apikey'),
       entry('/devices'),
-      entry('/leverage'),
       entry('/admin'),
       entry('/profile'),
-      { ...externalLinks.docs, external: true },
     ],
   },
 ]

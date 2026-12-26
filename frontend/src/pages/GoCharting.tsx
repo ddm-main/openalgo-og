@@ -1,6 +1,6 @@
-import { ExternalLink, Info, RefreshCw, Search } from 'lucide-react'
+import { Info, RefreshCw, Search } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { LocalhostWarning, PageBand, PageRoot, TABLET } from '@/components/platforms/parts'
+import { LocalhostWarning, PageBand, PageRoot } from '@/components/platforms/parts'
 import {
   BuilderLayout,
   CONTROL,
@@ -366,11 +366,6 @@ export default function GoCharting() {
         }
         help={
           <NeedHelp>
-            <p className="text-sm leading-5 text-text-2">
-              Learn how to set up automated trading using GoCharting webhooks with our comprehensive
-              step-by-step guide.
-            </p>
-
             {/* Premium Notice */}
             <Alert variant="info">
               <Info />
@@ -379,24 +374,6 @@ export default function GoCharting() {
                 require GoCharting Premium Plan.
               </AlertDescription>
             </Alert>
-
-            <div className="flex gap-2 max-md:flex-col">
-              <Button asChild variant="outline" className={cn('max-md:h-11', TABLET)}>
-                <a href="/docs/gocharting_webhook_setup.md" download>
-                  Download Guide
-                </a>
-              </Button>
-              <Button asChild variant="outline" className={cn('max-md:h-11', TABLET)}>
-                <a
-                  href="https://docs.openalgo.in/trading-platform/gocharting"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  Online Docs
-                  <ExternalLink />
-                </a>
-              </Button>
-            </div>
           </NeedHelp>
         }
       />

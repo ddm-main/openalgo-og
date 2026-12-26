@@ -17,12 +17,10 @@ afterEach(() => {
 // changed entry fails. The top bar's own names are pinned in navPlace.test.
 describe('usePageTitle', () => {
   it.each([
-    ['/', 'Home | OpenAlgo'],
-    ['/faq', 'FAQ | OpenAlgo'],
+    ['/', 'Login | OpenAlgo'],
     ['/setup', 'Setup | OpenAlgo'],
     ['/login', 'Login | OpenAlgo'],
     ['/reset-password', 'Reset Password | OpenAlgo'],
-    ['/download', 'Download | OpenAlgo'],
     ['/error', 'OpenAlgo'],
     ['/rate-limited', 'OpenAlgo'],
     ['/device', 'OpenAlgo'],
@@ -98,7 +96,6 @@ describe('usePageTitle', () => {
     ['/chartink/12/configure', 'Configure Chartink | OpenAlgo'],
     ['/flow', 'Flow | OpenAlgo'],
     ['/flow/shortcuts', 'Flow Shortcuts | OpenAlgo'],
-    ['/leverage', 'Leverage | OpenAlgo'],
     ['/admin', 'Admin | OpenAlgo'],
     ['/admin/freeze', 'Freeze Qty | OpenAlgo'],
     ['/admin/holidays', 'Holidays | OpenAlgo'],

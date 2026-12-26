@@ -1,6 +1,5 @@
 import { House, LogIn } from 'lucide-react'
 import { Link } from 'react-router'
-import { QuickLinks } from '@/components/sign-in/QuickLinks'
 import { SignInFrame, SignInSplit } from '@/components/sign-in/SignInFrame'
 import { ACTION, LEAD, STATUS_CODE, STATUS_TITLE } from '@/components/sign-in/signInStyles'
 import { Button } from '@/components/ui/button'
@@ -41,8 +40,6 @@ export default function NotFound() {
                 </Link>
               </Button>
             </div>
-
-            <QuickLinks />
           </div>
         }
       />

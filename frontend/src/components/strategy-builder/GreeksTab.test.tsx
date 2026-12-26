@@ -97,7 +97,9 @@ describe('GreeksTab positional units', () => {
       <GreeksTab
         legs={[optionLeg()]}
         greeksByLeg={OPTION_GREEKS}
-        formatCurrency={makeFormatCurrency('deltaexchange')}
+        formatCurrency={
+          new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format
+        }
       />
     )
 

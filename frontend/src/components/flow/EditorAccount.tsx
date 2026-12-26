@@ -3,7 +3,7 @@
 // Analyze switch, light or dark, and the profile menu. Presentational only:
 // the editor owns every handler and passes it in unchanged.
 
-import { BarChart3, BookOpen, LogOut, Moon, Sun, Zap } from 'lucide-react'
+import { BarChart3, LogOut, Moon, Sun, Zap } from 'lucide-react'
 import type { ComponentType } from 'react'
 import { MODE_PLATE } from '@/components/layout/AccountControls'
 import { Badge } from '@/components/ui/badge'
@@ -136,17 +136,6 @@ export function EditorAccount({
               {item.label}
             </DropdownMenuItem>
           ))}
-          <DropdownMenuItem asChild>
-            <a
-              href="https://docs.openalgo.in"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex items-center gap-2"
-            >
-              <BookOpen className="size-4" />
-              Docs
-            </a>
-          </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem variant="destructive" onClick={onLogout}>
             <LogOut className="size-4" />

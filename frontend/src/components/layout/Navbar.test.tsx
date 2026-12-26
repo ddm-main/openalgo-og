@@ -5,7 +5,6 @@ import { MemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Navbar } from './Navbar'
 
-vi.mock('./UpdateBadge', () => ({ UpdateBadge: () => null }))
 
 vi.mock('@/hooks/useProfileMenuItems', () => ({
   useProfileMenuItems: () => [

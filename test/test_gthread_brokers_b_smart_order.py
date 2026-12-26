@@ -28,23 +28,9 @@ import pytest
 from utils import runtime
 
 BROKERS = [
-    "indmoney",
-    "jainamxts",
     "kotak",
-    "motilal",
-    "mstock",
-    "nubra",
-    "paytm",
-    "pocketful",
-    "rmoney",
-    "rupeezy",
-    "samco",
     "shoonya",
-    "tradejini",
-    "tradesmart",
     "upstox",
-    "wisdom",
-    "zebu",
     "zerodha",
 ]
 

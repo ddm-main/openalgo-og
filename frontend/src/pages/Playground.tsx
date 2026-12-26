@@ -1,6 +1,5 @@
 import {
   BarChart3,
-  BookOpen,
   Home,
   Key,
   LogOut,
@@ -716,17 +715,6 @@ export default function Playground() {
               {item.label}
             </DropdownMenuItem>
           ))}
-          <DropdownMenuItem asChild>
-            <a
-              href="https://docs.openalgo.in"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex items-center gap-2"
-            >
-              <BookOpen />
-              Docs
-            </a>
-          </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem variant="destructive" onClick={() => setShowLogoutDialog(true)}>
             <LogOut />

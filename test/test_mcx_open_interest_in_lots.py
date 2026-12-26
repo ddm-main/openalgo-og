@@ -18,7 +18,6 @@ from typing import Any
 
 import pytest
 
-import broker.rupeezy.mapping.exchange as rupeezy_exchange
 import broker.zerodha.mapping.mcx_contract_size as zerodha_mcx
 import services.gamma_density_service as gamma_density
 import services.oi_tracker_service as oi_tracker
@@ -77,7 +76,6 @@ class TestPriceUnitsPerLot:
 
     def test_every_adapter_reads_the_one_table(self) -> None:
         shared = mcx_contracts.MCX_QUOTATION_MULTIPLIERS
-        assert rupeezy_exchange.MCX_QUOTATION_MULTIPLIERS is shared
         assert zerodha_mcx.MCX_QUOTATION_MULTIPLIERS is shared
 
 

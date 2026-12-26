@@ -8,6 +8,7 @@ credentials below are still setdefault(), since those are only placeholders.
 """
 
 import os
+import tempfile
 
 import pytest
 
@@ -40,7 +41,9 @@ import openalgo  # noqa: E402,F401
 
 # Assigned unconditionally: test isolation must not be overridable from the
 # environment.
-os.environ["DATABASE_URL"] = "sqlite:///db/openalgo-test.db"
+# A fresh database per run keeps old broker schemas out of new test sessions.
+_test_db = tempfile.TemporaryDirectory(prefix="openalgo-tests-")
+os.environ["DATABASE_URL"] = f"sqlite:///{_test_db.name}/openalgo-test.db"
 os.environ["SANDBOX_DATABASE_URL"] = "sqlite:///db/sandbox-test.db"
 os.environ["LOGS_DATABASE_URL"] = "sqlite:///db/logs-test.db"
 os.environ["LATENCY_DATABASE_URL"] = "sqlite:///db/latency-test.db"
@@ -299,10 +302,8 @@ collect_ignore = [
     "test_broker_integration.py",
     "test_broker_protocol.py",
     "test_csrf.py",
-    "test_flattrade_protocol.py",
     "test_greeks_live.py",
     "test_http_protocol.py",
-    "test_mstock.py",
     "test_multi_option_greeks_api.py",
     "test_option_greeks_api.py",
     "test_option_symbol_api.py",

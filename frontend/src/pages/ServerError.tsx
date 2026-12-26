@@ -2,7 +2,6 @@ import { House, LogOut, TriangleAlert } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { fetchCSRFToken } from '@/api/client'
-import { QuickLinks } from '@/components/sign-in/QuickLinks'
 import { SignInFrame, SignInSplit } from '@/components/sign-in/SignInFrame'
 import { ACTION, LEAD, STATUS_CODE, STATUS_TITLE } from '@/components/sign-in/signInStyles'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
@@ -86,8 +85,6 @@ export default function ServerError() {
                 </Link>
               </Button>
             </div>
-
-            <QuickLinks />
           </div>
         }
       />

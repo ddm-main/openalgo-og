@@ -1,4 +1,4 @@
-import { BookOpen, CircleCheck, ExternalLink, Eye, EyeOff, Info, Save } from 'lucide-react'
+import { CircleCheck, Eye, EyeOff, Save } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { webClient } from '@/api/client'
 import { BackBand, PAGE, PANEL_HEADER, PANEL_NOTE } from '@/components/alerts/parts'
@@ -198,24 +198,12 @@ export default function TelegramConfig() {
         </Card>
       </div>
 
-      {/* Save Button and Documentation */}
       <div
         className={cn(
           'flex flex-col items-stretch justify-between gap-2 border-b border-line p-3 sm:flex-row sm:items-center xl:px-4',
           RULE
         )}
       >
-        <Button variant="secondary" className="max-md:h-11" asChild>
-          <a
-            href="https://docs.openalgo.in/trading-platform/telegram"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <BookOpen />
-            View Documentation
-            <ExternalLink className="text-text-3" />
-          </a>
-        </Button>
         <Button className="max-md:h-11" onClick={handleSave} disabled={isSaving}>
           <Save />
           {isSaving ? 'Saving...' : 'Save Configuration'}
@@ -238,22 +226,6 @@ function SetupGuide() {
         <CardTitle>Quick Setup Guide</CardTitle>
       </CardHeader>
       <CardContent className="space-y-4">
-        <div className="flex items-start gap-2 rounded-md border border-info/40 bg-info/16 p-3">
-          <Info className="mt-0.5 size-4 shrink-0 text-info" />
-          <p className="text-sm leading-5 text-foreground">
-            <span className="font-semibold">Need detailed instructions?</span> Visit our complete{' '}
-            <a
-              href="https://docs.openalgo.in/trading-platform/telegram"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="font-semibold underline decoration-current/45 underline-offset-4 hover:decoration-current"
-            >
-              Telegram Bot Setup Guide
-            </a>{' '}
-            for step-by-step instructions with screenshots.
-          </p>
-        </div>
-
         <div>
           <h4 className="mb-2 text-sm leading-5 font-semibold text-foreground">Quick Steps:</h4>
           <ol className="list-decimal space-y-1.5 pl-6 text-sm leading-6 text-text-2 marker:font-mono marker:text-xs marker:text-text-3">

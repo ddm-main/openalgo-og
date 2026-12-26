@@ -252,13 +252,6 @@ def _write_broker_session(values: Mapping[str, str]) -> Undo:
     return _nothing
 
 
-def _write_samco_secret(values: Mapping[str, str]) -> Undo:
-    from database.auth_db import samco_save_secret_key
-
-    samco_save_secret_key(f"{STORE_USER}-samco", values["auth.secret_api_key"])
-    return _nothing
-
-
 def _write_api_key(values: Mapping[str, str]) -> Undo:
     from database.auth_db import upsert_api_key
 
@@ -282,10 +275,10 @@ def _write_broker_keys(values: Mapping[str, str]) -> Undo:
         save_broker_keys,
     )
 
-    if get_broker_keys("samco") is not None:
-        raise RuntimeError("samco keys are already stored in the scratch world")
-    save_broker_keys("samco", {name: values[f"broker_keys.{name}"] for name in KEY_FIELDS})
-    return lambda: delete_broker_keys("samco")
+    if get_broker_keys("zerodha") is not None:
+        raise RuntimeError("zerodha keys are already stored in the scratch world")
+    save_broker_keys("zerodha", {name: values[f"broker_keys.{name}"] for name in KEY_FIELDS})
+    return lambda: delete_broker_keys("zerodha")
 
 
 def _write_alert_webhook(values: Mapping[str, str]) -> Undo:
@@ -370,7 +363,6 @@ def _write_agent_secrets(values: Mapping[str, str]) -> Undo:
 
 WRITERS: dict[str, Writer] = {
     "broker-session": _write_broker_session,
-    "samco-secret": _write_samco_secret,
     "api-key": _write_api_key,
     "owner-totp": lambda _values: _nothing,
     "flow-api-key": _write_flow_api_key,

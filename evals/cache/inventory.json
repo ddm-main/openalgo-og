@@ -31,11 +31,6 @@
    "why": "Socket.IO subscribers by session id."
   },
   {
-   "id": "broker/*/api/data.py:_WS_REGISTRY",
-   "role": "registry",
-   "why": "The live market-data websocket of each broker session."
-  },
-  {
    "id": "broker/*/api/order_api.py:_POSITION_BOOK",
    "role": "cache",
    "owner": "broker order api",
@@ -68,11 +63,6 @@
    ]
   },
   {
-   "id": "broker/*/api/rate_limiter.py:_last_call_time",
-   "role": "throttle",
-   "why": "One pacing clock per API host."
-  },
-  {
    "id": "broker/*/streaming/*_adapter.py:*WebSocketAdapter.market_cache",
    "role": "storage",
    "why": "An instance of its module's MarketDataCache; its entries are classified at MarketDataCache._cache."
@@ -88,61 +78,6 @@
    "invalidated_by": [
     ":module"
    ],
-   "crosses_processes": false
-  },
-  {
-   "id": "broker/aliceblue/api/order_api.py:_symbol_locks",
-   "role": "locks",
-   "why": "One smart-order lock per symbol, dropped when unused."
-  },
-  {
-   "id": "broker/arrow/api/data.py:_INDEX_QUOTE_NAMES",
-   "role": "cache",
-   "owner": "arrow quotes",
-   "holds": "symbols",
-   "ttl_s": null,
-   "maxsize": "index tokens only, a closed set of a few dozen",
-   "lock": null,
-   "invalidated_by": [],
-   "crosses_processes": false,
-   "why_no_invalidation": "The quote name an index answers to is a property of the broker's API, found by probing."
-  },
-  {
-   "id": "broker/coindcx/api/data.py:_option_tickers",
-   "role": "cache",
-   "owner": "coindcx quotes",
-   "holds": "market-data",
-   "ttl_s": 5.0,
-   "maxsize": 1024,
-   "lock": "intrinsic",
-   "invalidated_by": [],
-   "crosses_processes": false
-  },
-  {
-   "id": "broker/coindcx/api/data.py:_snapshots",
-   "role": "cache",
-   "owner": "coindcx quotes",
-   "holds": "market-data",
-   "ttl_s": 1.0,
-   "maxsize": 4,
-   "lock": "intrinsic",
-   "invalidated_by": [],
-   "crosses_processes": false
-  },
-  {
-   "id": "broker/coindcx/api/order_api.py:_touched_spot_markets",
-   "role": "state",
-   "why": "The spot markets this process placed orders in, so the order book and cancel all know where to look; CoinDCX lists open spot orders only per market. The record itself, not a copy."
-  },
-  {
-   "id": "broker/definedge/api/data.py:_oi_cache",
-   "role": "cache",
-   "owner": "definedge quotes",
-   "holds": "market-data",
-   "ttl_s": 60,
-   "maxsize": 4096,
-   "lock": "intrinsic",
-   "invalidated_by": [],
    "crosses_processes": false
   },
   {
@@ -207,19 +142,6 @@
    "why": "Drops a tick identical to the last one published."
   },
   {
-   "id": "broker/groww/streaming/groww_adapter.py:_GrowwMarketCache._cache",
-   "role": "cache",
-   "owner": "groww streaming adapter",
-   "holds": "market-data",
-   "ttl_s": null,
-   "maxsize": "one entry per subscribed instrument; unsubscribe drops it",
-   "lock": "self._lock",
-   "invalidated_by": [
-    ":module"
-   ],
-   "crosses_processes": false
-  },
-  {
    "id": "broker/hdfcsecurities/mapping/order_data.py:_UNDERLYING_NAME_CACHE",
    "role": "cache",
    "owner": "hdfcsecurities order mapping",
@@ -242,61 +164,6 @@
    "invalidated_by": [],
    "crosses_processes": false,
    "why_no_invalidation": "Which symbol form returns candles is a property of the broker's API."
-  },
-  {
-   "id": "broker/iiflcapital/streaming/iiflcapital_websocket.py:IiflcapitalWebSocket._oi_cache",
-   "role": "cache",
-   "owner": "iiflcapital streaming",
-   "holds": "market-data",
-   "ttl_s": null,
-   "maxsize": "one entry per subscribed instrument; unsubscribe drops it",
-   "lock": null,
-   "invalidated_by": [
-    {
-     "by": "broker/iiflcapital/streaming/iiflcapital_websocket.py:IiflcapitalWebSocket.unsubscribe_instruments"
-    }
-   ],
-   "crosses_processes": false
-  },
-  {
-   "id": "broker/indmoney/api/data.py:_BAD_SCRIP_CODES",
-   "role": "cache",
-   "owner": "indmoney quotes",
-   "holds": "external",
-   "ttl_s": 300,
-   "maxsize": null,
-   "lock": "_bad_scrip_lock",
-   "invalidated_by": [
-    ":module"
-   ],
-   "crosses_processes": false
-  },
-  {
-   "id": "broker/indmoney/api/rate_limiter.py:_daily",
-   "role": "throttle",
-   "why": "Daily request counts per bucket."
-  },
-  {
-   "id": "broker/indmoney/api/rate_limiter.py:_next_free",
-   "role": "throttle",
-   "why": "When each bucket may send its next request."
-  },
-  {
-   "id": "broker/indmoney/streaming/indmoney_order_adapter.py:_ID_CACHE",
-   "role": "cache",
-   "owner": "indmoney order stream",
-   "holds": "derived",
-   "ttl_s": 86400,
-   "maxsize": 4096,
-   "lock": "_ID_CACHE_LOCK",
-   "invalidated_by": [],
-   "crosses_processes": false,
-   "why_no_invalidation": "An order id's canonical form never changes."
-  },
-  {
-   "id": "broker/indmoney/streaming/indmoney_order_adapter.py:_id_refresh_attempts",
-   "role": "throttle",
-   "why": "When each unknown order id last caused an order book refresh."
   },
   {
    "id": "broker/kotak/api/order_api.py:_holding_cost_cache",
@@ -348,46 +215,6 @@
     ":module"
    ],
    "crosses_processes": false
-  },
-  {
-   "id": "broker/nubra/api/market_data_v2.py:_open_interest",
-   "role": "cache",
-   "owner": "nubra quotes",
-   "holds": "market-data",
-   "ttl_s": 30,
-   "maxsize": 20000,
-   "lock": "intrinsic",
-   "invalidated_by": [],
-   "crosses_processes": false
-  },
-  {
-   "id": "broker/samco/streaming/samco_adapter.py:SamcoWebSocketAdapter._index_listing_cache",
-   "role": "cache",
-   "owner": "samco streaming",
-   "holds": "symbols",
-   "ttl_s": null,
-   "maxsize": "index symbols only, a closed set",
-   "lock": null,
-   "invalidated_by": [],
-   "crosses_processes": false,
-   "why_no_invalidation": "An index's listing id is fixed by the exchange."
-  },
-  {
-   "id": "broker/tradesmart/api/data.py:_REGISTRY",
-   "role": "registry",
-   "why": "The live quote stream of each bearer token."
-  },
-  {
-   "id": "broker/tradesmart/api/data.py:_index_tsym_cache",
-   "role": "cache",
-   "owner": "tradesmart history",
-   "holds": "symbols",
-   "ttl_s": 86400,
-   "maxsize": 64,
-   "lock": "intrinsic",
-   "invalidated_by": [],
-   "crosses_processes": false,
-   "why_no_invalidation": "An index's chart name changes only when the broker renames it; a day's TTL covers that."
   },
   {
    "id": "broker/zerodha/api/gtt_api.py:_CANCELLED",

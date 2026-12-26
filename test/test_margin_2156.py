@@ -1,15 +1,4 @@
-"""
-Issue #2156: margin calculator mismatch for basket orders.
-
-Flattrade: GetBasketMargin's marginusedtrade is the account's margin after the
-trade, so it includes margin already in use. The basket's own post-trade
-margin (Flattrade web, "Include existing margin" unticked) is
-marginusedtrade - Limits.marginused.
-
-Kotak: check-margin's reqdMrgn is ordMrgn + mrgnUsd (margin already used), so
-the order's own margin is ordMrgn. A basket with a failed leg returned
-"success" with the failed legs left out — all zeros when every leg failed.
-"""
+"""Regression tests for Kotak basket and single-leg margin handling."""
 
 import json
 import os
@@ -17,12 +6,6 @@ import sys
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
-from broker.flattrade.mapping.margin_data import (  # noqa: E402
-    parse_limits_margin_used,
-)
-from broker.flattrade.mapping.margin_data import (
-    parse_margin_response as flattrade_parse,
-)
 from broker.kotak.mapping.margin_data import (  # noqa: E402
     parse_batch_margin_response,
 )
@@ -30,45 +13,6 @@ from broker.kotak.mapping.margin_data import (
     parse_margin_response as kotak_parse,
 )
 
-# ---------------------------------------------------------------- Flattrade
-
-
-def test_flattrade_subtracts_margin_already_in_use():
-    # Issue figures: web basket shows Post Trade Margin 178201.58 with
-    # "Include existing margin" unticked.
-    response = {"stat": "Ok", "marginused": "324330.00", "marginusedtrade": "186778.30"}
-    result = flattrade_parse(response, existing_margin_used=8576.72)
-    assert result["status"] == "success"
-    assert result["data"]["total_margin_required"] == 178201.58
-
-
-def test_flattrade_with_nothing_in_use_reports_marginusedtrade():
-    response = {"stat": "Ok", "marginused": "315753.18", "marginusedtrade": "178201.58"}
-    assert flattrade_parse(response)["data"]["total_margin_required"] == 178201.58
-
-
-def test_flattrade_missing_post_trade_margin_is_an_error_not_naked_margin():
-    result = flattrade_parse({"stat": "Ok", "marginused": "315753.18"})
-    assert result["status"] == "error"
-
-
-def test_flattrade_rejection_keeps_broker_reason():
-    result = flattrade_parse({"stat": "Not_Ok", "emsg": "Session Expired"})
-    assert result == {"status": "error", "message": "Session Expired"}
-
-
-def test_flattrade_limits_without_marginused_means_zero_in_use():
-    # Noren omits zero-valued fields.
-    assert parse_limits_margin_used({"stat": "Ok", "cash": "500000.00"}) == 0.0
-    assert parse_limits_margin_used({"stat": "Ok", "marginused": "8576.72"}) == 8576.72
-
-
-def test_flattrade_failed_limits_is_reported_as_unknown():
-    assert parse_limits_margin_used({"stat": "Not_Ok", "emsg": "Session Expired"}) is None
-    assert parse_limits_margin_used(None) is None
-
-
-# HTTP status each broker handed margin_service on the last run.
 _STATUS = {}
 
 
@@ -90,65 +34,6 @@ class _Client:
     def post(self, url, headers=None, content=None):
         self.urls.append(url)
         return _Resp(self.replies[url.rsplit("/", 1)[-1]])
-
-
-def _run_flattrade(monkeypatch, replies):
-    from broker.flattrade.api import funds, margin_api
-
-    client = _Client(replies)
-    monkeypatch.setenv("BROKER_API_KEY", "FZ00000:::secret")
-    monkeypatch.setattr(margin_api, "get_httpx_client", lambda: client)
-    monkeypatch.setattr(funds, "get_httpx_client", lambda: client)
-    monkeypatch.setattr(margin_api.DATA_LIMITER, "acquire", lambda: None)
-    monkeypatch.setattr(funds.DATA_LIMITER, "acquire", lambda: None)
-    monkeypatch.setattr(
-        margin_api,
-        "transform_margin_positions",
-        lambda positions, userid, auth_token=None: {"uid": userid, "tsym": "X", "basketlists": []},
-    )
-    response, result = margin_api.calculate_margin_api([{}], "token")
-    _STATUS["flattrade"] = response.status_code
-    return client, result
-
-
-def test_flattrade_api_subtracts_limits_marginused(monkeypatch):
-    client, result = _run_flattrade(
-        monkeypatch,
-        {
-            "GetBasketMargin": {
-                "stat": "Ok",
-                "marginused": "324330.00",
-                "marginusedtrade": "186778.30",
-            },
-            "Limits": {"stat": "Ok", "marginused": "8576.72"},
-        },
-    )
-    assert result["data"]["total_margin_required"] == 178201.58
-    assert [u.rsplit("/", 1)[-1] for u in client.urls] == ["GetBasketMargin", "Limits"]
-
-
-def test_flattrade_api_fails_when_limits_fails(monkeypatch):
-    _, result = _run_flattrade(
-        monkeypatch,
-        {
-            "GetBasketMargin": {"stat": "Ok", "marginusedtrade": "186778.30"},
-            "Limits": {"stat": "Not_Ok", "emsg": "Session Expired"},
-        },
-    )
-    assert result["status"] == "error"
-    assert "Session Expired" in result["message"]
-
-
-def test_flattrade_api_skips_limits_when_basket_rejected(monkeypatch):
-    client, result = _run_flattrade(
-        monkeypatch,
-        {"GetBasketMargin": {"stat": "Not_Ok", "emsg": "Invalid Input"}},
-    )
-    assert result == {"status": "error", "message": "Invalid Input"}
-    assert len(client.urls) == 1
-
-
-# -------------------------------------------------------------------- Kotak
 
 
 def test_kotak_reports_order_margin_not_required_margin():
@@ -288,105 +173,6 @@ def test_kotak_unknown_symbol_fails_the_basket(monkeypatch):
     assert result["status"] == "error"
     assert "SILVER29DEC26151000CE (MCX)" in result["message"]
     assert "SILVER27NOV26151000CE" not in result["message"]
-
-
-def test_flattrade_unknown_symbol_fails_the_basket(monkeypatch):
-    import pytest
-
-    from broker.flattrade.mapping import margin_data
-
-    monkeypatch.setattr(
-        margin_data, "get_br_symbol", lambda symbol, exchange: symbol if "NOV26" in symbol else None
-    )
-    monkeypatch.setattr(margin_data, "_apply_mpp", lambda position, auth_token: ("LMT", "100"))
-    with pytest.raises(margin_data.MarginLegUnresolved, match="SILVER29DEC26151000CE"):
-        margin_data.transform_margin_positions(_LEGS, "FZ00000")
-
-
-def test_flattrade_api_reports_unknown_symbol(monkeypatch):
-    from broker.flattrade.api import margin_api
-
-    def _raise(positions, userid, auth_token=None):
-        raise margin_api.MarginLegUnresolved("Symbol not found: X (MCX).")
-
-    monkeypatch.setenv("BROKER_API_KEY", "FZ00000:::secret")
-    monkeypatch.setattr(margin_api, "transform_margin_positions", _raise)
-    response, result = margin_api.calculate_margin_api(_LEGS, "token")
-    assert response.status_code == 400
-    assert result == {"status": "error", "message": "Symbol not found: X (MCX)."}
-
-
-# ------------------------------------------- PR #2436 review (cubic) follow-up
-# margin_service treats HTTP 200 as success (services/margin_service.py), so
-# every error result must reach it with a non-200 status.
-
-
-def test_flattrade_failed_limits_is_not_reported_as_http_200(monkeypatch):
-    _, result = _run_flattrade(
-        monkeypatch,
-        {
-            "GetBasketMargin": {"stat": "Ok", "marginusedtrade": "186778.30"},
-            "Limits": {"stat": "Not_Ok", "emsg": "Session Expired"},
-        },
-    )
-    assert result["status"] == "error"
-    assert _STATUS["flattrade"] == 500
-
-
-def test_flattrade_rejected_basket_is_not_reported_as_http_200(monkeypatch):
-    _, result = _run_flattrade(
-        monkeypatch, {"GetBasketMargin": {"stat": "Not_Ok", "emsg": "Invalid Input"}}
-    )
-    assert result["status"] == "error"
-    assert _STATUS["flattrade"] == 500
-
-
-def test_flattrade_malformed_reply_is_not_reported_as_http_200(monkeypatch):
-    _, result = _run_flattrade(
-        monkeypatch,
-        {
-            "GetBasketMargin": {"stat": "Ok", "marginused": "315753.18"},
-            "Limits": {"stat": "Ok", "marginused": "0.00"},
-        },
-    )
-    assert result["status"] == "error"
-    assert _STATUS["flattrade"] == 500
-
-
-def test_flattrade_success_keeps_http_200(monkeypatch):
-    _, result = _run_flattrade(
-        monkeypatch,
-        {
-            "GetBasketMargin": {"stat": "Ok", "marginusedtrade": "186778.30"},
-            "Limits": {"stat": "Ok", "marginused": "8576.72"},
-        },
-    )
-    assert result["status"] == "success"
-    assert _STATUS["flattrade"] == 200
-
-
-def test_flattrade_busy_limits_call_reaches_margin_service(monkeypatch):
-    import pytest
-
-    from broker.flattrade.api import funds, margin_api
-    from utils.broker_backpressure import BrokerBusyError
-
-    client = _Client({"GetBasketMargin": {"stat": "Ok", "marginusedtrade": "186778.30"}})
-    monkeypatch.setenv("BROKER_API_KEY", "FZ00000:::secret")
-    monkeypatch.setattr(margin_api, "get_httpx_client", lambda: client)
-    monkeypatch.setattr(margin_api.DATA_LIMITER, "acquire", lambda: None)
-    monkeypatch.setattr(
-        margin_api,
-        "transform_margin_positions",
-        lambda positions, userid, auth_token=None: {"uid": userid, "tsym": "X", "basketlists": []},
-    )
-
-    def _busy(*args, **kwargs):
-        raise BrokerBusyError("busy")
-
-    monkeypatch.setattr(margin_api, "fetch_data", _busy)
-    with pytest.raises(BrokerBusyError):
-        margin_api.calculate_margin_api([{}], "token")
 
 
 def test_kotak_failed_leg_is_not_reported_as_http_200(monkeypatch):

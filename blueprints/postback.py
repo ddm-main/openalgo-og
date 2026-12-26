@@ -46,7 +46,7 @@ logger = get_logger(__name__)
 
 postback_bp = Blueprint("postback_bp", __name__, url_prefix="/postback")
 
-SUPPORTED_BROKERS = {"zerodha", "dhan", "fyers", "upstox", "angel", "aliceblue"}
+SUPPORTED_BROKERS = {"zerodha", "dhan", "fyers", "upstox", "angel"}
 
 #: Brokers whose postbacks prove their sender. A broker belongs here only when
 #: its payload carries something a stranger cannot produce (a signature made
@@ -266,45 +266,12 @@ def _normalize_angel(data: dict) -> dict | None:
     }
 
 
-def _normalize_aliceblue(data: dict) -> dict | None:
-    from broker.aliceblue.streaming.aliceblue_order_adapter import (
-        _ACTION_MAP,
-        _PRICETYPE_MAP,
-        _STATUS_MAP,
-    )
-
-    if not data.get("norenordno"):
-        return None
-    raw_status = str(data.get("status", "")).strip().lower()
-    order_status = _STATUS_MAP.get(raw_status, raw_status or "open")
-    qty = int(data.get("qty") or 0)
-    fillshares = int(data.get("fillshares") or 0)
-    exchange = data.get("exch", "")
-    return {
-        "orderid": data.get("norenordno", ""),
-        "symbol": to_openalgo_symbol(data.get("tsym", ""), exchange),
-        "exchange": exchange,
-        "action": _ACTION_MAP.get(data.get("trantype", ""), data.get("trantype", "")),
-        "quantity": qty,
-        "price": float(data.get("prc") or 0),
-        "trigger_price": float(data.get("trgprc") or 0),
-        "pricetype": _PRICETYPE_MAP.get(data.get("prctyp", ""), data.get("prctyp", "")),
-        "product": data.get("pcode", ""),
-        "order_status": order_status,
-        "filled_quantity": fillshares,
-        "pending_quantity": max(qty - fillshares, 0),
-        "average_price": float(data.get("avgprc") or 0),
-        "rejection_reason": data.get("rejreason", "") if order_status == "rejected" else "",
-    }
-
-
 _NORMALIZERS = {
     "zerodha": _normalize_zerodha,
     "dhan": _normalize_dhan,
     "fyers": _normalize_fyers,
     "upstox": _normalize_upstox,
     "angel": _normalize_angel,
-    "aliceblue": _normalize_aliceblue,
 }
 
 

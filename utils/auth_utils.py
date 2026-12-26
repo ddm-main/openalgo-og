@@ -23,7 +23,6 @@ from database.master_contract_status_db import (
     update_status,
 )
 from utils import real_threading
-from utils.constants import CRYPTO_BROKERS
 from utils.db_sessions import releases_scoped_sessions
 from utils.logging import get_logger
 from utils.session import get_session_expiry_time, mark_signed_in, set_session_login_time
@@ -44,28 +43,14 @@ def get_master_contract_cutoff(broker: str):
         Timezone: IST.  The Indian exchanges publish a complete symbol list once
         daily before market open; 08:00 IST is a safe cache boundary.
 
-    Crypto brokers (CRYPTO_BROKERS):
-        Reads CRYPTO_MASTER_CONTRACT_CUTOFF_TIME (default "00:00").
-        Timezone: UTC.  Crypto markets run 24/7 on UTC; new expiry series can
-        appear at any time.  The default "00:00" UTC means: cache is valid for
-        the current UTC calendar day — the first login of each UTC day fetches
-        fresh data, subsequent logins reuse it.
-
     Returns:
         tuple: (hour: int, minute: int, tz: tzinfo)
     """
-    if broker.lower() in CRYPTO_BROKERS:
-        env_val = os.getenv("CRYPTO_MASTER_CONTRACT_CUTOFF_TIME", "00:00")
-        default = (0, 0)
-        env_name = "CRYPTO_MASTER_CONTRACT_CUTOFF_TIME"
-        tz = UTC
-        tz_label = "UTC"
-    else:
-        env_val = os.getenv("MASTER_CONTRACT_CUTOFF_TIME", "08:00")
-        default = (8, 0)
-        env_name = "MASTER_CONTRACT_CUTOFF_TIME"
-        tz = IST
-        tz_label = "IST"
+    env_name = "MASTER_CONTRACT_CUTOFF_TIME"
+    env_val = os.getenv(env_name, "08:00")
+    default = (8, 0)
+    tz = IST
+    tz_label = "IST"
 
     try:
         parts = env_val.split(":")

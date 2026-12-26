@@ -18,11 +18,6 @@ browser that started it brings the nonce back in its session, or when the
 answer carries the state the server generated. Every pending login is used once
 (a delete only one caller can win) and lasts ten minutes.
 
-The XTS broker CompositEdge posts their answer from their own
-site, and a cross-site POST never carries the session cookie (SameSite=Lax), so
-for them the state rides on the return address, as OpenAlgo Desktop does.
-Before this, any such post logged in whoever sent it, with no password. Every
-other broker's address is exactly the one the login page built before.
 """
 
 import re
@@ -39,59 +34,8 @@ from database.broker_keys_db import (
     record_login_state,
 )
 
-#: Brokers that post their answer to the callback from the broker's own site.
-#: Every other POST to a callback comes from OpenAlgo's own login form. IIFL
-#: Capital's callback reads its answer from a GET or a POST.
-BROKER_SITE_POST_BROKERS = frozenset({"compositedge", "iiflcapital"})
-
-#: Brokers whose sign-in starts at the callback route: the form brokers, whose
-#: callback shows the login form, and those whose sign-in address the callback
-#: builds itself.
-CALLBACK_START_BROKERS = frozenset(
-    {
-        "fivepaisa",
-        "fivepaisaxts",
-        "aliceblue",
-        "angel",
-        "mstock",
-        "indmoney",
-        "coindcx",
-        "deltaexchange",
-        "jainamxts",
-        "dhan_sandbox",
-        "definedge",
-        "firstock",
-        "samco",
-        "motilal",
-        "nubra",
-        "groww",
-        "sahi",
-        "ibulls",
-        "iifl",
-        "kotak",
-        "shoonya",
-        "tradejini",
-        "tradesmart",
-        "wisdom",
-        "zebu",
-        "iiflcapital",
-        "rmoney",
-    }
-)
-
-#: Brokers that bring back a state the server generates, so the answer can be
-#: checked against it even without the cookie. The XTS pair and IIFL Capital
-#: carry it on the return address, Zerodha in its redirect_params, and the
-#: others echo the OAuth state parameter. Their answer must carry the state of
-#: the login it belongs to: the browser's marker alone proves only that some
-#: login was started, not that this code belongs to it.
-STATE_BROKERS = frozenset(
-    {"fyers", "pocketful", "compositedge", "iiflcapital", "zerodha", "upstox", "paytm"}
-)
-
-#: The state brokers whose login starts with a GET to the callback, before
-#: any state exists: the callback builds their sign-in address itself.
-_STATE_CALLBACK_START_BROKERS = frozenset({"iiflcapital"})
+CALLBACK_START_BROKERS = frozenset({"angel", "dhan_sandbox", "kotak", "shoonya"})
+STATE_BROKERS = frozenset({"fyers", "zerodha", "upstox"})
 
 _SESSION_KEY = "broker_login"
 _SAFE_URL_VALUE = re.compile(r"[A-Za-z0-9._~:/-]+")
@@ -150,12 +94,6 @@ def login_url(keys, state):
 
     key = _url_value(keys.api_key)
     redirect = _url_value(keys.redirect_url)
-    if broker == "compositedge":
-        return xts_login_url(broker, keys.api_key, keys.redirect_url, state)
-    if broker == "flattrade":
-        parts = (keys.api_key or "").split(":::")
-        app_key = _url_value(parts[1] if len(parts) > 1 else keys.api_key)
-        return f"https://auth.flattrade.in/?app_key={app_key}"
     if broker == "fyers":
         return (
             f"https://api-t1.fyers.in/api/v3/generate-authcode?client_id={key}"
@@ -172,54 +110,11 @@ def login_url(keys, state):
         return (
             f"https://kite.zerodha.com/connect/login?v=3&api_key={key}&redirect_params={params}"
         )
-    if broker == "nuvama":
-        # Nuvama returns to the redirect URL registered for the API key with
-        # request_id; its sign-in address takes no state.
-        return f"https://www.nuvamawealth.com/api-connect/login?api_key={key}"
-    if broker == "arrow":
-        return f"https://app.arrow.trade/app/login?appID={key}"
-    if broker == "rupeezy":
-        return f"https://flow.rupeezy.in?applicationId={key}"
     if broker == "hdfcsecurities":
         return f"https://developer.hdfcsec.com/oapi/v1/login?api_key={key}"
     if broker == "hdfcsky":
         return f"https://developer.hdfcsky.com/oapi/v1/login?api_key={key}"
-    if broker == "paytm":
-        return f"https://login.paytmmoney.com/merchant-login?apiKey={key}&state={state}"
-    if broker == "pocketful":
-        # The OAuth 2.0 sign-in on Pocketful's API host, as Pocketful's own
-        # developer portal opens it (broker/pocketful/api/auth_api.py).
-        from broker.pocketful.api.auth_api import AUTHORIZE_URL, SCOPE
-
-        scope = quote(SCOPE, safe="")
-        return (
-            f"{AUTHORIZE_URL}?client_id={key}&redirect_uri={redirect}"
-            f"&response_type=code&scope={scope}&state={state}"
-        )
-    return f"/{broker}/callback"
-
-
-def xts_login_url(broker, api_key, redirect_url, state):
-    """The XTS third-party sign-in address, with the state on the return address.
-
-    The broker posts the session back to the return address it was given, so
-    the state rides there (encoded once, as OpenAlgo Desktop sends it).
-    """
-    base = "https://xts.compositedge.com/interactive"
-    return_url = quote(f"{redirect_url}?state={state}", safe="")
-    return f"{base}/thirdparty?appKey={quote(api_key or '', safe='')}&returnURL={return_url}"
-
-
-def state_for(broker):
-    """The state of this browser's pending login for a broker, starting one if needed.
-
-    For the sign-ins the callback builds itself (IIFL Capital), which
-    carry the state on their return address. Call inside a request.
-    """
-    marker = _marker(broker)
-    if marker and marker.get("state") and find_login_state(broker, nonce=marker["nonce"]):
-        return marker["state"]
-    return _open_login(broker)
+    raise BrokerLoginRefused(broker)
 
 
 def start_broker_login(keys):
@@ -237,11 +132,6 @@ def start_broker_login(keys):
         BrokerLoginRefused: When the login could not be recorded.
     """
     return login_url(keys, _open_login(keys.broker))
-
-
-def is_broker_site_post(broker, method):
-    """Whether a POST to a callback is the broker's own answer, not our form."""
-    return method == "POST" and broker in BROKER_SITE_POST_BROKERS
 
 
 def has_pending_login(broker, state=None):
@@ -264,8 +154,7 @@ def has_pending_login(broker, state=None):
     if broker in STATE_BROKERS:
         if state:
             return find_login_state(broker, state=state) is not None
-        if broker not in _STATE_CALLBACK_START_BROKERS:
-            return False
+        return False
     marker = _marker(broker)
     return bool(marker) and find_login_state(broker, nonce=marker["nonce"]) is not None
 

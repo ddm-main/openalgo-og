@@ -1,4 +1,4 @@
-import { ArrowLeft, CircleAlert, ExternalLink, Shield, TriangleAlert } from 'lucide-react'
+import { ArrowLeft, CircleAlert, Shield, TriangleAlert } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { fetchCSRFToken } from '@/api/client'
@@ -11,7 +11,6 @@ import {
   FIELD,
   FIELD_STACK,
   FORM_STACK,
-  LEAD,
 } from '@/components/sign-in/signInStyles'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -46,38 +45,6 @@ interface BrokerConfig {
 
 // Broker-specific field configurations
 const brokerFields: Record<string, BrokerConfig> = {
-  fivepaisa: {
-    fields: [
-      {
-        name: 'userid',
-        label: 'Client ID / Mobile No',
-        type: 'text',
-        placeholder: 'Enter Client ID or Mobile Number',
-      },
-      { name: 'pin', label: 'PIN', type: 'password', placeholder: 'Enter your PIN' },
-      {
-        name: 'totp',
-        label: 'TOTP',
-        type: 'password',
-        placeholder: 'Enter 6-digit TOTP',
-        maxLength: 6,
-        pattern: '[0-9]{6}',
-        inputMode: 'numeric',
-      },
-    ],
-    callbackUrl: '/fivepaisa/callback',
-  },
-  aliceblue: {
-    fields: [
-      {
-        name: 'userid',
-        label: 'User ID',
-        type: 'text',
-        placeholder: 'Enter your User ID (alphanumeric)',
-      },
-    ],
-    callbackUrl: '/aliceblue/callback',
-  },
   angel: {
     fields: [
       { name: 'userid', label: 'Client ID', type: 'text', placeholder: 'Enter your Client ID' },
@@ -94,61 +61,6 @@ const brokerFields: Record<string, BrokerConfig> = {
       },
     ],
     callbackUrl: '/angel/callback',
-  },
-  definedge: {
-    fields: [
-      {
-        name: 'otp',
-        label: 'OTP',
-        type: 'password',
-        placeholder: 'Enter OTP sent to your registered mobile/email',
-        inputMode: 'numeric',
-        hint: 'OTP has been sent to your registered mobile/email',
-      },
-    ],
-    callbackUrl: '/definedge/callback',
-  },
-  firstock: {
-    fields: [
-      { name: 'userid', label: 'User ID', type: 'text', placeholder: 'Enter your User ID' },
-      { name: 'password', label: 'Password', type: 'password', placeholder: 'Enter your Password' },
-      {
-        name: 'totp',
-        label: 'TOTP',
-        type: 'password',
-        placeholder: 'Enter 6-digit TOTP',
-        maxLength: 6,
-        pattern: '[0-9]{6}',
-        inputMode: 'numeric',
-        hint: 'Get TOTP from your authenticator app',
-      },
-    ],
-    callbackUrl: '/firstock/callback',
-  },
-  indmoney: {
-    fields: [
-      {
-        name: 'mpin',
-        label: 'MPIN',
-        type: 'password',
-        placeholder: 'Enter your account MPIN',
-        inputMode: 'numeric',
-        hint: 'The MPIN you use to log in to INDstocks',
-      },
-      {
-        name: 'totp',
-        label: 'TOTP Code',
-        type: 'text',
-        placeholder: 'Enter 6-digit TOTP',
-        maxLength: 6,
-        pattern: '[0-9]{6}',
-        inputMode: 'numeric',
-        hint: 'Get TOTP from your authenticator app. Use a fresh code - a code that has already been submitted will be rejected.',
-      },
-    ],
-    callbackUrl: '/indmoney/callback',
-    warning:
-      'Set up TOTP once at indstocks.com > API Trading > Access Tokens, and put the Client ID shown there in BROKER_API_KEY. Token generation is limited to 1 request per 60 seconds, and 5 wrong codes in 15 minutes locks it for 15 minutes.',
   },
   kotak: {
     fields: [
@@ -186,74 +98,6 @@ const brokerFields: Record<string, BrokerConfig> = {
     warning:
       'Make sure TOTP is registered in your Kotak NEO mobile app. Go to Settings > Security > Enable TOTP.',
   },
-  motilal: {
-    fields: [
-      { name: 'userid', label: 'User ID', type: 'text', placeholder: 'Enter your User ID' },
-      { name: 'password', label: 'Password', type: 'password', placeholder: 'Enter your Password' },
-      {
-        name: 'dob',
-        label: 'Date of Birth',
-        type: 'text',
-        placeholder: 'DD/MM/YYYY',
-        hint: 'Format: DD/MM/YYYY',
-      },
-      {
-        name: 'totp',
-        label: 'TOTP',
-        type: 'password',
-        placeholder: 'Enter TOTP (optional)',
-        maxLength: 6,
-        optional: true,
-        hint: 'Leave blank to receive OTP via SMS/Email',
-      },
-    ],
-    callbackUrl: '/motilal/callback',
-  },
-  mstock: {
-    fields: [
-      { name: 'password', label: 'Password', type: 'password', placeholder: 'Enter your Password' },
-      {
-        name: 'totp',
-        label: 'TOTP',
-        type: 'text',
-        placeholder: 'Enter 6-digit TOTP',
-        maxLength: 6,
-        pattern: '[0-9]{6}',
-        inputMode: 'numeric',
-      },
-    ],
-    callbackUrl: '/mstock/callback',
-  },
-  nubra: {
-    fields: [
-      {
-        name: 'otp',
-        label: 'OTP',
-        type: 'text',
-        placeholder: 'Enter 6-digit OTP',
-        maxLength: 6,
-        pattern: '[0-9]{6}',
-        inputMode: 'numeric',
-        hint: 'An OTP has been sent to your registered mobile number. For a new code, start the Nubra login again from the broker page.',
-      },
-    ],
-    callbackUrl: '/nubra/callback',
-  },
-  samco: {
-    fields: [
-      {
-        name: 'yob',
-        label: 'Year of Birth',
-        type: 'text',
-        placeholder: 'YYYY',
-        maxLength: 4,
-        pattern: '[0-9]{4}',
-        inputMode: 'numeric',
-        hint: 'Client ID and Password are configured in environment',
-      },
-    ],
-    callbackUrl: '/samco/callback',
-  },
   shoonya: {
     fields: [
       { name: 'userid', label: 'User ID', type: 'text', placeholder: 'Enter your User ID' },
@@ -270,56 +114,6 @@ const brokerFields: Record<string, BrokerConfig> = {
       },
     ],
     callbackUrl: '/shoonya/callback',
-  },
-  sahi: {
-    fields: [
-      {
-        name: 'totp',
-        label: 'TOTP code',
-        type: 'text',
-        placeholder: 'Enter 6-digit TOTP',
-        maxLength: 6,
-        pattern: '[0-9]{6}',
-        inputMode: 'numeric',
-        hint: 'For a TOTP key, the code your authenticator app shows. Leave it blank for a Regular key you approved in the Sahi API Dashboard today.',
-        optional: true,
-      },
-    ],
-    callbackUrl: '/sahi/callback',
-  },
-  tradejini: {
-    fields: [
-      {
-        name: 'password',
-        label: 'PIN',
-        type: 'password',
-        placeholder: 'Enter your login PIN',
-        hint: 'The PIN you use to log in to CubePlus, not your account password',
-      },
-      {
-        name: 'twofa',
-        label: '2FA Code / TOTP',
-        type: 'text',
-        placeholder: 'Enter your 2FA code or TOTP',
-        hint: 'You can get TOTP from Tradejini web app under Profile > Security',
-      },
-    ],
-    callbackUrl: '/tradejini/callback',
-    hiddenFields: { twofatype: 'totp' },
-  },
-  zebu: {
-    fields: [
-      { name: 'userid', label: 'User ID', type: 'text', placeholder: 'Enter your User ID' },
-      { name: 'password', label: 'Password', type: 'password', placeholder: 'Enter your Password' },
-      {
-        name: 'totp',
-        label: 'TOTP / DOB / PAN',
-        type: 'password',
-        placeholder: 'Enter TOTP (6 digits), DOB (DDMMYYYY), or PAN',
-        hint: 'Enter 6-digit TOTP, Date of Birth (DDMMYYYY), or PAN number',
-      },
-    ],
-    callbackUrl: '/zebu/callback',
   },
   default: {
     fields: [
@@ -339,22 +133,9 @@ const brokerFields: Record<string, BrokerConfig> = {
 }
 
 const brokerNames: Record<string, string> = {
-  fivepaisa: '5Paisa',
-  '5paisa': '5Paisa',
-  aliceblue: 'AliceBlue',
   angel: 'Angel One',
-  definedge: 'Definedge Securities',
-  firstock: 'Firstock',
-  indmoney: 'IndMoney (INDstocks)',
   kotak: 'Kotak NEO',
-  motilal: 'Motilal Oswal',
-  mstock: 'MStock',
-  nubra: 'Nubra (Nuvama)',
-  sahi: 'Sahi',
-  samco: 'Samco',
   shoonya: 'Shoonya',
-  tradejini: 'Tradejini',
-  zebu: 'Zebu',
 }
 
 /** A link in the footer line: 44 tall on touch widths. */
@@ -369,15 +150,8 @@ export default function BrokerTOTP() {
   const [error, setError] = useState<string | null>(null)
   const [formData, setFormData] = useState<Record<string, string>>({})
 
-  // Normalize broker name (handle 5paisa -> fivepaisa)
-  const normalizedBroker = broker === '5paisa' ? 'fivepaisa' : broker
-  const config =
-    normalizedBroker && brokerFields[normalizedBroker]
-      ? brokerFields[normalizedBroker]
-      : brokerFields.default
-  const brokerName = broker
-    ? brokerNames[broker] || brokerNames[normalizedBroker || ''] || broker
-    : 'Broker'
+  const config = (broker && brokerFields[broker]) || brokerFields.default
+  const brokerName = broker ? brokerNames[broker] || broker : 'Broker'
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -385,7 +159,7 @@ export default function BrokerTOTP() {
     setError(null)
 
     // Validate broker parameter
-    if (!broker && !normalizedBroker) {
+    if (!broker) {
       setError('Invalid broker selected.')
       setIsLoading(false)
       return
@@ -408,7 +182,7 @@ export default function BrokerTOTP() {
       // Add form fields
       Object.entries(formData).forEach(([key, value]) => {
         // Special handling for Kotak mobile - add +91 prefix
-        if (normalizedBroker === 'kotak' && key === 'mobile') {
+        if (broker === 'kotak' && key === 'mobile') {
           form.append(key, `+91${value.trim()}`)
         } else {
           form.append(key, value.trim())
@@ -494,7 +268,6 @@ export default function BrokerTOTP() {
                 <MarkTile icon={Shield} />
                 <PlateTitle as="div">{brokerName} Login</PlateTitle>
               </div>
-              <p className={LEAD}>Enter your credentials to authenticate with {brokerName}</p>
             </div>
           </div>
         }
@@ -577,23 +350,11 @@ export default function BrokerTOTP() {
             </form>
 
             <div className="flex flex-col gap-3 text-sm leading-5">
-              <p className="text-xs leading-4 text-text-3">
-                Your credentials are securely transmitted and encrypted.
-              </p>
               <div className="flex flex-wrap items-center gap-x-4 gap-y-0">
                 <Link to="/broker" className={FOOTER_LINK}>
                   <ArrowLeft aria-hidden="true" className="size-3.5" />
                   Back to Broker Selection
                 </Link>
-                <a
-                  href="https://docs.openalgo.in"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className={FOOTER_LINK}
-                >
-                  Documentation
-                  <ExternalLink aria-hidden="true" className="size-3.5" />
-                </a>
                 <BrokerAuthSignOut className="h-11 md:h-auto" />
               </div>
             </div>
