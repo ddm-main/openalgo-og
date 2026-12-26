@@ -161,7 +161,6 @@ def test_ngrok_publishes_the_gateway_and_never_openalgo(app, monkeypatch):
 
     tunnels = _Tunnels()
     monkeypatch.setattr(pyngrok, "ngrok", tunnels)
-    monkeypatch.setattr("time.sleep", lambda seconds: None)
     monkeypatch.setattr(ngrok_manager, "_ngrok_tunnel", None)
     monkeypatch.setenv("NGROK_ALLOW", "TRUE")
     monkeypatch.setenv("WEBHOOK_URL", "https://mine.ngrok-free.dev")
@@ -180,7 +179,6 @@ def test_no_tunnel_opens_when_the_gateway_cannot_start(app, monkeypatch):
 
     tunnels = _Tunnels()
     monkeypatch.setattr(pyngrok, "ngrok", tunnels)
-    monkeypatch.setattr("time.sleep", lambda seconds: None)
     monkeypatch.setenv("NGROK_ALLOW", "TRUE")
     monkeypatch.setenv("WEBHOOK_URL", "https://mine.ngrok-free.dev")
     # The port the stand-in app already holds.

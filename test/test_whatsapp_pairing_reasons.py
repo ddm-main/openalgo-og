@@ -60,7 +60,7 @@ def test_no_answer_from_whatsapp_is_reported_with_what_to_check(pair, emitted):
     assert emitted[-1] == "whatsapp_pair_status"
 
 
-def test_once_a_qr_is_shown_the_trader_has_the_whole_scan_time(pair, monkeypatch):
+def test_once_a_qr_is_shown_the_trader_has_the_whole_scan_time(pair, monkeypatch, module_sleep):
     class Shown(Silent):
         checks = 0
 
@@ -72,7 +72,7 @@ def test_once_a_qr_is_shown_the_trader_has_the_whole_scan_time(pair, monkeypatch
             return Shown.checks > 2
 
     finished = []
-    monkeypatch.setattr(wbs.time, "sleep", lambda seconds: None)
+    module_sleep(wbs, lambda seconds: None)
     monkeypatch.setattr(
         wbs.WhatsAppBotService, "_finalize_pair", lambda self, *args: finished.append(True)
     )
