@@ -104,6 +104,7 @@ class KotakSFeedWebSocket:
         self._lock = threading.RLock()
         self._ws = None
         self._thread = None
+        self._closing_thread = None
         self._should_run = True
         self._is_connected = False
         self._is_authenticated = False
@@ -213,6 +214,7 @@ class KotakSFeedWebSocket:
             ws = self._ws
             thread = self._thread
             self._thread = None
+            self._closing_thread = thread
 
         self._auth_event.set()  # release anything waiting on authentication
         if ws:
@@ -228,6 +230,13 @@ class KotakSFeedWebSocket:
             self._pending_frames.clear()
             self._symbols.clear()
             self._dividers.clear()
+
+    def wait_until_closed(self, timeout: float | None = None) -> None:
+        """Wait for the closed connection's thread, as the adapter does before reconnecting."""
+        with self._lock:
+            thread = self._closing_thread
+        if thread and thread is not threading.current_thread():
+            thread.join(timeout)
 
     def subscribe(self, exchange, token, sub_type="mws", channelnum="1"):
         """Subscribe one scrip. channelnum is accepted and ignored - SFeed has

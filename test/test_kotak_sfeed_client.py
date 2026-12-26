@@ -256,3 +256,20 @@ def test_an_unsubscribe_frame_carries_no_ack_request(client):
     client.unsubscribe_batch([("nse_cm", "11536")], sub_type="mwu")
 
     assert "ack_symbol" not in sent[0]
+
+
+def test_the_adapter_can_wait_for_the_old_connection_before_reconnecting(client):
+    """The adapter closes, then waits, so two sockets never share one session."""
+    import threading
+
+    release = threading.Event()
+    client._thread = threading.Thread(target=release.wait, args=(10,), daemon=True)
+    client._thread.start()
+    client._should_run = True
+    old = client._thread
+    client._ws = type("Socket", (), {"close": lambda self: release.set()})()
+
+    client.close()
+    client.wait_until_closed(timeout=5)
+
+    assert not old.is_alive()

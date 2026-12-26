@@ -192,6 +192,26 @@ def download_csv_kotak_data(output_path):
     return downloaded_files
 
 
+#: NSE series in which a company's own shares trade: EQ and BE, then BZ (surveillance),
+#: SM and ST (SME), RR and IV (REITs and InvITs). Debt and government securities are left out.
+_NSE_MAIN_SERIES = ("EQ", "BE")
+_NSE_OTHER_SHARE_SERIES = ("BZ", "SM", "ST", "RR", "IV")
+
+
+def _name_other_share_series(df):
+    """Give shares outside EQ and BE their bare symbol, or Kotak's when that is taken.
+
+    ELECTCAST can trade in EQ and BZ at once. The EQ row keeps the bare name and
+    the other stays ELECTCAST-BZ, so no order for one can reach the other.
+    """
+    other = df["pGroup"].isin(_NSE_OTHER_SHARE_SERIES)
+    names = df.loc[other, "symbol"]
+    taken = set(df.loc[~other & (df["exchange"] == "NSE"), "symbol"])
+    clash = names.isin(taken) | names.duplicated(keep=False)
+    df.loc[clash[clash].index, "symbol"] = df.loc[clash[clash].index, "brsymbol"]
+    return df
+
+
 def process_kotak_nse_csv(path):
     """
     Processes the kotak CSV file to fit the existing database schema and performs exchange name mapping.
@@ -214,9 +234,10 @@ def process_kotak_nse_csv(path):
 
     # Filtering the DataFrame based on 'Exchange Instrument type' and assigning values to 'exchange'
 
-    df.loc[df["pGroup"].isin(["EQ", "BE"]), "instrumenttype"] = "EQ"
+    is_share = df["pGroup"].isin(_NSE_MAIN_SERIES + _NSE_OTHER_SHARE_SERIES)
+    df.loc[is_share, "instrumenttype"] = "EQ"
     df.loc[df["pISIN"].isna(), "exchange"] = "NSE_INDEX"
-    df.loc[df["pGroup"].isin(["EQ", "BE"]), "exchange"] = "NSE"
+    df.loc[is_share, "exchange"] = "NSE"
     # An index carries no ISIN, which is how it is told apart here. It is typed
     # EQ, not INDEX: instrumenttype is the platform's own four-value vocabulary
     # -- EQ, FUT, CE, PE -- taken from Kite, which likewise types its INDICES
@@ -230,7 +251,9 @@ def process_kotak_nse_csv(path):
     filtereddataframe["pGroup"] = df["pGroup"]
 
     # Keeping only rows where 'exchange' column has been filled ('NSE' or 'NSE_INDEX')
-    df_filtered = filtereddataframe[filtereddataframe["pGroup"].isin(["EQ", "BE", ""])].copy()
+    kept = (*_NSE_MAIN_SERIES, *_NSE_OTHER_SHARE_SERIES, "")
+    df_filtered = filtereddataframe[filtereddataframe["pGroup"].isin(kept)].copy()
+    df_filtered = _name_other_share_series(df_filtered)
 
     df_filtered["brexchange"] = "NSE"
 
