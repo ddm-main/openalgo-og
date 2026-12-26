@@ -3,14 +3,14 @@
 All notable changes to OpenAlgo will be documented in this file.
 
 Each release adds a stanza here summarising what changed and who contributed.
-This is a private copy: it leaves out the separate release notes, so entries
+This is a personal copy: it leaves out the separate release notes, so entries
 below that point to them have no file here.
 
 ## [Unreleased]
 
 ### Ten brokers, and no cryptocurrency
 
-This private copy now holds only what one trader on Indian markets uses.
+This personal copy now holds only what one trader on Indian markets uses.
 
 - **Ten brokers remain:** Angel One, Dhan, Dhan Sandbox, Fyers, HDFC
   Securities, HDFC Sky, Kotak, Shoonya, Upstox and Zerodha. The other 30 are

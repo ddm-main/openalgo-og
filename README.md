@@ -1,6 +1,6 @@
 # OpenAlgo-OG
 
-A private, self-hosted copy of [OpenAlgo](https://github.com/marketcalls/openalgo) for one trader on Indian markets. It runs on this computer at <http://127.0.0.1:5002> and works with ten brokers. Cryptocurrency brokers and trading are not included.
+A personal, self-hosted copy of [OpenAlgo](https://github.com/marketcalls/openalgo) for one trader on Indian markets. It runs on this computer at <http://127.0.0.1:5002> and works with ten brokers. Cryptocurrency brokers and trading are not included.
 
 ## Brokers
 
@@ -60,13 +60,13 @@ Stop the app first, so that no database is being written. Then copy these to a f
 | `strategies/` | Your Python and OpenScript strategies and chart indicators |
 | `keys/` | Signing keys for connected apps and remote AI assistants |
 
-Keep `.env` and `db/` together. The passwords and broker keys in `db/` cannot be read without the security keys in `.env`. Never put a copy of either in a public place.
+Keep `.env` and `db/` together. The passwords and broker keys in `db/` cannot be read without the security keys in `.env`. Never upload either to GitHub or any other public place: this repository is public, and Git is set to ignore both.
 
 ## Update
 
 This copy differs from public OpenAlgo, so do not update it from the public repository or reinstall it with the scripts in `install/`. Those fetch the public version, which has the removed brokers. For the same reason, keep `OPENALGO_UPDATE_CHECK = 'False'` in `.env`.
 
-To take changes from this private repository, stop the app, make a backup, then run each command in this folder:
+To take changes from this copy's own GitHub repository, stop the app, make a backup, then run each command in this folder:
 
 ```bash
 git pull
