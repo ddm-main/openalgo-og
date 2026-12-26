@@ -107,6 +107,8 @@ class Kind:
         seen = ""
         if self.name == "api":
             assert self.turn.tool_started.wait(WAIT)
+            # The tool can start before the turn's first frame, which names the run, is read.
+            assert wait_until(lambda: self._run_id(chat) is not None, WAIT)
         else:
             marker = WORKING[self.name] if steers else "Working"
             while marker not in seen:
@@ -114,6 +116,10 @@ class Kind:
                 seen += chunk.decode() if isinstance(chunk, bytes) else chunk
             set_knobs(self.engines.home, CLI[self.name], turn="happy")
         return Running(chat, response, chunks, seen)
+
+    def _run_id(self, chat: int) -> str | None:
+        turn = live_turns.running(chat, self.user)
+        return turn.run_id if turn is not None else None
 
     def follow_up(self, chat: int, message: str, choice: str, surface: str) -> dict[str, Any]:
         response = self.client.post(

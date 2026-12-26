@@ -373,3 +373,18 @@ def test_a_read_with_nothing_running_reads_once():
 
     assert live_turns.read_settled(7, USER, read_messages) == (["question", "answer"], False)
     assert reads == [1]
+
+
+def test_a_turn_stopped_before_its_first_frame_tells_the_page_it_was_cancelled():
+    script = Script(START, TOKEN, DONE)
+    asked: list[str | None] = []
+    turn = live_turns.begin(7, USER, keep_unwatched=True, cancel=asked.append)
+    follower = turn.drive(script.chunks())
+
+    turn.abandon()
+    script.say()
+
+    frames = [json.loads(chunk[6:]) for chunk in follower if chunk.startswith("data: ")]
+    assert asked == [None]
+    assert frames[-1] == {"type": "done", "reason": "cancelled"}
+    assert [frame["type"] for frame in frames].count("done") == 1

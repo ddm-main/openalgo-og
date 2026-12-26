@@ -82,6 +82,7 @@ _REQUEST = "engine_request"
 _REQUEST_RESOLVED = "engine_request_resolved"
 _QUESTION = "question"
 _CONFIRM = "confirm"
+_DONE = "done"
 
 
 def _frame_of(chunk: str, kinds: tuple[str, ...]) -> dict[str, Any] | None:
@@ -134,6 +135,7 @@ class LiveTurn:
     _stopping: bool = field(default=False, init=False)
     _abandoned: bool = field(default=False, init=False)
     _ended_told: bool = field(default=False, init=False)
+    _done_seen: bool = field(default=False, init=False)
     _lock: Any = field(default_factory=real_threading.Lock, init=False)
     _stored: Any = field(default_factory=real_threading.Event, init=False)
 
@@ -196,7 +198,7 @@ class LiveTurn:
 
     def append(self, chunk: str) -> None:
         """Keep one ``data:`` chunk, unless the tape is full."""
-        frame = _frame_of(chunk, (_START, _REQUEST, _REQUEST_RESOLVED, _CONFIRM, _QUESTION))
+        frame = _frame_of(chunk, (_START, _REQUEST, _REQUEST_RESOLVED, _CONFIRM, _QUESTION, _DONE))
         with self._lock:
             waited = bool(self._waiting)
             self._note(frame)
@@ -234,6 +236,8 @@ class LiveTurn:
             self._paused = True
         elif kind == _QUESTION:
             self._asked = True
+        elif kind == _DONE:
+            self._done_seen = True
 
     def _needs_follower_now(self) -> bool:
         """Whether nobody follows a turn that cannot go on without someone."""
@@ -354,6 +358,10 @@ class LiveTurn:
                         logger.exception(
                             "Could not close the turn in conversation %s", self.conversation_id
                         )
+                # The drive stops reading an abandoned turn before the run reports
+                # its end, so a page still following is told here.
+                if self._abandoned and not self._done_seen:
+                    self.append(sse(Done(reason=DoneReason.CANCELLED)))
                 self.mark_answered()
                 if then is not None:
                     try:

@@ -1212,6 +1212,42 @@ class OpenAlgoToolkit(Toolkit):
 
         return True, result, None
 
+    def safe_detail(self, payload: Any) -> str:
+        """A service error's reason without the account's own secrets.
+
+        A broker's error can repeat the request it refused, the API key and the
+        session's tokens included, and the answer goes to the model's provider.
+
+        Args:
+            payload: The error payload the service returned.
+
+        Returns:
+            The reason, with each secret in it replaced, or a note that it is
+            left out when the session could not be read to look for it.
+        """
+        from database.auth_db import get_auth_token_broker
+        from services.agent.safety.audit import REDACTED, redact_secrets
+
+        detail = extract_detail(payload)
+        if not detail or not self.api_key:
+            return redact_secrets(detail)
+        try:
+            token, feed_token, _broker = call_service(
+                get_auth_token_broker, self.api_key, include_feed_token=True
+            )
+        except Exception:
+            logger.exception("Could not read the session to hide it in a broker error")
+            return UNCHECKED_DETAIL
+        secrets = {self.api_key}
+        for stored in (token, feed_token):
+            if stored:
+                # Some brokers' tokens are several values joined with ":::" or ":".
+                secrets.update((stored, *stored.split(":::"), *stored.split(":")))
+        for secret in sorted(secrets, key=len, reverse=True):
+            if len(secret) >= MIN_SECRET_CHARS:
+                detail = detail.replace(secret, REDACTED)
+        return redact_secrets(detail)
+
     def _failure_message(self, label: str, payload: Any, status: int | None) -> str:
         """Compose a failure message the model can act on.
 
@@ -1224,7 +1260,7 @@ class OpenAlgoToolkit(Toolkit):
             A message naming the call, the reason, the arguments that look
             wrong, and what the model should do next.
         """
-        detail = extract_detail(payload)
+        detail = self.safe_detail(payload)
         parts = [f"{label} failed" + (f" (HTTP {status})" if status else "")]
         parts[0] += f": {detail}" if detail else "."
 
@@ -1600,6 +1636,15 @@ def _as_status_code(value: Any) -> int | None:
     if isinstance(value, str) and value.strip().isdigit():
         return int(value.strip())
     return None
+
+
+#: Said in place of an error's reason that could not be checked for secrets.
+UNCHECKED_DETAIL = (
+    "The broker's reason is not shown because it could not be checked for your account's keys"
+)
+
+#: Part of a joined session token shorter than this is an ordinary word or number.
+MIN_SECRET_CHARS = 8
 
 
 def extract_detail(payload: Any) -> str:

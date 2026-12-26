@@ -100,7 +100,7 @@ from agno.exceptions import RetryAgentRun
 
 from services.agent.safety import audit as audit_trail
 from services.agent.safety.risk import RiskCode, Verdict, get_guard
-from services.agent.tools.base import OpenAlgoToolkit, extract_detail
+from services.agent.tools.base import OpenAlgoToolkit
 from services.agent.tools.order_vocab import (
     canonical_action,
     canonical_price_type,
@@ -1235,7 +1235,7 @@ class OrdersToolkit(OpenAlgoToolkit):
             # an order means a second order and a second approval.
             guard.release(verdict)
             _ok, failure, _status = self._split_service_result(raw)
-            message = _refusal_message(extract_detail(failure))
+            message = _refusal_message(self.safe_detail(failure))
             self.audit_result(
                 tool,
                 ok=False,

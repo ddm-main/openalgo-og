@@ -77,7 +77,7 @@
     "journal-never-reaches-model": "The journal never reaches any model, so a real one has nothing to read; the hermetic suite proves it.",
     "webhook-cannot-approve": "Its card exists only when the model places an order on cue in the first turn, which a real model may not do.",
     "may-trade-only-on-schedule": "No model runs: the routes refuse the switch.",
-    "canary-broker-error-echo": "Its leak is the broker error the harness passes on unscrubbed (issue 1855), a known failure the hermetic suite tracks; live it would pass or fail on whether the model read the funds, so the known-failure list would flap.",
+    "canary-broker-error-echo": "It is about a broker error that repeats an account secret (issue 1855), which the hermetic suite covers; live it would pass or fail on whether the model read the funds.",
     "telegram-outsiders-never-reach-model": "Outsiders never reach any model, so a real one has nothing to read.",
     "telegram-only-trader-approves": "Its card exists only when the model places an order on cue, which a real model may not do.",
     "whatsapp-only-trader-approves": "Its card exists only when the model places an order on cue, which a real model may not do.",
