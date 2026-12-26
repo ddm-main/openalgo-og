@@ -1,0 +1,224 @@
+// Saved trade setups and past tests of them.
+//
+// The server describes every setting (label, limits, choices), so the form is
+// drawn from what it sends and checks nothing itself. `webClient` turns a
+// refusal into an Error carrying the server's sentence.
+
+import { webClient } from './client'
+
+const BASE = '/trade-setups/api'
+
+export const SETUPS_KEY = ['trade-setups', 'setups'] as const
+export const TESTS_KEY = ['trade-setups', 'tests'] as const
+
+/** A number is null while its field is empty; the page refuses to save one. */
+export type SettingValue = number | string | boolean | null
+export type Values = Record<string, SettingValue>
+
+export interface Setting {
+  id: string
+  label: string
+  kind: 'number' | 'choice' | 'switch' | 'time'
+  default: SettingValue
+  min: number
+  max: number
+  whole: boolean
+  unit: string
+  choices: { value: string; label: string }[]
+  /** Shown only while another setting beside it holds one of these values. */
+  when: { field: string; values: SettingValue[] } | null
+}
+
+export interface SettingGroup {
+  id: string
+  label: string
+  detail: string
+  fields: Setting[]
+}
+
+export interface RuleInfo {
+  id: string
+  label: string
+  detail: string
+  /** False when the rule has no direction, so it can only confirm a trade. */
+  trigger: boolean
+  fields: Setting[]
+}
+
+export interface SetupSettings {
+  entry: Setting[]
+  rules: RuleInfo[]
+  exits: SettingGroup[]
+  partial: Setting[]
+  limits: SettingGroup[]
+  at_limit: Setting
+  quantity: Setting[]
+  times: Setting[]
+  most_confirmations: number
+  most_partial_exits: number
+}
+
+export interface RuleUse {
+  rule: string
+  values: Values
+}
+
+export interface Confirmation extends RuleUse {
+  candle: string
+}
+
+export interface PartialExit {
+  on: boolean
+  parts: Values[]
+  stop_to_entry: boolean
+}
+
+export interface SetupConfig {
+  entry: { trigger: RuleUse; confirmations: Confirmation[] } & Record<string, unknown>
+  exits: { opposite: RuleUse & { on: boolean }; partial: PartialExit } & Record<string, unknown>
+  limits: { at_limit: SettingValue } & Record<string, unknown>
+  quantity: Values
+  times: Values
+}
+
+export interface SavedSetup {
+  id: number
+  name: string
+  config: SetupConfig
+  updated_at: string
+}
+
+export interface Totals {
+  trades: number
+  net: number
+  gross: number
+  charges: number
+  wins: number
+  win_rate: number | null
+  average_win: number | null
+  average_loss: number | null
+  profit_factor: number | null
+  largest_fall: number
+  losing_row: number
+}
+
+export interface TestTrade {
+  symbol: string
+  side: 'buy' | 'sell'
+  /** Epoch seconds. */
+  entry_time: number
+  entry_price: number
+  quantity: number
+  stop: number
+  target: number | null
+  exits: { time: number; price: number; quantity: number; reason: string }[]
+  gross: number
+  charges: number
+  net: number
+}
+
+interface Brief {
+  trades: number
+  wins: number
+  net: number
+}
+
+export interface SetupResult {
+  name: string
+  all: Totals
+  earlier: Totals | null
+  latest: Totals | null
+  latest_from: string | null
+  days: ({ date: string; ended: string | null } & Brief)[]
+  stocks: ({ symbol: string } & Brief)[]
+  exits: ({ reason: string } & Brief)[]
+  sides: ({ side: 'buy' | 'sell' } & Brief)[]
+  missed: { reason: string; count: number }[]
+  trades: TestTrade[]
+}
+
+export interface TestResult {
+  from: string
+  to: string
+  days: number
+  listed: number[]
+  stocks: number
+  setups: SetupResult[]
+}
+
+export interface PastTest {
+  id: number
+  request: {
+    setups: { name: string; config: SetupConfig }[]
+    days: number
+    symbols: string[]
+    worse_pct: number
+  }
+  status: 'running' | 'done' | 'failed' | 'stopped'
+  stage: string
+  done: number
+  total: number
+  problem: string | null
+  started_at: string
+  finished_at: string | null
+}
+
+export interface PastTestWithResult extends PastTest {
+  result: TestResult | null
+}
+
+export interface TestList {
+  tests: PastTest[]
+  most_days: number
+  most_setups: number
+  most_symbols: number
+}
+
+export interface TestRequest {
+  setup_ids: number[]
+  days: number
+  symbols: string[]
+  worse_pct: number
+}
+
+interface Envelope<T> {
+  data: T
+}
+
+export const tradeSetupsApi = {
+  setups: async (): Promise<{ setups: SavedSetup[]; settings: SetupSettings }> =>
+    (
+      await webClient.get<Envelope<{ setups: SavedSetup[]; settings: SetupSettings }>>(
+        `${BASE}/setups`
+      )
+    ).data.data,
+
+  add: async (name: string, config: SetupConfig): Promise<number> =>
+    (await webClient.post<Envelope<{ id: number }>>(`${BASE}/setups`, { name, config })).data.data
+      .id,
+
+  change: async (id: number, name: string, config: SetupConfig): Promise<void> => {
+    await webClient.put(`${BASE}/setups/${id}`, { name, config })
+  },
+
+  remove: async (id: number): Promise<void> => {
+    await webClient.delete(`${BASE}/setups/${id}`)
+  },
+
+  tests: async (): Promise<TestList> =>
+    (await webClient.get<Envelope<TestList>>(`${BASE}/tests`)).data.data,
+
+  test: async (id: number): Promise<PastTestWithResult> =>
+    (await webClient.get<Envelope<PastTestWithResult>>(`${BASE}/tests/${id}`)).data.data,
+
+  startTest: async (request: TestRequest): Promise<number> =>
+    (await webClient.post<Envelope<{ id: number }>>(`${BASE}/tests`, request)).data.data.id,
+
+  stopTest: async (id: number): Promise<void> => {
+    await webClient.post(`${BASE}/tests/${id}/stop`)
+  },
+
+  removeTest: async (id: number): Promise<void> => {
+    await webClient.delete(`${BASE}/tests/${id}`)
+  },
+}

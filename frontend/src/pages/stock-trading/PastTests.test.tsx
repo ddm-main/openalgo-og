@@ -1,0 +1,185 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { PastTest, SetupResult, TestResult, Totals } from '@/api/trade-setups'
+import { renderWithQuery } from '@/test/queryRender'
+import { fireEvent, screen, userEvent, waitFor, within } from '@/test/test-utils'
+import PastTests from './PastTests'
+import { savedSetup, settings } from './setupFixture'
+
+const api = vi.hoisted(() => ({
+  setups: vi.fn(),
+  tests: vi.fn(),
+  test: vi.fn(),
+  startTest: vi.fn(),
+  stopTest: vi.fn(),
+  removeTest: vi.fn(),
+}))
+const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }))
+
+vi.mock('@/api/trade-setups', async (original) => ({
+  ...(await original<typeof import('@/api/trade-setups')>()),
+  tradeSetupsApi: api,
+}))
+vi.mock('@/utils/toast', () => ({ showToast: toast }))
+
+const setups = [savedSetup(1, 'First'), savedSetup(2, 'Second')]
+
+const past = (changes: Partial<PastTest> = {}): PastTest => ({
+  id: 5,
+  request: { setups, days: 10, symbols: [], worse_pct: 0.05 },
+  status: 'done',
+  stage: '',
+  done: 0,
+  total: 0,
+  problem: null,
+  started_at: '2026-12-26T10:00:00+05:30',
+  finished_at: '2026-12-26T10:05:00+05:30',
+  ...changes,
+})
+
+const none: Totals = {
+  trades: 0,
+  net: 0,
+  gross: 0,
+  charges: 0,
+  wins: 0,
+  win_rate: null,
+  average_win: null,
+  average_loss: null,
+  profit_factor: null,
+  largest_fall: 0,
+  losing_row: 0,
+}
+
+const setupResult = (name: string, changes: Partial<SetupResult> = {}): SetupResult => ({
+  name,
+  all: none,
+  earlier: none,
+  latest: none,
+  latest_from: '2026-12-22',
+  days: [{ date: '2026-12-22', trades: 0, wins: 0, net: 0, ended: null }],
+  stocks: [],
+  exits: [],
+  sides: [],
+  missed: [],
+  trades: [],
+  ...changes,
+})
+
+const traded = setupResult('First', {
+  all: { ...none, trades: 1, wins: 1, net: 1234, charges: 40, win_rate: 100 },
+  days: [{ date: '2026-12-22', trades: 1, wins: 1, net: 1234, ended: 'stops' }],
+  exits: [{ reason: 'target', trades: 1, wins: 1, net: 1234 }],
+  missed: [{ reason: 'open', count: 3 }],
+  trades: [
+    {
+      symbol: 'ABC',
+      side: 'buy',
+      entry_time: 1_797_998_400,
+      entry_price: 100,
+      quantity: 10,
+      stop: 99,
+      target: 102,
+      exits: [{ time: 1_797_998_700, price: 102, quantity: 10, reason: 'target' }],
+      gross: 1274,
+      charges: 40,
+      net: 1234,
+    },
+  ],
+})
+
+const result: TestResult = {
+  from: '2026-12-10',
+  to: '2026-12-24',
+  days: 10,
+  listed: [2],
+  stocks: 2,
+  setups: [traded, setupResult('Second')],
+}
+
+function serve(tests: PastTest[]) {
+  api.tests.mockResolvedValue({ tests, most_days: 60, most_setups: 4, most_symbols: 50 })
+}
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  api.setups.mockResolvedValue({ setups, settings })
+  api.test.mockResolvedValue({ ...past(), result })
+  serve([])
+})
+
+describe('PastTests', () => {
+  it("asks for the chosen setups on each day's list", async () => {
+    api.startTest.mockResolvedValue(5)
+    renderWithQuery(<PastTests />)
+    await userEvent.click(await screen.findByRole('checkbox', { name: 'Second' }))
+    fireEvent.change(screen.getByLabelText(/Trading days/), { target: { value: '20' } })
+    await userEvent.click(screen.getByRole('button', { name: 'Start test' }))
+    await waitFor(() =>
+      expect(api.startTest).toHaveBeenCalledWith({
+        setup_ids: [1],
+        days: 20,
+        symbols: [],
+        worse_pct: 0.05,
+      })
+    )
+  })
+
+  it('does not fall back to the filters when no stock was typed', async () => {
+    renderWithQuery(<PastTests />)
+    await userEvent.click(await screen.findByRole('radio', { name: 'Stocks I choose' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Start test' }))
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Type at least one stock.'))
+    expect(api.startTest).not.toHaveBeenCalled()
+    fireEvent.change(screen.getByLabelText('Stocks to test'), {
+      target: { value: 'RELIANCE, SBIN' },
+    })
+    await userEvent.click(screen.getByRole('button', { name: 'Start test' }))
+    await waitFor(() =>
+      expect(api.startTest).toHaveBeenCalledWith(
+        expect.objectContaining({ symbols: ['RELIANCE', 'SBIN'] })
+      )
+    )
+  })
+
+  it('shows how far a running test is, and stops it', async () => {
+    serve([past({ status: 'running', stage: 'Downloading past prices', done: 3, total: 40 })])
+    renderWithQuery(<PastTests />)
+    expect(await screen.findByText(/3 of 40 stocks/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Start test' })).toBeDisabled()
+    await userEvent.click(screen.getByRole('button', { name: 'Stop test' }))
+    await waitFor(() => expect(api.stopTest).toHaveBeenCalledWith(5))
+  })
+
+  it('compares the setups, with a dash for a figure there is none of', async () => {
+    serve([past()])
+    renderWithQuery(<PastTests />)
+    const table = await screen.findByRole('table', { name: 'Setups compared' })
+    const row = within(table).getByRole('row', { name: /Trades won/ })
+    const [, first, second] = within(row).getAllByRole('cell')
+    expect(first).toHaveTextContent('100%')
+    expect(second).not.toHaveTextContent('0')
+    const net = within(table).getByRole('row', { name: /Profit after charges/ })
+    expect(net).toHaveTextContent('1,234')
+  })
+
+  it('names why trades closed, why a day ended and what was missed', async () => {
+    serve([past()])
+    renderWithQuery(<PastTests />)
+    const trades = await screen.findByRole('table', { name: 'Every trade' })
+    expect(within(trades).getByText('Target, 10 at 102.00')).toBeInTheDocument()
+    expect(screen.getByText('Stop losses hit')).toBeInTheDocument()
+    expect(screen.getByText('Too many trades open')).toBeInTheDocument()
+    expect(screen.getByText(/Only 1 trade\./)).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('radio', { name: 'Second' }))
+    expect(screen.queryByRole('table', { name: 'Every trade' })).toBeNull()
+  })
+
+  it('shows why a test did not finish', async () => {
+    const failed = past({ status: 'failed', problem: 'Your broker is not logged in.' })
+    serve([failed])
+    api.test.mockResolvedValue({ ...failed, result: null })
+    renderWithQuery(<PastTests />)
+    expect(await screen.findByText('Your broker is not logged in.')).toBeInTheDocument()
+    expect(screen.queryByRole('table')).toBeNull()
+  })
+})

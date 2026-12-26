@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """
-Migration: Stock Trading filters
+Migration: Stock Trading
 
-Adds the tables behind the Stock Trading page to the main database: NSE's daily
-figures (nse_daily_files, nse_daily_shares, nse_price_changes), the filters (stock_filter_settings)
-and each day's list (stock_day_lists, stock_day_items).
+Adds the tables behind the Stock Trading pages to the main database: NSE's daily
+figures (nse_daily_files, nse_daily_shares, nse_price_changes, nse_day_ranges), the filters (stock_filter_settings)
+each day's list (stock_day_lists, stock_day_items), and trade setups with their past
+tests (trade_setups, trade_tests, trade_test_candles).
 
 They are new tables, so there is nothing to backfill. The app creates them at
 startup too; this script reaches installs that upgrade before restarting.
@@ -37,9 +38,13 @@ TABLES = (
     "nse_daily_files",
     "nse_daily_shares",
     "nse_price_changes",
+    "nse_day_ranges",
     "stock_filter_settings",
     "stock_day_lists",
     "stock_day_items",
+    "trade_setups",
+    "trade_tests",
+    "trade_test_candles",
 )
 
 
@@ -108,7 +113,7 @@ def main() -> int:
     Returns:
         int: 0 on success, 1 on failure.
     """
-    parser = argparse.ArgumentParser(description="Add the Stock Trading filter tables")
+    parser = argparse.ArgumentParser(description="Add the Stock Trading tables")
     parser.add_argument(
         "--status", action="store_true", help="Report what would change without changing it"
     )
@@ -130,7 +135,7 @@ def main() -> int:
     try:
         missing = missing_tables(engine)
         if args.status:
-            print("Stock Trading filter tables")
+            print("Stock Trading tables")
             print("-" * 62)
             for table in TABLES:
                 print(f"  {table:<24} {'missing' if table in missing else 'present'}")
@@ -138,15 +143,16 @@ def main() -> int:
             return 0
 
         print("=" * 62)
-        print("Migration: Stock Trading filters")
+        print("Migration: Stock Trading")
         print("=" * 62)
         if not missing:
             print("  [SKIP] The tables already exist")
             return 0
-        # The schema has one source: the model the app itself uses.
-        from database.stock_filter_db import Base
+        # The schema has one source: the models the app itself uses.
+        from database import stock_filter_db, trade_setups_db
 
-        Base.metadata.create_all(engine)
+        stock_filter_db.Base.metadata.create_all(engine)
+        trade_setups_db.Base.metadata.create_all(engine)
         left = missing_tables(engine)
         if left:
             print(f"  [FAIL] Could not create {', '.join(left)}")

@@ -96,7 +96,7 @@ def settings_for(user_id: str) -> tuple[FilterConfig, bool]:
 # --- Inputs from the broker ------------------------------------------------
 
 
-def _symbols(exchange: str, column: str) -> frozenset[str]:
+def listed_symbols(exchange: str, column: str) -> frozenset[str]:
     from database.symbol import SymToken, db_session
 
     field = getattr(SymToken, column)
@@ -104,7 +104,7 @@ def _symbols(exchange: str, column: str) -> frozenset[str]:
     return frozenset(value for (value,) in rows if value)
 
 
-def _api_key(user_id: str) -> str:
+def api_key_for(user_id: str) -> str:
     from database.auth_db import get_api_key_for_tradingview
 
     key = get_api_key_for_tradingview(user_id)
@@ -208,27 +208,27 @@ def _usual_volume_by_now(symbol: str, now: datetime, api_key: str) -> float | No
 
 
 @dataclass(frozen=True, slots=True)
-class _VolumeMatch:
+class VolumeMatch:
     rule: str
     compared: float | None
 
 
-def _match_volume(
+def match_volume(
     daily: DailyFigures, quote: Quote, config: FilterConfig, usual_by_now: Any
-) -> _VolumeMatch | None:
+) -> VolumeMatch | None:
     """How a stock passes the volume filter: a full day's average, else the usual by this time."""
     if not config.on("volume"):
-        return _VolumeMatch("off", None)
+        return VolumeMatch("off", None)
     if volume_passes(quote.volume, daily.average_volume, config):
-        return _VolumeMatch("full_day", daily.average_volume)
+        return VolumeMatch("full_day", daily.average_volume)
     if usual_by_now is not None:
         usual = usual_by_now(daily.symbol)
         if volume_passes(quote.volume, usual, config):
-            return _VolumeMatch("by_time", usual)
+            return VolumeMatch("by_time", usual)
     return None
 
 
-def _item(daily: DailyFigures, quote: Quote, side: Side, match: _VolumeMatch) -> dict[str, Any]:
+def _item(daily: DailyFigures, quote: Quote, side: Side, match: VolumeMatch) -> dict[str, Any]:
     return {
         "symbol": daily.symbol,
         "name": daily.name,
@@ -242,7 +242,7 @@ def _item(daily: DailyFigures, quote: Quote, side: Side, match: _VolumeMatch) ->
     }
 
 
-def _average_days(config: FilterConfig) -> int:
+def average_days(config: FilterConfig) -> int:
     return int(config.number("moving_average", "days"))
 
 
@@ -252,12 +252,12 @@ def _build(
     """The stocks that qualify now, and how many were checked and could not be."""
     newest = prev_trading_day(now.date())
     sessions = nse_daily.sessions_back_from(newest, AVERAGE_DAYS, store.loaded_dates())
-    fno = _symbols("NFO", "name") if config.on("fno_only") else frozenset()
-    basis = nse_daily.basis(sessions[0], sessions, _average_days(config), fno, now.date())
+    fno = listed_symbols("NFO", "name") if config.on("fno_only") else frozenset()
+    basis = nse_daily.basis(sessions[0], sessions, average_days(config), fno, now.date())
     wanted = [daily for daily in basis.figures.values() if passes_daily(daily, config)]
     if not wanted:
         return [], (0, 0)
-    listed = _symbols("NSE", "symbol")
+    listed = listed_symbols("NSE", "symbol")
     if not listed:
         raise ScanError("Your broker's stock list is not downloaded. Open Master Contract.")
     quotes = _live_quotes([daily.symbol for daily in wanted if daily.symbol in listed], api_key)
@@ -277,7 +277,7 @@ def _build(
         side = side_before_volume(daily, quote, config) if quote is not None else None
         if quote is None or side is None:
             continue
-        match = _match_volume(daily, quote, config, usual if first else None)
+        match = match_volume(daily, quote, config, usual if first else None)
         if match is not None:
             items.append(_item(daily, quote, side, match))
     return items, (len(wanted) - unpriced, unpriced)
@@ -301,7 +301,7 @@ def run_scan(user_id: str, *, first: bool) -> None:
     try:
         _refuse_outside_market(now)
         config, _enabled = settings_for(user_id)
-        items, counts = _build(config, now, _api_key(user_id), first=first)
+        items, counts = _build(config, now, api_key_for(user_id), first=first)
     except (ScanError, FilterConfigError, nse_daily.NseDataError) as error:
         store.record_failure(user_id, today, str(error), stored(now_ist()))
         return
@@ -332,15 +332,15 @@ def try_on_last_day(config: FilterConfig, now: datetime) -> dict[str, Any]:
     days = [day for day, shares in loaded.items() if shares > 0]
     newest = max(days) if days else nse_daily.newest_expected(now)
     sessions = nse_daily.sessions_back_from(newest, nse_daily.DAYS_NEEDED, loaded)
-    fno = _symbols("NFO", "name") if config.on("fno_only") else frozenset()
+    fno = listed_symbols("NFO", "name") if config.on("fno_only") else frozenset()
     # Averages stop the day before, as they would have on that day.
-    basis = nse_daily.basis(newest, sessions[1:], _average_days(config), fno, newest)
+    basis = nse_daily.basis(newest, sessions[1:], average_days(config), fno, newest)
     items = []
     for row in basis.rows:
         daily = basis.figures[row.symbol]
         quote = Quote(row.close, row.previous_close, row.open, row.volume)
         side = side_before_volume(daily, quote, config)
-        match = _match_volume(daily, quote, config, None) if side is not None else None
+        match = match_volume(daily, quote, config, None) if side is not None else None
         if side is not None and match is not None:
             items.append(_item(daily, quote, side, match))
     items.sort(key=lambda item: -abs(item["change_pct"]))

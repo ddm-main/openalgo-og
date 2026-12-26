@@ -20,8 +20,22 @@ below that point to them have no file here.
 - **Try on the last trading day** shows what your filters would have found.
 - **OpenAlgo downloads NSE's daily file** for market cap and 30-day volume: 31
   days the first time, then one each trading evening while the daily scan is on.
+  A past test downloads as many more days as it covers.
 - **Early in the day** a stock is compared with its usual volume by that time;
   after the first scan, with its full 30-day average.
+- **Trade Setups** holds your rules in five parts: entry, exit, quantity, daily
+  limits and times. Fifteen indicators can start a trade or confirm one, each
+  with its own values. Exits are a stop loss, target, trailing stop, move to the
+  entry price, partial exit, opposite signal and time limit. The day stops after
+  a loss, stop losses hit or losing trades in a row that you choose. Two setups
+  are there to start with. It places no orders.
+- **Past Tests** trades up to four setups on up to 60 past days, with your
+  charges and a slightly worse price, on each day's list from your filters or on
+  stocks you name. It downloads past prices from your broker, so your broker must
+  be logged in, and the first test can take many minutes.
+- **Not covered by a past test:** the order of prices inside one candle is not
+  known, so it is taken to go against the trade first. Orders are taken to fill
+  in full. F&O only uses today's F&O list.
 - **Option Trading** gathers Scalping, Strategies, Option Chain and Strategy
   Builder. Scalping moved there from Terminals and Strategies from Automate.
 - **Not covered:** a stock with a split or bonus in the last 30 trading days is

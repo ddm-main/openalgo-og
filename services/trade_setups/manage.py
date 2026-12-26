@@ -1,0 +1,288 @@
+"""One trade of a setup: its quantity, its levels, and when it closes. No I/O.
+
+The past test and a running setup both manage a trade through this module, so
+a test shows what a run would have done. The rules themselves are in
+``services/risk``; this only turns a setup's settings into their arguments.
+"""
+
+from __future__ import annotations
+
+import math
+from collections.abc import Mapping
+from dataclasses import dataclass, field, replace
+from enum import StrEnum
+from typing import Any
+
+from services.risk import BreachReason, PositionRisk, Side, TrailMode, evaluate_position
+from services.risk.day_limits import DayLimits
+from services.risk.trade_exits import stop_to_entry, tighter_stop, time_limit_reached
+
+Values = Mapping[str, Any]
+
+
+class ExitReason(StrEnum):
+    """Why a trade, or part of it, closed."""
+
+    STOP = "stop"
+    TRAILING_STOP = "trailing_stop"
+    TARGET = "target"
+    PART = "part"
+    OPPOSITE = "opposite"
+    TIME_LIMIT = "time_limit"
+    SQUARE_OFF = "square_off"
+    DAY_LIMIT = "day_limit"
+
+
+#: The exits a "stop losses hit" limit counts, when they lose money.
+STOP_EXITS = (ExitReason.STOP, ExitReason.TRAILING_STOP)
+
+
+class NoTrade(StrEnum):
+    """Why a signal could not become a trade."""
+
+    NO_STOP = "no_stop"
+    TOO_SMALL = "too_small"
+
+
+@dataclass(frozen=True, slots=True)
+class Levels:
+    """The indicator values a stop may need at the moment of entry; None when not known."""
+
+    atr: float | None = None
+    range_high: float | None = None
+    range_low: float | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class Exit:
+    quantity: int
+    price: float
+    reason: ExitReason
+
+
+@dataclass(slots=True)
+class Trade:
+    """A trade being managed. ``quantity`` is what is still open."""
+
+    symbol: str
+    risk: PositionRisk
+    quantity: int
+    opened_at: float
+    #: Partial exits still to come: the price, and how many to close there.
+    parts: list[tuple[float, int]] = field(default_factory=list)
+
+    @property
+    def is_long(self) -> bool:
+        return self.risk.is_long
+
+    @property
+    def stop(self) -> float | None:
+        return self.risk.effective_stop
+
+    def gain_at(self, price: float) -> float:
+        """What one share has made at a price; below zero when it has lost."""
+        move = price - self.risk.entry_price
+        return move if self.is_long else -move
+
+
+def _sign(side: Side) -> int:
+    return 1 if side is Side.BUY else -1
+
+
+def stop_price(stop: Values, side: Side, price: float, levels: Levels) -> float | None:
+    """Where the stop loss goes, or None when it cannot be placed on the losing side."""
+    kind = stop["type"]
+    if kind == "range":
+        level = levels.range_low if side is Side.BUY else levels.range_high
+    elif kind == "atr":
+        level = None if levels.atr is None else price - _sign(side) * levels.atr * stop["value"]
+    else:
+        distance = price * stop["value"] / 100 if kind == "percent" else stop["value"]
+        level = price - _sign(side) * distance
+    if level is None or not math.isfinite(level) or level <= 0:
+        return None
+    return level if (price - level) * _sign(side) > 0 else None
+
+
+def _target_price(target: Values, side: Side, price: float, stop: float) -> float | None:
+    if not target["on"]:
+        return None
+    distance = {
+        "percent": price * target["value"] / 100,
+        "points": target["value"],
+        "multiple": abs(price - stop) * target["value"],
+    }[target["type"]]
+    level = price + _sign(side) * distance
+    return float(level) if level > 0 else None
+
+
+def quantity_for(quantity: Values, price: float, stop: float, free_money: float) -> int:
+    """Whole shares to trade: what the method gives, within one stock's share and the money left."""
+    method = quantity["method"]
+    if method == "risk":
+        wanted = quantity["risk"] / abs(price - stop)
+    elif method == "money":
+        wanted = quantity["money"] / price
+    else:
+        wanted = quantity["shares"]
+    most = min(quantity["capital"] * quantity["most_in_one_pct"] / 100, free_money) / price
+    # The small addition keeps a quantity that is whole on paper, such as 50, from reading 49.
+    return max(0, math.floor(min(wanted, most) + 1e-9))
+
+
+def _parts(partial: Values, side: Side, price: float, quantity: int) -> list[tuple[float, int]]:
+    if not partial["on"]:
+        return []
+    planned = (
+        (
+            price * (1 + _sign(side) * part["at_pct"] / 100),
+            quantity * part["share_pct"] // 100,
+        )
+        for part in partial["parts"]
+    )
+    return [(level, shares) for level, shares in planned if shares > 0]
+
+
+def open_trade(  # noqa: PLR0913 - a trade is these six facts and the setup
+    setup: Values,
+    symbol: str,
+    side: Side,
+    price: float,
+    now: float,
+    levels: Levels,
+    free_money: float,
+) -> Trade | NoTrade:
+    """The trade a signal becomes at a price, or why it cannot."""
+    exits = setup["exits"]
+    stop = stop_price(exits["stop"], side, price, levels)
+    if stop is None:
+        return NoTrade.NO_STOP
+    quantity = quantity_for(setup["quantity"], price, stop, free_money)
+    if quantity < 1:
+        return NoTrade.TOO_SMALL
+    trail = exits["trail"]
+    by_price = trail["on"] and trail["type"] in ("smooth", "steps")
+    step = trail["step_pct"] if trail["type"] == "steps" else trail["distance_pct"]
+    return Trade(
+        symbol=symbol,
+        risk=PositionRisk(
+            identifier=symbol,
+            side=side,
+            entry_price=price,
+            quantity=quantity,
+            stop_price=stop,
+            initial_stop_price=stop,
+            target_price=_target_price(exits["target"], side, price, stop),
+            trailing_enabled=by_price,
+            trail_trigger=price * trail["start_pct"] / 100,
+            trail_step=price * step / 100 if by_price else 0.0,
+            trail_mode=TrailMode.STEPPED if trail["type"] == "steps" else TrailMode.CONTINUOUS,
+            highest_price=price,
+            lowest_price=price,
+        ),
+        quantity=quantity,
+        opened_at=now,
+        parts=_parts(exits["partial"], side, price, quantity),
+    )
+
+
+def _move_stop_to_entry(trade: Trade, extra: float) -> None:
+    entry = trade.risk.entry_price
+    level = entry + extra if trade.is_long else entry - extra
+    trade.risk = replace(trade.risk, stop_price=tighter_stop(trade.risk, level))
+
+
+def on_price(trade: Trade, price: float, exits: Values) -> list[Exit]:
+    """Judge a trade at a price: move its stop, then say what closes.
+
+    The trade's open quantity is reduced by what is returned, so the caller
+    must act on every exit.
+    """
+    to_entry = exits["to_entry"]
+    if to_entry["on"]:
+        entry = trade.risk.entry_price
+        stop = stop_to_entry(
+            trade.risk,
+            price,
+            after=entry * to_entry["after_pct"] / 100,
+            extra=entry * to_entry["extra_pct"] / 100,
+        )
+        trade.risk = replace(trade.risk, stop_price=stop)
+    decision = evaluate_position(trade.risk, price)
+    if not decision.evaluated:
+        return []
+    trade.risk = replace(
+        trade.risk,
+        stop_price=decision.stop_price,
+        highest_price=decision.highest_price,
+        lowest_price=decision.lowest_price,
+    )
+    if decision.breached:
+        reason = ExitReason.TARGET
+        if decision.reason is BreachReason.STOP:
+            moved = decision.stop_price != trade.risk.initial_stop_price
+            reason = ExitReason.TRAILING_STOP if moved else ExitReason.STOP
+        return [close(trade, price, reason)]
+    closed = []
+    while trade.parts and trade.gain_at(price) >= abs(trade.parts[0][0] - trade.risk.entry_price):
+        _level, shares = trade.parts.pop(0)
+        trade.quantity -= shares
+        closed.append(Exit(shares, price, ExitReason.PART))
+        if exits["partial"]["stop_to_entry"]:
+            _move_stop_to_entry(trade, 0.0)
+    return closed
+
+
+def close(trade: Trade, price: float, reason: ExitReason) -> Exit:
+    """Close what is left of a trade."""
+    quantity, trade.quantity = trade.quantity, 0
+    return Exit(quantity, price, reason)
+
+
+def on_candle(
+    trade: Trade, price: float, now: float, turned_against: bool, exits: Values
+) -> ExitReason | None:
+    """The exits judged when a candle closes: the opposite signal and the time limit."""
+    if exits["opposite"]["on"] and turned_against:
+        return ExitReason.OPPOSITE
+    limit = exits["time_limit"]
+    if limit["on"] and time_limit_reached(
+        trade.risk,
+        price,
+        held_minutes=now - trade.opened_at,
+        limit_minutes=limit["minutes"],
+        gain=trade.risk.entry_price * limit["below_pct"] / 100,
+    ):
+        return ExitReason.TIME_LIMIT
+    return None
+
+
+def follow_line(trade: Trade, price: float, line: float | None) -> None:
+    """Raise the stop to an indicator's line while that line is on the losing side of the price."""
+    if line is None or not math.isfinite(line) or trade.gain_at(price) <= trade.gain_at(line):
+        return
+    trade.risk = replace(trade.risk, stop_price=tighter_stop(trade.risk, line))
+
+
+def day_limits(limits: Values) -> DayLimits:
+    """The day's limits as the risk core takes them; a limit that is off is None."""
+
+    def when_on(group: str, name: str) -> Any:
+        return limits[group][name] if limits[group]["on"] else None
+
+    in_row = limits["losses_in_row"]
+    return DayLimits(
+        loss=limits["loss"]["rupees"],
+        profit=when_on("profit", "rupees"),
+        lock_at=when_on("lock", "reach"),
+        lock_keep=when_on("lock", "keep"),
+        lock_behind=when_on("lock", "step") or None,
+        stops=when_on("stops", "count"),
+        losses_in_row=when_on("losses_in_row", "count"),
+        pause_minutes=in_row["minutes"] if in_row["then"] == "pause" else None,
+        trades=when_on("trades", "count"),
+        open_trades=when_on("open", "count"),
+        per_symbol=when_on("per_stock", "count"),
+        wait_minutes=when_on("wait", "minutes"),
+        wait_any_symbol=limits["wait"]["scope"] == "all",
+    )

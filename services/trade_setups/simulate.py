@@ -1,0 +1,394 @@
+"""Runs a setup over past days, candle by candle, as it would have traded. No I/O.
+
+Three choices keep a result from looking better than trading would have been:
+
+* A signal is known when its candle closes, and the trade opens at the next
+  candle's opening price.
+* Inside a candle the order of its high and low is unknown, so the price is
+  taken to go against the trade first.
+* Every buy costs a little more and every sale brings a little less than the
+  candle says, by ``worse_pct``.
+"""
+
+from __future__ import annotations
+
+from collections import Counter
+from collections.abc import Callable, Iterator, Mapping, Sequence
+from dataclasses import dataclass, field
+from typing import Any
+
+import numpy as np
+
+from services.risk import Side
+from services.risk.day_limits import (
+    DayLimits,
+    DayState,
+    judge_money,
+    trade_closed,
+    trade_opened,
+    why_not_open,
+)
+from services.trade_setups import manage, rules
+from services.trade_setups.manage import Exit, ExitReason, Levels, NoTrade, Trade
+from services.trade_setups.rules import Candles, Flags, Floats
+from services.trade_setups.settings import CANDLE_MINUTES, minutes_of
+
+#: Charges in rupees for one fill: BUY or SELL, and its value in rupees.
+ChargeFor = Callable[[str, float], float]
+
+
+@dataclass(frozen=True, slots=True)
+class Watched:
+    """A stock on a day's list, the side it is listed for, and when it joined."""
+
+    symbol: str
+    side: str
+    from_minute: int
+
+
+@dataclass(frozen=True, slots=True)
+class Prepared:
+    """A stock's candles with every signal and level the walk needs, one value per candle."""
+
+    candles: Candles
+    buy: Flags
+    sell: Flags
+    against_buy: Flags
+    against_sell: Flags
+    atr: Floats
+    range_high: Floats
+    range_low: Floats
+    line: Floats
+    last_close: Floats
+    at: Mapping[int, int]
+
+
+@dataclass(slots=True)
+class _Open:
+    trade: Trade
+    side: Side
+    entry_time: int
+    quantity: int
+    first_stop: float
+    target: float | None
+    exits: list[tuple[int, Exit]] = field(default_factory=list)
+    charges: float = 0.0
+    gross: float = 0.0
+
+
+def _expand(values: Any, finished: Any) -> Any:
+    """A larger candle's values at each small candle, blank before the first is finished."""
+    spread = np.asarray(values)[finished]
+    if spread.dtype == np.bool_:
+        return spread & (finished >= 0)
+    return np.where(finished >= 0, spread, np.nan)
+
+
+def _trail_line(trail: Mapping[str, Any], candles: Candles) -> Floats:
+    if trail["on"] and trail["type"] == "supertrend":
+        return rules.supertrend(candles, trail["length"], trail["factor"])[0]
+    if trail["on"] and trail["type"] == "average":
+        return rules.average(trail["average"], candles.close, trail["length"])
+    return np.full(len(candles), np.nan)
+
+
+def prepare(setup: Mapping[str, Any], base: Candles) -> Prepared:
+    """Work out every signal of a setup on one stock.
+
+    ``base`` may hold smaller candles than the setup trades on: signals then
+    come from the larger ones, and exits are still judged on the small ones.
+    """
+    size = CANDLE_MINUTES[setup["entry"]["candle"]]
+    if size == base.minutes:
+        candles, finished = base, np.arange(len(base))
+    else:
+        candles, finished = rules.larger(base, size)
+    just_closed = np.diff(finished, prepend=-1) > 0
+    exits = setup["exits"]
+    buy, sell = rules.entries(setup["entry"], candles)
+    against = rules.judge(exits["opposite"], candles)
+    stop = exits["stop"]
+    atr = (
+        rules.atr(candles, stop["atr_length"])
+        if stop["type"] == "atr"
+        else np.full(len(candles), np.nan)
+    )
+    trigger = setup["entry"]["trigger"]
+    if trigger["rule"] == "opening_range":
+        high, low = rules.opening_range(candles, trigger["values"]["minutes"])
+    else:
+        high = low = np.full(len(candles), np.nan)
+    return Prepared(
+        candles=base,
+        buy=_expand(buy, finished) & just_closed,
+        sell=_expand(sell, finished) & just_closed,
+        against_buy=_expand(against.turns_down, finished) & just_closed,
+        against_sell=_expand(against.turns_up, finished) & just_closed,
+        atr=_expand(atr, finished),
+        range_high=_expand(high, finished),
+        range_low=_expand(low, finished),
+        line=_expand(_trail_line(exits["trail"], candles), finished),
+        last_close=rules.previous_day(base)[2],
+        at={int(moment): index for index, moment in enumerate(base.time)},
+    )
+
+
+def _known(value: float) -> float | None:
+    return None if np.isnan(value) else float(value)
+
+
+def _prices_in(trade: Trade, candles: Candles, index: int) -> Iterator[float]:
+    """The prices a trade meets inside a candle: open, against it, for it, close.
+
+    A level that is crossed is met at the level itself, which is where it would
+    have filled. Read lazily, because each price can move the stop.
+    """
+    first, last = float(candles.open[index]), float(candles.close[index])
+    high, low = float(candles.high[index]), float(candles.low[index])
+    worst, best = (low, high) if trade.is_long else (high, low)
+
+    def against(price: float) -> float:
+        stop = trade.stop
+        if stop is None or trade.gain_at(price) > trade.gain_at(stop):
+            return price
+        return stop
+
+    yield first
+    yield against(worst)
+    levels = [price for price, _shares in trade.parts]
+    if trade.risk.target_price is not None:
+        levels.append(trade.risk.target_price)
+    for level in sorted(levels, key=trade.gain_at):
+        if trade.gain_at(first) < trade.gain_at(level) <= trade.gain_at(best):
+            yield level
+    yield best
+    yield against(last)
+
+
+class Walk:
+    """One setup over a run of days."""
+
+    def __init__(
+        self,
+        setup: Mapping[str, Any],
+        stocks: Mapping[str, Prepared],
+        charge_for: ChargeFor,
+        worse_pct: float,
+        nifty_up: Mapping[int, bool] | None = None,
+    ) -> None:
+        self.setup = setup
+        self.stocks = stocks
+        self.charge_for = charge_for
+        self.worse = worse_pct / 100
+        self.nifty_up = nifty_up or {}
+        self.limits: DayLimits = manage.day_limits(setup["limits"])
+        self.trades: list[dict[str, Any]] = []
+        self.missed: Counter[str] = Counter()
+        self.ended: dict[int, str] = {}
+        self.state = DayState()
+        self.open: dict[str, _Open] = {}
+        self.waiting: dict[str, Side] = {}
+
+    # --- Fills ---
+
+    def _fill(self, price: float, buying: bool) -> float:
+        return price * (1 + self.worse if buying else 1 - self.worse)
+
+    def _closed(self, held: _Open, moment: int, now: float, exit_: Exit) -> None:
+        price = self._fill(exit_.price, buying=not held.trade.is_long)
+        held.exits.append((moment, Exit(exit_.quantity, price, exit_.reason)))
+        held.charges += self.charge_for(
+            "SELL" if held.trade.is_long else "BUY", price * exit_.quantity
+        )
+        held.gross += held.trade.gain_at(price) * exit_.quantity
+        if held.trade.quantity > 0:
+            return
+        net = held.gross - held.charges
+        by_stop = exit_.reason in manage.STOP_EXITS
+        self.state = trade_closed(self.state, self.limits, held.trade.symbol, net, by_stop, now)
+        del self.open[held.trade.symbol]
+        self.trades.append(self._record(held, net))
+
+    @staticmethod
+    def _record(held: _Open, net: float) -> dict[str, Any]:
+        entry = held.trade.risk.entry_price
+        return {
+            "symbol": held.trade.symbol,
+            "side": "buy" if held.trade.is_long else "sell",
+            "entry_time": held.entry_time,
+            "entry_price": round(entry, 2),
+            "quantity": held.quantity,
+            "stop": round(held.first_stop, 2),
+            "target": None if held.target is None else round(held.target, 2),
+            "exits": [
+                {
+                    "time": moment,
+                    "price": round(exit_.price, 2),
+                    "quantity": exit_.quantity,
+                    "reason": exit_.reason.value,
+                }
+                for moment, exit_ in held.exits
+            ],
+            "gross": round(held.gross, 2),
+            "charges": round(held.charges, 2),
+            "net": round(net, 2),
+        }
+
+    def _enter(self, symbol: str, side: Side, index: int, now: float) -> None:
+        stock = self.stocks[symbol]
+        refusal = why_not_open(self.state, self.limits, symbol, now)
+        if refusal is not None:
+            self.missed[refusal.value] += 1
+            return
+        price = self._fill(float(stock.candles.open[index]), buying=side is Side.BUY)
+        used = sum(held.trade.risk.entry_price * held.trade.quantity for held in self.open.values())
+        before = index - 1
+        trade = manage.open_trade(
+            self.setup,
+            symbol,
+            side,
+            price,
+            now,
+            Levels(
+                _known(stock.atr[before]),
+                _known(stock.range_high[before]),
+                _known(stock.range_low[before]),
+            ),
+            self.setup["quantity"]["capital"] - used,
+        )
+        if isinstance(trade, NoTrade):
+            self.missed[trade.value] += 1
+            return
+        self.state = trade_opened(self.state, symbol)
+        self.open[symbol] = _Open(
+            trade,
+            side,
+            int(stock.candles.time[index]),
+            trade.quantity,
+            trade.stop or price,
+            trade.risk.target_price,
+            charges=self.charge_for(side.value.upper(), price * trade.quantity),
+        )
+
+    # --- One moment ---
+
+    def _manage(self, held: _Open, index: int, start: float) -> None:
+        stock = self.stocks[held.trade.symbol]
+        candles, exits = stock.candles, self.setup["exits"]
+        moment, end = int(candles.time[index]), start + candles.minutes
+        for price in _prices_in(held.trade, candles, index):
+            for exit_ in manage.on_price(held.trade, price, exits):
+                self._closed(held, moment, end, exit_)
+            if held.trade.quantity == 0:
+                return
+        last = float(candles.close[index])
+        against = stock.against_buy if held.trade.is_long else stock.against_sell
+        reason = manage.on_candle(held.trade, last, end, bool(against[index]), exits)
+        if reason is not None:
+            self._closed(held, moment, end, manage.close(held.trade, last, reason))
+            return
+        manage.follow_line(held.trade, last, _known(stock.line[index]))
+
+    def _last_price(self, symbol: str, moment: int) -> float:
+        """The latest close by a moment: a stock that did not trade keeps its last price."""
+        candles = self.stocks[symbol].candles
+        return float(candles.close[int(np.searchsorted(candles.time, moment, side="right")) - 1])
+
+    def _judge_day(self, moment: int, now: float) -> None:
+        """The day's money at the candles' closes, and closing everything when the setup says so."""
+        was_over = self.state.ended is not None
+        prices = {symbol: self._last_price(symbol, moment) for symbol in self.open}
+        unrealized = sum(
+            self.open[symbol].gross
+            - self.open[symbol].charges
+            + self.open[symbol].trade.gain_at(price) * self.open[symbol].trade.quantity
+            for symbol, price in prices.items()
+        )
+        self.state = judge_money(self.state, self.limits, unrealized)
+        if self.state.ended is None:
+            return
+        if not was_over:
+            self.waiting.clear()
+        locked = self.state.ended.value == "lock"
+        if locked or self.setup["limits"]["at_limit"] == "close":
+            for symbol, price in prices.items():
+                held = self.open[symbol]
+                self._closed(
+                    held, moment, now, manage.close(held.trade, price, ExitReason.DAY_LIMIT)
+                )
+
+    def _may_enter_at(self, minute: float) -> bool:
+        times = self.setup["times"]
+        if not minutes_of(times["first_entry"]) <= minute <= minutes_of(times["last_entry"]):
+            return False
+        return not (
+            times["pause"]
+            and minutes_of(times["pause_from"]) <= minute < minutes_of(times["pause_to"])
+        )
+
+    def _wanted(self, watched: Watched, index: int, end: float) -> Side | None:
+        """The side a stock signals at a candle's close, if the setup would take it."""
+        stock, entry = self.stocks[watched.symbol], self.setup["entry"]
+        side = Side.BUY if stock.buy[index] else Side.SELL if stock.sell[index] else None
+        if side is None or end < watched.from_minute or not self._may_enter_at(end):
+            return None
+        if watched.side not in ("both", side.value.lower()):
+            return None
+        if entry["most_run_pct"]:
+            last_close = stock.last_close[index]
+            move = abs(float(stock.candles.close[index]) / last_close - 1) * 100
+            if not move <= entry["most_run_pct"]:
+                self.missed["moved_too_far"] += 1
+                return None
+        if entry["with_nifty"]:
+            up = self.nifty_up.get(int(stock.candles.time[index]))
+            if up is None or up != (side is Side.BUY):
+                self.missed["against_nifty"] += 1
+                return None
+        return side
+
+    def _square_off(self, moment: int, now: float) -> None:
+        for symbol, held in list(self.open.items()):
+            stock = self.stocks[symbol]
+            index = stock.at.get(moment)
+            price = (
+                self._last_price(symbol, moment)
+                if index is None
+                else float(stock.candles.open[index])
+            )
+            self._closed(held, moment, now, manage.close(held.trade, price, ExitReason.SQUARE_OFF))
+
+    # --- A day ---
+
+    def day(self, day: int, watched: Sequence[Watched]) -> None:
+        """Trade one day's list. Everything is closed by its end."""
+        self.state = DayState()
+        self.waiting.clear()
+        size = next((stock.candles.minutes for stock in self.stocks.values()), 5)
+        midnight = day * 86_400 - 19_800
+        square_off = minutes_of(self.setup["times"]["square_off"])
+        minute = rules.MARKET_OPEN
+        while minute < square_off:
+            moment = midnight + minute * 60
+            for symbol, side in list(self.waiting.items()):
+                index = self.stocks[symbol].at.get(moment)
+                if index is not None:
+                    self._enter(symbol, side, index, minute)
+            self.waiting.clear()
+            for symbol, held in list(self.open.items()):
+                index = self.stocks[symbol].at.get(moment)
+                if index is not None:
+                    self._manage(held, index, minute)
+            end = minute + size
+            self._judge_day(moment, end)
+            for stock in watched:
+                index = self.stocks[stock.symbol].at.get(moment)
+                if index is None or stock.symbol in self.open:
+                    continue
+                wanted = self._wanted(stock, index, end)
+                if wanted is not None:
+                    self.waiting[stock.symbol] = wanted
+            minute = end
+        self._square_off(midnight + minute * 60, minute)
+        if self.state.ended is not None:
+            self.ended[day] = self.state.ended.value

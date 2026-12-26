@@ -1,0 +1,327 @@
+import type { ReactNode } from 'react'
+import type { SetupResult, TestResult, TestTrade, Totals } from '@/api/trade-setups'
+import { BOOK_TABLE, signTone } from '@/components/books-a/bookStyles'
+import { Section } from '@/components/stock-trading/Section'
+import { Badge } from '@/components/ui/badge'
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table'
+import { MISSING } from '@/lib/classes'
+import { cn } from '@/lib/utils'
+
+const rupees = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 })
+const paise = new Intl.NumberFormat('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+const shortDate = new Intl.DateTimeFormat('en-IN', {
+  day: 'numeric',
+  month: 'short',
+  timeZone: 'Asia/Kolkata',
+})
+const clock = new Intl.DateTimeFormat('en-IN', {
+  hour: 'numeric',
+  minute: '2-digit',
+  timeZone: 'Asia/Kolkata',
+})
+
+/** Fewer trades than this say little about a setup. */
+const FEW_TRADES = 30
+
+const EXITS: Record<string, string> = {
+  stop: 'Stop loss',
+  trailing_stop: 'Trailing stop',
+  target: 'Target',
+  part: 'Partial exit',
+  opposite: 'Opposite signal',
+  time_limit: 'Time limit',
+  square_off: 'Closed at the end of the day',
+  day_limit: 'Daily limit',
+}
+
+const DAY_ENDS: Record<string, string> = {
+  loss: 'Loss for the day',
+  profit: 'Profit for the day',
+  lock: 'Locked profit',
+  stops: 'Stop losses hit',
+  losses_in_row: 'Losing trades in a row',
+  trades: 'Trades in the day',
+}
+
+const MISSED: Record<string, string> = {
+  ...DAY_ENDS,
+  open: 'Too many trades open',
+  per_stock: 'Stock already traded that day',
+  wait: 'Waiting after a stop loss',
+  paused: 'Paused after losing trades',
+  no_stop: 'Stop loss could not be placed',
+  too_small: 'Money too small for one share',
+  moved_too_far: 'Stock had moved too far',
+  against_nifty: 'NIFTY was against it',
+}
+
+const money = (value: number | null): ReactNode =>
+  value === null ? MISSING : <span className={signTone(value)}>{rupees.format(value)}</span>
+
+const FIGURES: { label: string; of: (totals: Totals) => ReactNode }[] = [
+  { label: 'Profit after charges (₹)', of: (t) => money(t.net) },
+  { label: 'Charges (₹)', of: (t) => rupees.format(t.charges) },
+  { label: 'Trades', of: (t) => t.trades },
+  { label: 'Trades won', of: (t) => (t.win_rate === null ? MISSING : `${t.win_rate}%`) },
+  { label: 'Average win (₹)', of: (t) => money(t.average_win) },
+  { label: 'Average loss (₹)', of: (t) => money(t.average_loss) },
+  { label: 'Won for each rupee lost', of: (t) => t.profit_factor ?? MISSING },
+  { label: 'Largest fall from a high (₹)', of: (t) => rupees.format(t.largest_fall) },
+  { label: 'Most losing trades in a row', of: (t) => t.losing_row },
+]
+
+function Figures({
+  label,
+  columns,
+}: {
+  label: string
+  columns: { name: string; totals: Totals }[]
+}) {
+  return (
+    <Table className={BOOK_TABLE} aria-label={label}>
+      <TableHeader>
+        <TableRow>
+          <TableHead>
+            <span className="sr-only">Figure</span>
+          </TableHead>
+          {columns.map((column) => (
+            <TableHead key={column.name} className="text-right">
+              {column.name}
+            </TableHead>
+          ))}
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {FIGURES.map((figure) => (
+          <TableRow key={figure.label}>
+            <TableCell>{figure.label}</TableCell>
+            {columns.map((column) => (
+              <TableCell key={column.name} className="text-right font-mono">
+                {figure.of(column.totals)}
+              </TableCell>
+            ))}
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
+  )
+}
+
+interface BriefRow {
+  id: string
+  name: string
+  trades: number
+  wins: number
+  net: number
+  note?: string
+}
+
+function BriefTable({ label, first, rows }: { label: string; first: string; rows: BriefRow[] }) {
+  const noted = rows.some((row) => row.note)
+  return (
+    <Table className={BOOK_TABLE} aria-label={label}>
+      <TableHeader>
+        <TableRow>
+          <TableHead>{first}</TableHead>
+          <TableHead className="text-right">Trades</TableHead>
+          <TableHead className="text-right">Won</TableHead>
+          <TableHead className="text-right">Profit after charges (₹)</TableHead>
+          {noted ? <TableHead>Day ended by</TableHead> : null}
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {rows.map((row) => (
+          <TableRow key={row.id}>
+            <TableCell>{row.name}</TableCell>
+            <TableCell className="text-right font-mono">{row.trades}</TableCell>
+            <TableCell className="text-right font-mono">{row.wins}</TableCell>
+            <TableCell className="text-right font-mono">{money(row.net)}</TableCell>
+            {noted ? <TableCell>{row.note}</TableCell> : null}
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
+  )
+}
+
+function exitsOf(trade: TestTrade): string {
+  return trade.exits
+    .map((exit) => {
+      const reason = EXITS[exit.reason] ?? exit.reason
+      return `${reason}, ${exit.quantity} at ${paise.format(exit.price)}`
+    })
+    .join('; ')
+}
+
+function TradeTable({ trades }: { trades: TestTrade[] }) {
+  return (
+    <Table className={BOOK_TABLE} aria-label="Every trade">
+      <TableHeader>
+        <TableRow>
+          <TableHead>Stock</TableHead>
+          <TableHead>Side</TableHead>
+          <TableHead>Entered</TableHead>
+          <TableHead className="text-right">Quantity</TableHead>
+          <TableHead className="text-right">Entry price</TableHead>
+          <TableHead className="text-right">Stop loss</TableHead>
+          <TableHead className="text-right">Target</TableHead>
+          <TableHead>Exit</TableHead>
+          <TableHead className="text-right">Charges (₹)</TableHead>
+          <TableHead className="text-right">Profit after charges (₹)</TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {trades.map((trade) => {
+          const entered = new Date(trade.entry_time * 1000)
+          return (
+            <TableRow key={`${trade.symbol}-${trade.entry_time}`}>
+              <TableCell className="font-medium">{trade.symbol}</TableCell>
+              <TableCell>
+                <Badge
+                  variant="outline"
+                  className={trade.side === 'buy' ? 'text-buy' : 'text-sell'}
+                >
+                  {trade.side === 'buy' ? 'Buy' : 'Sell'}
+                </Badge>
+              </TableCell>
+              <TableCell className="whitespace-nowrap">
+                {shortDate.format(entered)}, {clock.format(entered)}
+              </TableCell>
+              <TableCell className="text-right font-mono">{trade.quantity}</TableCell>
+              <TableCell className="text-right font-mono">
+                {paise.format(trade.entry_price)}
+              </TableCell>
+              <TableCell className="text-right font-mono">{paise.format(trade.stop)}</TableCell>
+              <TableCell className="text-right font-mono">
+                {trade.target === null ? MISSING : paise.format(trade.target)}
+              </TableCell>
+              <TableCell>{exitsOf(trade)}</TableCell>
+              <TableCell className="text-right font-mono">{paise.format(trade.charges)}</TableCell>
+              <TableCell className={cn('text-right font-mono', signTone(trade.net))}>
+                {paise.format(trade.net)}
+              </TableCell>
+            </TableRow>
+          )
+        })}
+      </TableBody>
+    </Table>
+  )
+}
+
+/** One setup's figures in detail. */
+export function SetupDetail({ result }: { result: SetupResult }) {
+  const { earlier, latest, latest_from } = result
+  const few = result.all.trades < FEW_TRADES
+  return (
+    <>
+      {earlier && latest && latest_from ? (
+        <Section
+          title="Earlier days and the latest days"
+          detail={`The latest days, from ${shortDate.format(new Date(latest_from))}, are kept apart. If you change the setup to suit the earlier days, trust it only when the latest days agree.`}
+        >
+          <Figures
+            label="Earlier days and the latest days"
+            columns={[
+              { name: 'Earlier days', totals: earlier },
+              { name: 'Latest days', totals: latest },
+            ]}
+          />
+        </Section>
+      ) : null}
+      {result.all.trades > 0 ? (
+        <>
+          <Section title="By how trades closed">
+            <BriefTable
+              label="By how trades closed"
+              first="Last exit"
+              rows={result.exits.map((row) => ({
+                ...row,
+                id: row.reason,
+                name: EXITS[row.reason] ?? row.reason,
+              }))}
+            />
+          </Section>
+          <Section title="Buying and selling">
+            <BriefTable
+              label="Buying and selling"
+              first="Side"
+              rows={result.sides.map((row) => ({
+                ...row,
+                id: row.side,
+                name: row.side === 'buy' ? 'Buy' : 'Sell',
+              }))}
+            />
+          </Section>
+          <Section title="By stock">
+            <BriefTable
+              label="By stock"
+              first="Stock"
+              rows={result.stocks.map((row) => ({ ...row, id: row.symbol, name: row.symbol }))}
+            />
+          </Section>
+        </>
+      ) : null}
+      <Section title="By day">
+        <BriefTable
+          label="By day"
+          first="Day"
+          rows={result.days.map((row) => ({
+            ...row,
+            id: row.date,
+            name: shortDate.format(new Date(row.date)),
+            note: row.ended ? (DAY_ENDS[row.ended] ?? row.ended) : undefined,
+          }))}
+        />
+      </Section>
+      {result.missed.length > 0 ? (
+        <Section title="Signals not traded" detail="What your limits and checks kept you out of.">
+          <Table className={BOOK_TABLE} aria-label="Signals not traded">
+            <TableHeader>
+              <TableRow>
+                <TableHead>Reason</TableHead>
+                <TableHead className="text-right">Signals</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {result.missed.map((row) => (
+                <TableRow key={row.reason}>
+                  <TableCell>{MISSED[row.reason] ?? row.reason}</TableCell>
+                  <TableCell className="text-right font-mono">{row.count}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </Section>
+      ) : null}
+      {result.trades.length > 0 ? (
+        <Section
+          title="Every trade"
+          detail={
+            few
+              ? `Only ${result.all.trades} ${result.all.trades === 1 ? 'trade' : 'trades'}. Fewer than ${FEW_TRADES} say little about how a setup will do.`
+              : undefined
+          }
+        >
+          <TradeTable trades={result.trades} />
+        </Section>
+      ) : null}
+    </>
+  )
+}
+
+/** Every tested setup beside the others. */
+export function SetupComparison({ result }: { result: TestResult }) {
+  return (
+    <Figures
+      label="Setups compared"
+      columns={result.setups.map((setup) => ({ name: setup.name, totals: setup.all }))}
+    />
+  )
+}

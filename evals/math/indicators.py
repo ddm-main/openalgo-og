@@ -2,7 +2,8 @@
 
 Two sessions of one-minute bars and the reference values for each indicator
 are in ``data/indicators.json``. The ``openalgo.ta`` functions are checked
-over every bar, and the Flow indicator service over the tail it returns.
+over every bar, the Flow indicator service over the tail it returns, and the
+lines a trade setup reads once they have settled.
 """
 
 from __future__ import annotations
@@ -136,6 +137,42 @@ def check_nested_warmup(check: Check) -> None:
         check.near(f"bar_{offset - TAIL}", row["value"], want)
 
 
+def trade_rule_case(name: str) -> Callable[[Check], None]:
+    """The line a trade setup reads is the reference's, and blank until it has settled."""
+
+    def body(check: Check) -> None:
+        import numpy as np
+
+        from services.trade_setups import rules
+
+        table, bars = _table(), _inputs()
+        length = table["lengths"][name]
+        candles = rules.Candles(
+            time=np.asarray([stamp.timestamp() for stamp in bars["index"]], dtype="int64"),
+            open=bars["open"].to_numpy(),
+            high=bars["high"].to_numpy(),
+            low=bars["low"].to_numpy(),
+            close=bars["close"].to_numpy(),
+            volume=bars["volume"].to_numpy(),
+            minutes=1,
+        )
+        if name == "supertrend":
+            line = rules.supertrend(candles, length, table["supertrend_factor"])[0]
+        elif name == "atr":
+            line = rules.atr(candles, length)
+        else:
+            line = rules.average(name, candles.close, length)
+        check.near("blank_bars", int(np.isnan(line).sum()), length, "bars")
+        expected = table["expected"][name][length:]
+        check.near(
+            "max_error",
+            max(abs(got - want) for got, want in zip(line[length:], expected, strict=True)),
+            0.0,
+        )
+
+    return body
+
+
 INDICATORS = ("sma", "ema", "rsi", "atr", "supertrend", "supertrend_direction", "vwap")
 
 
@@ -157,6 +194,15 @@ def specs() -> list[Spec]:
             service_case(name),
         )
         for name in INDICATORS
+    ]
+    found += [
+        Spec(
+            f"trade-rule-{name}",
+            f"The {name} a trade setup reads matches the reference once it has settled.",
+            FORMULA,
+            trade_rule_case(name),
+        )
+        for name in ("sma", "ema", "atr", "supertrend")
     ]
     found.append(
         Spec(

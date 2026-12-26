@@ -97,6 +97,8 @@ const PythonStrategyGuide = lazy(() => import('@/pages/python-strategy/PythonStr
 
 // Strategy module: multi-leg options strategies with risk management
 const StockTrading = lazy(() => import('@/pages/stock-trading/StockTrading'))
+const TradeSetups = lazy(() => import('@/pages/stock-trading/TradeSetups'))
+const PastTests = lazy(() => import('@/pages/stock-trading/PastTests'))
 const StrategyList = lazy(() => import('@/pages/strategy/List'))
 const StrategyWizard = lazy(() => import('@/pages/strategy/Wizard'))
 const StrategyDetail = lazy(() => import('@/pages/strategy/Detail'))
@@ -216,6 +218,8 @@ function App() {
                 <Route path="/analyzer" element={<Analyzer />} />
                 <Route path="/tools" element={<Tools />} />
                 <Route path="/stock-trading" element={<StockTrading />} />
+                <Route path="/stock-trading/setups" element={<TradeSetups />} />
+                <Route path="/stock-trading/past-tests" element={<PastTests />} />
                 <Route path="/scalping" element={<Scalping />} />
                 <Route path="/optionchain" element={<OptionChain />} />
                 <Route path="/ivchart" element={<IVChart />} />

@@ -152,6 +152,8 @@ class DayFile:
 
     shares: list[dict[str, Any]]
     price_changes: set[tuple[str, date, str]]
+    #: Each share's high and low.
+    ranges: dict[str, tuple[float, float]]
 
 
 def parse_file(content: bytes, day: date) -> DayFile:
@@ -165,12 +167,16 @@ def parse_file(content: bytes, day: date) -> DayFile:
             caps = _market_caps(archive, day)
             price_changes = _price_changes(archive)
             shares: dict[str, dict[str, Any]] = {}
+            ranges: dict[str, tuple[float, float]] = {}
             for row in _rows(archive, "pd"):
                 if row["SERIES"] != "EQ" or row["SYMBOL"] not in caps:
                     continue
                 share = _share(row, caps[row["SYMBOL"]])
                 if share is not None:
                     shares[share["symbol"]] = share
+                    high, low = _number(row["HIGH_PRICE"]), _number(row["LOW_PRICE"])
+                    if high and low:
+                        ranges[share["symbol"]] = (high, low)
     except (zipfile.BadZipFile, KeyError, ValueError, csv.Error) as error:
         logger.exception("NSE daily file for %s could not be read", day)
         raise NseDataError(
@@ -178,7 +184,7 @@ def parse_file(content: bytes, day: date) -> DayFile:
         ) from error
     if len(shares) < _MIN_SHARES:
         raise NseDataError(f"NSE's file for {_long_date(day)} is incomplete, so it was not used.")
-    return DayFile(list(shares.values()), price_changes)
+    return DayFile(list(shares.values()), price_changes, ranges)
 
 
 def fetch_file(day: date) -> bytes:
@@ -250,8 +256,13 @@ def sessions_back_from(newest: date, count: int, loaded: dict[date, int]) -> lis
     return days
 
 
-def load_missing(now: datetime) -> int:
+def load_missing(now: datetime, days: int = DAYS_NEEDED, ranged: int = 0) -> int:
     """Download every day a scan needs and does not have, newest first. Returns how many.
+
+    Args:
+        now: The time in IST.
+        days: Trading days to hold.
+        ranged: How many of the newest must also have their highs and lows.
 
     Raises:
         NseDataError: When a needed file is not out yet or cannot be used. Days
@@ -259,9 +270,11 @@ def load_missing(now: datetime) -> int:
     """
     loaded = store.loaded_dates()
     day = newest_expected(now)
+    have_range = store.ranged_dates() if ranged else set()
     held = fetched = 0
-    while held < DAYS_NEEDED:
-        if day not in loaded:
+    while held < days:
+        lacks_range = held < ranged and loaded.get(day, 0) > 0 and day not in have_range
+        if day not in loaded or lacks_range:
             if fetched:
                 time.sleep(_PAUSE_BETWEEN_FILES)
             try:
@@ -271,8 +284,8 @@ def load_missing(now: datetime) -> int:
                 # closure the calendar did not know about.
                 if held == 0:
                     raise
-                file = DayFile([], set())
-            store.save_day(day, file.shares, stored(now), file.price_changes)
+                file = DayFile([], set(), {})
+            store.save_day(day, file.shares, stored(now), file.price_changes, file.ranges)
             loaded[day] = len(file.shares)
             fetched += 1
         if loaded[day] > 0:

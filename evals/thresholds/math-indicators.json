@@ -11,6 +11,16 @@
       "reason": "The same recurrences in doubles; a billionth of a rupee or an RSI point is accumulated rounding, anything more is a different definition."
     },
     {
+      "measurement": "trade-rule-*.max_error",
+      "abs": 1e-9,
+      "reason": "The same recurrences in doubles; a billionth of a rupee or an RSI point is accumulated rounding, anything more is a different definition."
+    },
+    {
+      "measurement": "trade-rule-*.blank_bars",
+      "abs": 0,
+      "reason": "A rule read before its line has settled would open a trade on a guess."
+    },
+    {
       "measurement": "ta-*.warmup_mismatches",
       "abs": 0,
       "reason": "The first defined bar is part of the definition: TradingView leaves exactly the warm-up bars empty."

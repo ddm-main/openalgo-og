@@ -1,0 +1,309 @@
+"""Storage for saved trade setups, past tests of them, and the candles those tests used."""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from datetime import date, datetime
+from typing import Any
+
+from sqlalchemy import (
+    JSON,
+    Date,
+    DateTime,
+    Index,
+    Integer,
+    LargeBinary,
+    String,
+    UniqueConstraint,
+    func,
+    text,
+)
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, scoped_session, sessionmaker
+
+from database.engine_factory import create_db_engine
+from utils.logging import get_logger
+
+logger = get_logger(__name__)
+
+engine = create_db_engine()
+db_session = scoped_session(sessionmaker(autocommit=False, autoflush=False, bind=engine))
+
+#: Finished tests kept for each trader, and stocks whose candles are kept.
+KEEP_TESTS = 50
+KEEP_CANDLES = 1500
+
+
+class Base(DeclarativeBase):
+    """The tables of this module."""
+
+
+class TradeSetup(Base):
+    """A saved setup, for stocks or for options."""
+
+    __tablename__ = "trade_setups"
+    __table_args__ = (UniqueConstraint("user_id", "kind", "name", name="uq_trade_setup_name"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[str] = mapped_column(String(80), nullable=False)
+    kind: Mapped[str] = mapped_column(String(8), nullable=False)
+    name: Mapped[str] = mapped_column(String(60), nullable=False)
+    config: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+
+
+class TradeTest(Base):
+    """One past test: what was asked, how far it is, and what it found."""
+
+    __tablename__ = "trade_tests"
+    __table_args__ = (
+        # At most one test runs at a time.
+        Index(
+            "uq_trade_test_running",
+            "status",
+            unique=True,
+            sqlite_where=text("status = 'running'"),
+            postgresql_where=text("status = 'running'"),
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[str] = mapped_column(String(80), nullable=False, index=True)
+    #: The setups by name as they were when the test began, and the test's own settings.
+    request: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    #: running, done, failed or stopped.
+    status: Mapped[str] = mapped_column(String(8), nullable=False)
+    stage: Mapped[str] = mapped_column(String(80), nullable=False, default="")
+    done: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    total: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    problem: Mapped[str | None] = mapped_column(String(500))
+    result: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    started_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime)
+
+
+class TestCandles(Base):
+    """A stock's past candles, packed, with the dates they were asked for."""
+
+    __tablename__ = "trade_test_candles"
+
+    exchange: Mapped[str] = mapped_column(String(16), primary_key=True)
+    symbol: Mapped[str] = mapped_column(String(64), primary_key=True)
+    minutes: Mapped[int] = mapped_column(Integer, primary_key=True)
+    first_day: Mapped[date] = mapped_column(Date, nullable=False)
+    last_day: Mapped[date] = mapped_column(Date, nullable=False)
+    packed: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+    saved_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+
+
+def init_db() -> None:
+    from database.db_init_helper import init_db_with_logging
+
+    init_db_with_logging(Base, engine, "Trade Setups DB", logger)
+
+
+def _commit() -> None:
+    try:
+        db_session.commit()
+    except Exception:
+        db_session.rollback()
+        raise
+
+
+# --- Setups ----------------------------------------------------------------
+
+
+def list_setups(user_id: str, kind: str) -> list[dict[str, Any]]:
+    rows = db_session.query(TradeSetup).filter_by(user_id=user_id, kind=kind)
+    return [
+        {"id": row.id, "name": row.name, "config": row.config, "updated_at": row.updated_at}
+        for row in rows.order_by(TradeSetup.id)
+    ]
+
+
+def get_setup(user_id: str, setup_id: int) -> dict[str, Any] | None:
+    row = db_session.query(TradeSetup).filter_by(user_id=user_id, id=setup_id).first()
+    return None if row is None else {"id": row.id, "name": row.name, "config": row.config}
+
+
+def save_setup(  # noqa: PLR0913 - a row is these six values
+    user_id: str,
+    kind: str,
+    name: str,
+    config: Mapping[str, Any],
+    now: datetime,
+    setup_id: int | None = None,
+) -> int | None:
+    """Add a setup, or change one. Returns its id, or None when it is not there or the name is taken."""
+    if setup_id is None:
+        row = TradeSetup(user_id=user_id, kind=kind)
+        db_session.add(row)
+    else:
+        found = db_session.query(TradeSetup).filter_by(user_id=user_id, kind=kind, id=setup_id)
+        existing = found.first()
+        if existing is None:
+            return None
+        row = existing
+    row.name, row.config, row.updated_at = name, dict(config), now
+    try:
+        _commit()
+    except IntegrityError:
+        # The unique name decides, so two saves at once cannot both win.
+        logger.debug("Setup name already used", exc_info=True)
+        return None
+    return row.id
+
+
+def delete_setup(user_id: str, setup_id: int) -> bool:
+    gone = db_session.query(TradeSetup).filter_by(user_id=user_id, id=setup_id).delete()
+    _commit()
+    return gone > 0
+
+
+# --- Tests -----------------------------------------------------------------
+
+
+def begin_test(user_id: str, request: Mapping[str, Any], now: datetime) -> int | None:
+    """Record a test as running. None while another is, which the table's index decides."""
+    row = TradeTest(user_id=user_id, request=dict(request), status="running", started_at=now)
+    db_session.add(row)
+    try:
+        _commit()
+    except IntegrityError:
+        logger.debug("A past test is already running", exc_info=True)
+        return None
+    return row.id
+
+
+def note_progress(test_id: int, stage: str, done: int, total: int) -> bool:
+    """Say how far a test is. False when it is no longer running, so the work should stop."""
+    changed = (
+        db_session.query(TradeTest)
+        .filter_by(id=test_id, status="running")
+        .update({"stage": stage, "done": done, "total": total})
+    )
+    _commit()
+    return changed > 0
+
+
+def finish_test(
+    test_id: int,
+    status: str,
+    now: datetime,
+    result: Mapping[str, Any] | None = None,
+    problem: str | None = None,
+) -> bool:
+    """End a running test. False when it had already ended, such as by being stopped."""
+    changed = (
+        db_session.query(TradeTest)
+        .filter_by(id=test_id, status="running")
+        .update({"status": status, "finished_at": now, "result": result, "problem": problem})
+    )
+    _commit()
+    return changed > 0
+
+
+def end_interrupted_tests(now: datetime) -> None:
+    """A test still running when OpenAlgo starts was cut off by the restart."""
+    db_session.query(TradeTest).filter_by(status="running").update(
+        {
+            "status": "failed",
+            "finished_at": now,
+            "problem": "OpenAlgo was restarted during this test. Run it again.",
+        }
+    )
+    _commit()
+
+
+def _test(row: TradeTest) -> dict[str, Any]:
+    return {
+        "id": row.id,
+        "request": row.request,
+        "status": row.status,
+        "stage": row.stage,
+        "done": row.done,
+        "total": row.total,
+        "problem": row.problem,
+        "started_at": row.started_at,
+        "finished_at": row.finished_at,
+    }
+
+
+def list_tests(user_id: str) -> list[dict[str, Any]]:
+    """The trader's tests, newest first, without their results."""
+    rows = db_session.query(TradeTest).filter_by(user_id=user_id).order_by(TradeTest.id.desc())
+    return [_test(row) for row in rows.limit(KEEP_TESTS)]
+
+
+def get_test(user_id: str, test_id: int) -> dict[str, Any] | None:
+    row = db_session.query(TradeTest).filter_by(user_id=user_id, id=test_id).first()
+    return None if row is None else {**_test(row), "result": row.result}
+
+
+def stop_test(user_id: str, test_id: int, now: datetime) -> bool:
+    changed = (
+        db_session.query(TradeTest)
+        .filter_by(user_id=user_id, id=test_id, status="running")
+        .update({"status": "stopped", "finished_at": now})
+    )
+    _commit()
+    return changed > 0
+
+
+def delete_test(user_id: str, test_id: int) -> bool:
+    """Remove a test that has ended."""
+    gone = (
+        db_session.query(TradeTest)
+        .filter(
+            TradeTest.user_id == user_id, TradeTest.id == test_id, TradeTest.status != "running"
+        )
+        .delete()
+    )
+    _commit()
+    return gone > 0
+
+
+def drop_old_tests(user_id: str) -> None:
+    """Keep the newest ``KEEP_TESTS``."""
+    ids = db_session.query(TradeTest.id).filter_by(user_id=user_id).order_by(TradeTest.id.desc())
+    old = [test_id for (test_id,) in ids.offset(KEEP_TESTS)]
+    if old:
+        db_session.query(TradeTest).filter(TradeTest.id.in_(old)).delete()
+        _commit()
+
+
+# --- Candles ---------------------------------------------------------------
+
+
+def get_candles(exchange: str, symbol: str, minutes: int) -> tuple[date, date, bytes] | None:
+    row = db_session.get(TestCandles, (exchange, symbol, minutes))
+    return None if row is None else (row.first_day, row.last_day, row.packed)
+
+
+def save_candles(
+    stock: tuple[str, str, int], days: tuple[date, date], packed: bytes, now: datetime
+) -> None:
+    """Replace a stock's candles. ``stock`` is its exchange, symbol and candle minutes."""
+    exchange, symbol, minutes = stock
+    db_session.merge(
+        TestCandles(
+            exchange=exchange,
+            symbol=symbol,
+            minutes=minutes,
+            first_day=days[0],
+            last_day=days[1],
+            packed=packed,
+            saved_at=now,
+        )
+    )
+    _commit()
+
+
+def drop_old_candles() -> None:
+    """Keep the ``KEEP_CANDLES`` stocks saved last."""
+    if (db_session.query(func.count()).select_from(TestCandles).scalar() or 0) <= KEEP_CANDLES:
+        return
+    newest = db_session.query(TestCandles.saved_at).order_by(TestCandles.saved_at.desc())
+    oldest_kept = newest.offset(KEEP_CANDLES - 1).limit(1).scalar()
+    db_session.query(TestCandles).filter(TestCandles.saved_at < oldest_kept).delete()
+    _commit()

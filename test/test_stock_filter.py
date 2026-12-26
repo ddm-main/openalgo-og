@@ -294,7 +294,7 @@ def test_loading_fetches_only_what_is_missing_and_marks_an_unknown_closure(monke
 
     monkeypatch.setattr(nse_daily, "fetch_file", fetch)
     monkeypatch.setattr(
-        nse_daily, "parse_file", lambda _content, _day: nse_daily.DayFile([share()], set())
+        nse_daily, "parse_file", lambda _content, _day: nse_daily.DayFile([share()], set(), {})
     )
 
     assert nse_daily.load_missing(now) == 23
@@ -382,8 +382,8 @@ def broker(monkeypatch):
     monkeypatch.setattr(scan, "now_ist", lambda: fake.now)
     monkeypatch.setattr(scan, "_live_quotes", fake.quotes)
     monkeypatch.setattr(scan, "_usual_volume_by_now", fake.usual)
-    monkeypatch.setattr(scan, "_api_key", lambda _user: "key")
-    monkeypatch.setattr(scan, "_symbols", lambda _exchange, _column: frozenset(symbols))
+    monkeypatch.setattr(scan, "api_key_for", lambda _user: "key")
+    monkeypatch.setattr(scan, "listed_symbols", lambda _exchange, _column: frozenset(symbols))
     return fake
 
 

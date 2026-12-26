@@ -38,8 +38,8 @@ class Base(DeclarativeBase):
     """The tables of this module."""
 
 
-#: Loaded days kept. A scan needs 31.
-KEEP_DAYS = 60
+#: Loaded days kept. A scan needs 31, and a past test 30 more than the days it covers.
+KEEP_DAYS = 100
 
 
 class NseDailyFile(Base):
@@ -68,6 +68,17 @@ class NseDailyShare(Base):
     high_52w: Mapped[float | None] = mapped_column(Float)
     low_52w: Mapped[float | None] = mapped_column(Float)
     market_cap: Mapped[float] = mapped_column(Float, nullable=False)
+
+
+class NseDayRange(Base):
+    """One share's highest and lowest price for one day, which past tests use."""
+
+    __tablename__ = "nse_day_ranges"
+
+    trade_date: Mapped[date] = mapped_column(Date, primary_key=True)
+    symbol: Mapped[str] = mapped_column(String(32), primary_key=True)
+    high: Mapped[float] = mapped_column(Float, nullable=False)
+    low: Mapped[float] = mapped_column(Float, nullable=False)
 
 
 class NsePriceChange(Base):
@@ -156,14 +167,27 @@ def save_day(
     shares: list[dict[str, Any]],
     loaded_at: datetime,
     price_changes: Iterable[tuple[str, date, str]] = (),
+    ranges: Mapping[str, tuple[float, float]] | None = None,
 ) -> None:
-    """Store one day whole. An empty list records that NSE held no session."""
+    """Store one day whole. An empty list records that NSE held no session.
+
+    ``ranges`` holds each share's high and low.
+    """
     try:
+        db_session.query(NseDayRange).filter_by(trade_date=trade_date).delete()
         db_session.query(NseDailyShare).filter_by(trade_date=trade_date).delete()
         db_session.query(NseDailyFile).filter_by(trade_date=trade_date).delete()
         if shares:
             db_session.bulk_insert_mappings(
                 NseDailyShare, [{"trade_date": trade_date, **share} for share in shares]
+            )
+        if ranges:
+            db_session.bulk_insert_mappings(
+                NseDayRange,
+                [
+                    {"trade_date": trade_date, "symbol": symbol, "high": high, "low": low}
+                    for symbol, (high, low) in ranges.items()
+                ],
             )
         # Each file repeats the coming changes, so most are here already.
         for symbol, ex_date, purpose in price_changes:
@@ -183,11 +207,23 @@ def drop_old_days() -> None:
     oldest_kept = dates[KEEP_DAYS - 1]
     try:
         db_session.query(NseDailyShare).filter(NseDailyShare.trade_date < oldest_kept).delete()
+        db_session.query(NseDayRange).filter(NseDayRange.trade_date < oldest_kept).delete()
         db_session.query(NseDailyFile).filter(NseDailyFile.trade_date < oldest_kept).delete()
         db_session.commit()
     except Exception:
         db_session.rollback()
         raise
+
+
+def ranged_dates() -> set[date]:
+    """The dates whose highs and lows are stored; days loaded by older versions have none."""
+    return {day for (day,) in db_session.query(NseDayRange.trade_date).distinct()}
+
+
+def ranges_on(trade_date: date) -> dict[str, tuple[float, float]]:
+    """Each share's high and low on a date."""
+    rows = db_session.query(NseDayRange.symbol, NseDayRange.high, NseDayRange.low)
+    return {row.symbol: (row.high, row.low) for row in rows.filter_by(trade_date=trade_date)}
 
 
 def price_changes_between(after: date, until: date) -> set[str]:

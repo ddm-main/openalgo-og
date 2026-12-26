@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { CircleAlert, ListFilter } from 'lucide-react'
-import { type ReactNode, useState } from 'react'
+import { ListFilter } from 'lucide-react'
+import { useState } from 'react'
 import {
   STOCK_TRADING_KEY,
   type StockTradingState,
@@ -11,15 +11,13 @@ import {
 import { BAND_BUTTON } from '@/components/books-a/bookStyles'
 import { FilterForm } from '@/components/stock-trading/FilterForm'
 import { configFrom, draftFrom, type FilterDraft } from '@/components/stock-trading/filterDraft'
+import { Loading, Problem, Section } from '@/components/stock-trading/Section'
 import { StockTable } from '@/components/stock-trading/StockTable'
-import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/empty-state'
 import { PageHeader } from '@/components/ui/page-header'
 import { Spinner } from '@/components/ui/page-loader'
 import { Switch } from '@/components/ui/switch'
-import { INSET, RULE_LINE } from '@/lib/classes'
-import { cn } from '@/lib/utils'
 import { showToast } from '@/utils/toast'
 
 /** While something runs the page looks every few seconds, else once a minute. */
@@ -48,48 +46,6 @@ const timeOf = (iso: string) => clock.format(new Date(iso))
 const dateOf = (day: string) => longDate.format(new Date(day))
 const wordsOf = (error: unknown, fallback: string) =>
   error instanceof Error && error.message ? error.message : fallback
-
-function Section({
-  title,
-  detail,
-  actions,
-  children,
-}: {
-  title: string
-  detail?: string
-  actions?: ReactNode
-  children?: ReactNode
-}) {
-  return (
-    <section aria-label={title} className={cn('bg-surface border-b', RULE_LINE)}>
-      <div
-        className={cn(
-          'flex flex-wrap items-center gap-x-4 gap-y-2 border-b py-2',
-          RULE_LINE,
-          INSET
-        )}
-      >
-        <div className="min-w-0 flex-1 basis-64">
-          <h2 className="text-sm leading-5 font-semibold">{title}</h2>
-          {detail ? <p className="text-text-2 text-sm leading-5">{detail}</p> : null}
-        </div>
-        {actions}
-      </div>
-      {children}
-    </section>
-  )
-}
-
-function Problem({ children }: { children: ReactNode }) {
-  return (
-    <div className={cn('py-3', INSET)}>
-      <Alert variant="destructive">
-        <CircleAlert />
-        <AlertDescription>{children}</AlertDescription>
-      </Alert>
-    </div>
-  )
-}
 
 function nseDetail({ nse, running }: StockTradingState): string {
   if (nse.ready && nse.latest) {
@@ -311,10 +267,7 @@ export default function StockTrading() {
     return (
       <div data-page-flush>
         <PageHeader title="Intraday stocks" />
-        <div className="text-text-2 flex items-center justify-center gap-2 py-24 text-sm">
-          <Spinner />
-          Loading your filters
-        </div>
+        <Loading>Loading your filters</Loading>
       </div>
     )
   }

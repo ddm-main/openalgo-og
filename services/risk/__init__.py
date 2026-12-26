@@ -20,6 +20,8 @@ Layout
 * ``position``  per position stop, target and trailing stop, plus the
                 reconciliation notes explaining every behavioural choice
 * ``aggregate`` combined stop, combined target, lock profit, trail to entry
+* ``trade_exits`` moving a stop to the entry price, and closing a stale trade
+* ``day_limits`` when a day of trades is over, and why a trade may not open now
 * ``adapters``  the legacy ``evaluate_trail`` dict shape, unchanged
 
 The golden vectors in ``test/risk/vectors.json`` are the contract that binds

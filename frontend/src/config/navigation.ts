@@ -13,6 +13,7 @@ import {
   FileText,
   FlaskConical,
   Hammer,
+  History,
   Key,
   Layers,
   LayoutDashboard,
@@ -21,6 +22,7 @@ import {
   MonitorSmartphone,
   Search,
   Settings,
+  SlidersHorizontal,
   Table2,
   TrendingUp,
   User,
@@ -93,6 +95,8 @@ export const profileMenuItems: NavItem[] = [
 // Pages listed in the side rail and the phone menu only.
 export const sectionItems: NavItem[] = [
   { href: '/stock-trading', label: 'Intraday Stocks', icon: ListFilter },
+  { href: '/stock-trading/setups', label: 'Trade Setups', icon: SlidersHorizontal },
+  { href: '/stock-trading/past-tests', label: 'Past Tests', icon: History },
   { href: '/optionchain', label: 'Option Chain', icon: Table2 },
   { href: '/strategybuilder', label: 'Strategy Builder', icon: Hammer },
 ]
@@ -136,7 +140,14 @@ export const navGroups: NavGroup[] = [
     ],
   },
   { label: 'Terminals', items: [entry('/trading'), entry('/agent')] },
-  { label: 'Stock Trading', items: [entry('/stock-trading')] },
+  {
+    label: 'Stock Trading',
+    items: [
+      entry('/stock-trading'),
+      entry('/stock-trading/setups'),
+      entry('/stock-trading/past-tests'),
+    ],
+  },
   {
     label: 'Option Trading',
     items: [

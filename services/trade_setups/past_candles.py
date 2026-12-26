@@ -1,0 +1,155 @@
+"""Past candles for a test: from what an earlier test saved, else from the broker."""
+
+from __future__ import annotations
+
+import io
+from datetime import date, timedelta
+from typing import Any
+
+import numpy as np
+
+from database import stock_filter_db, trade_setups_db
+from services.stock_filter.clock import now_ist, stored
+from services.trade_setups.rules import MARKET_OPEN, Candles
+from utils.logging import get_logger
+
+logger = get_logger(__name__)
+
+_FIELDS = ("time", "open", "high", "low", "close", "volume")
+_MARKET_CLOSE = 15 * 60 + 30
+
+
+class CandlesUnavailable(Exception):
+    """The broker is not logged in, so no stock's candles can be had; the message is for the trader."""
+
+
+def _pack(candles: Candles) -> bytes:
+    buffer = io.BytesIO()
+    np.savez_compressed(buffer, **{name: getattr(candles, name) for name in _FIELDS})
+    return buffer.getvalue()
+
+
+def _unpack(packed: bytes, minutes: int) -> Candles:
+    with np.load(io.BytesIO(packed), allow_pickle=False) as arrays:
+        return Candles(minutes=minutes, **{name: arrays[name] for name in _FIELDS})
+
+
+def _take(candles: Candles, wanted: Any) -> Candles:
+    return Candles(
+        minutes=candles.minutes, **{name: getattr(candles, name)[wanted] for name in _FIELDS}
+    )
+
+
+def clean(rows: list[dict[str, Any]], minutes: int) -> Candles:
+    """The broker's rows as candles: market hours only, in order, each time once, prices whole."""
+    table = np.array(
+        [
+            [row["timestamp"], row["open"], row["high"], row["low"], row["close"], row["volume"]]
+            for row in rows
+        ],
+        dtype=np.float64,
+    ).reshape(-1, 6)
+    table = table[np.isfinite(table).all(axis=1) & (table[:, 1:5] > 0).all(axis=1)]
+    _times, first = np.unique(table[:, 0], return_index=True)
+    table = table[first]
+    candles = Candles(
+        time=table[:, 0].astype(np.int64),
+        open=table[:, 1],
+        high=table[:, 2],
+        low=table[:, 3],
+        close=table[:, 4],
+        volume=table[:, 5],
+        minutes=minutes,
+    )
+    minute = candles.minute
+    return _take(candles, (minute >= MARKET_OPEN) & (minute < _MARKET_CLOSE))
+
+
+def _join(before: Candles, after: Candles) -> Candles:
+    both = Candles(
+        minutes=before.minutes,
+        **{name: np.concatenate([getattr(before, name), getattr(after, name)]) for name in _FIELDS},
+    )
+    _times, first = np.unique(both.time, return_index=True)
+    return _take(both, first)
+
+
+def _download(stock: tuple[str, str, int], first: date, last: date, api_key: str) -> Candles | None:
+    """Ask the broker for candles, or None when it has none to give for this stock."""
+    from services.history_service import get_history
+
+    exchange, symbol, minutes = stock
+    ok, response, code = get_history(
+        symbol,
+        exchange,
+        f"{minutes}m",
+        first.isoformat(),
+        last.isoformat(),
+        api_key=api_key,
+        background=True,
+    )
+    if not ok:
+        logger.warning("No candles for %s:%s: %s", exchange, symbol, response.get("message"))
+        if code == 403:
+            raise CandlesUnavailable("Your broker is not logged in. Log in, then test again.")
+        return None
+    return clean(response.get("data") or [], minutes)
+
+
+def _between(candles: Candles, first: date, last: date) -> Candles:
+    epoch = date(1970, 1, 1)
+    day = candles.day
+    return _take(candles, (day >= (first - epoch).days) & (day <= (last - epoch).days))
+
+
+def _missing(have: tuple[date, date], first: date, last: date) -> list[tuple[date, date]]:
+    """The dates to ask for so that nothing between the saved and the wanted is left out."""
+    one = timedelta(days=1)
+    gaps = []
+    if first < have[0]:
+        gaps.append((first, have[0] - one))
+    if last > have[1]:
+        gaps.append((have[1] + one, last))
+    return gaps
+
+
+def load(stock: tuple[str, str, int], first: date, last: date, api_key: str) -> Candles | None:
+    """A stock's candles between two dates.
+
+    Args:
+        stock: Its exchange, symbol and candle minutes.
+        first: The first date.
+        last: The last date, which must be over: today's candles are still changing.
+        api_key: The trader's OpenAlgo key.
+
+    Returns:
+        The candles, or None when the broker sent none.
+
+    Raises:
+        CandlesUnavailable: When the broker is not logged in.
+    """
+    exchange, symbol, minutes = stock
+    saved = trade_setups_db.get_candles(*stock)
+    if saved is not None and symbol in stock_filter_db.price_changes_between(
+        saved[1], max(last, saved[1])
+    ):
+        # A split or bonus since then puts the saved prices on another scale.
+        saved = None
+    if saved is None:
+        found = _download(stock, first, last, api_key)
+        days = (first, last)
+    else:
+        found = _unpack(saved[2], minutes)
+        gaps = _missing((saved[0], saved[1]), first, last)
+        for gap in gaps:
+            more = _download(stock, *gap, api_key)
+            if more is None:
+                return None
+            found = _join(found, more)
+        if not gaps:
+            return _between(found, first, last)
+        days = (min(first, saved[0]), max(last, saved[1]))
+    if found is None or not len(found):
+        return None
+    trade_setups_db.save_candles((exchange, symbol, minutes), days, _pack(found), stored(now_ist()))
+    return _between(found, first, last)
