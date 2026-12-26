@@ -218,7 +218,7 @@ def analyzer():
     except Exception as e:
         logger.exception(f"Error rendering analyzer: {str(e)}")
         flash("Error loading analyzer dashboard", "error")
-        return redirect(url_for("core_bp.home"))
+        return redirect("/dashboard")
 
 
 @analyzer_bp.route("/api/data")
