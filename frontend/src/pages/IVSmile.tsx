@@ -44,7 +44,7 @@ import {
   plotLegendBelow,
   plotLook,
 } from '@/lib/plotLook'
-import { serverSentence } from '@/lib/serverSentence'
+import { serverSentence, TOOL_LOAD_FAILED } from '@/lib/serverSentence'
 import {
   formatIndian,
   formatPercent,
@@ -84,6 +84,7 @@ export default function IVSmile() {
   const [ivData, setIvData] = useState<IVSmileDataResponse | null>(null)
   const [isLoading, setIsLoading] = useState(false)
   const [autoRefresh, setAutoRefresh] = useState(false)
+  const [problem, setProblem] = useState<string | null>(null)
   const requestIdRef = useRef(0)
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null)
 
@@ -169,13 +170,18 @@ export default function IVSmile() {
       })
       if (requestIdRef.current !== requestId) return
       if (response.status === 'success') {
+        setProblem(null)
         setIvData(response)
       } else {
-        showToast.error(response.message || 'Failed to fetch IV Smile data')
+        const reason = response.message || TOOL_LOAD_FAILED
+        setProblem(reason)
+        showToast.error(reason)
       }
     } catch (error) {
       if (requestIdRef.current !== requestId) return
-      showToast.error(serverSentence(error, 'Failed to fetch IV Smile data'))
+      const reason = serverSentence(error, TOOL_LOAD_FAILED)
+      setProblem(reason)
+      showToast.error(reason)
     } finally {
       if (requestIdRef.current === requestId) setIsLoading(false)
     }
@@ -503,7 +509,7 @@ export default function IVSmile() {
             ) : (
               <ChartMessage className="absolute inset-0">
                 {selectedExpiry
-                  ? 'No IV data available'
+                  ? (problem ?? 'No IV data available')
                   : 'Select an underlying and expiry to view IV Smile'}
               </ChartMessage>
             )}

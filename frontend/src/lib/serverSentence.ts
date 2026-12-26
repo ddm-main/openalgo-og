@@ -15,6 +15,10 @@
  * `historifyError` for why that was abandoned).
  */
 
+/** What an option tool shows when its data could not be loaded and the server gave no reason. */
+export const TOOL_LOAD_FAILED =
+  'This data could not be loaded. Check that your broker is connected, then refresh.'
+
 /** The statuses whose JSON `message` is a sentence a trader can act on. */
 export const SENTENCE_STATUSES: ReadonlySet<number> = new Set([409, 429])
 

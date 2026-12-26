@@ -574,11 +574,24 @@ def get_option_chain(
                 success, quotes_response, status_code = get_multiquotes(
                     symbols=symbols_to_fetch, api_key=api_key
                 )
-                if not success and is_broker_busy(status_code):
-                    # Refused before reaching the broker (gthread only).
-                    # A chain of zero prices would look like a dead
-                    # market, so say what happened instead.
-                    return False, quotes_response, status_code
+                if not success:
+                    # Refused before reaching the broker (gthread only), or
+                    # refused by it. A chain of zero prices would look like a
+                    # dead market, so say what happened instead.
+                    if is_broker_busy(status_code):
+                        return False, quotes_response, status_code
+                    logger.error(
+                        "Option chain quotes failed for %s: %s", base_symbol, quotes_response
+                    )
+                    return (
+                        False,
+                        {
+                            "status": "error",
+                            "message": f"Your broker did not send the option prices for "
+                            f"{base_symbol}. Check that it is connected, then refresh.",
+                        },
+                        status_code,
+                    )
 
             # Build the quote lookup map from whichever branch produced results.
             # The Fyers fast path fills quotes_map itself; the generic multiquotes

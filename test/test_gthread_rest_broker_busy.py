@@ -235,13 +235,14 @@ def test_option_chain_refused_quotes_are_a_429_not_a_chain_of_zeros(chain_stubs,
     assert _chain() == BUSY
 
 
-def test_option_chain_other_quote_failures_are_unchanged(chain_stubs, monkeypatch):
-    """Before and after: a failed multiquote still returns the chain, unpriced."""
+def test_option_chain_with_no_quotes_is_an_error_not_a_chain_of_zeros(chain_stubs, monkeypatch):
+    """Zero prices read as a dead market, and Max Pain and GEX were worked out from them."""
     failure = (False, {"status": "error", "message": "Failed to fetch multiquotes"}, 500)
     monkeypatch.setattr(chain_stubs, "get_multiquotes", lambda **k: failure)
     ok, body, status = _chain()
-    assert (ok, status) == (True, 200)
-    assert all(row["ce"]["ltp"] == 0 for row in body["chain"])
+    assert (ok, status) == (False, 500)
+    assert "did not send the option prices for NIFTY" in body["message"]
+    assert "multiquotes" not in body["message"]
 
 
 def test_option_chain_busy_on_the_fyers_fast_path_is_a_429(chain_stubs, monkeypatch):

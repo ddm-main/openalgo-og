@@ -38,7 +38,7 @@ import {
   plotFrame,
   plotLook,
 } from '@/lib/plotLook'
-import { serverSentence } from '@/lib/serverSentence'
+import { serverSentence, TOOL_LOAD_FAILED } from '@/lib/serverSentence'
 import { formatIndian, formatRatio, formatStrike, PLOTLY_INDIAN_LOCALE } from '@/lib/trading/format'
 import { cn } from '@/lib/utils'
 import { useThemeStore } from '@/stores/themeStore'
@@ -71,6 +71,7 @@ export default function MaxPain() {
   const [selectedExpiry, setSelectedExpiry] = useState('')
   const [maxPainData, setMaxPainData] = useState<MaxPainResponse | null>(null)
   const [isLoading, setIsLoading] = useState(false)
+  const [problem, setProblem] = useState<string | null>(null)
   const requestIdRef = useRef(0)
 
   // Re-sync exchange when broker capabilities load asynchronously
@@ -155,13 +156,18 @@ export default function MaxPain() {
       })
       if (requestIdRef.current !== requestId) return
       if (response.status === 'success') {
+        setProblem(null)
         setMaxPainData(response)
       } else {
-        showToast.error(response.message || 'Failed to calculate Max Pain')
+        const reason = response.message || TOOL_LOAD_FAILED
+        setProblem(reason)
+        showToast.error(reason)
       }
     } catch (error) {
       if (requestIdRef.current !== requestId) return
-      showToast.error(serverSentence(error, 'Failed to calculate Max Pain'))
+      const reason = serverSentence(error, TOOL_LOAD_FAILED)
+      setProblem(reason)
+      showToast.error(reason)
     } finally {
       if (requestIdRef.current === requestId) setIsLoading(false)
     }
@@ -447,7 +453,7 @@ export default function MaxPain() {
         ) : (
           <ToolChartState>
             {selectedExpiry
-              ? 'No data available for Max Pain calculation'
+              ? (problem ?? 'No data available for Max Pain calculation')
               : 'Select an underlying and expiry to view Max Pain'}
           </ToolChartState>
         )}

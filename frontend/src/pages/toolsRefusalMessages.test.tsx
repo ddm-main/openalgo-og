@@ -2,6 +2,7 @@ import { render, waitFor } from '@testing-library/react'
 import axios from 'axios'
 import type { ComponentType } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { TOOL_LOAD_FAILED } from '@/lib/serverSentence'
 import { axiosFailure, BROKER_BUSY_SENTENCE } from '@/test/axiosAnswer'
 
 /**
@@ -76,49 +77,49 @@ const PAGES: PageCase[] = [
     load: () => import('./GEXDashboard'),
     api: mocks.gex,
     dataMethod: 'getGEXData',
-    fallback: 'Failed to fetch GEX data',
+    fallback: TOOL_LOAD_FAILED,
   },
   {
     name: 'Gamma Density',
     load: () => import('./GammaDensity'),
     api: mocks.gamma,
     dataMethod: 'getGammaDensity',
-    fallback: 'Failed to fetch gamma density',
+    fallback: TOOL_LOAD_FAILED,
   },
   {
     name: 'IV Smile',
     load: () => import('./IVSmile'),
     api: mocks.ivSmile,
     dataMethod: 'getIVSmileData',
-    fallback: 'Failed to fetch IV Smile data',
+    fallback: TOOL_LOAD_FAILED,
   },
   {
     name: 'OI Tracker',
     load: () => import('./OITracker'),
     api: mocks.oiTracker,
     dataMethod: 'getOIData',
-    fallback: 'Failed to fetch OI data',
+    fallback: TOOL_LOAD_FAILED,
   },
   {
     name: 'OI Range',
     load: () => import('./OIRange'),
     api: mocks.oiTracker,
     dataMethod: 'getOIData',
-    fallback: 'Failed to fetch OI data',
+    fallback: TOOL_LOAD_FAILED,
   },
   {
     name: 'Max Pain',
     load: () => import('./MaxPain'),
     api: mocks.oiTracker,
     dataMethod: 'getMaxPain',
-    fallback: 'Failed to calculate Max Pain',
+    fallback: TOOL_LOAD_FAILED,
   },
   {
     name: 'OI Profile',
     load: () => import('./OIProfile'),
     api: mocks.oiProfile,
     dataMethod: 'getProfileData',
-    fallback: 'Failed to fetch OI Profile data',
+    fallback: TOOL_LOAD_FAILED,
   },
   {
     name: 'Strike Profile',
@@ -190,5 +191,16 @@ describe.each(PAGES)('$name', ({ load, api, dataMethod, fallback }) => {
   it('keeps its own text when the network fails', async () => {
     const shown = await renderPage(new Error('Network Error'))
     expect(shown).toContain(fallback)
+  })
+})
+
+describe.each(
+  PAGES.filter((page) => page.fallback === TOOL_LOAD_FAILED)
+)('$name with nothing loaded', ({ load, api, dataMethod }) => {
+  it('keeps the reason on the page after the notice has gone', async () => {
+    api[dataMethod].mockRejectedValue(await failure(500, { status: 'error' }))
+    const { default: Page } = await load()
+    const { findAllByText } = render(<Page />)
+    expect((await findAllByText(TOOL_LOAD_FAILED)).length).toBeGreaterThan(0)
   })
 })

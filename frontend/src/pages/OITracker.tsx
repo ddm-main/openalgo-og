@@ -41,7 +41,7 @@ import {
   plotLegendBelow,
   plotLook,
 } from '@/lib/plotLook'
-import { serverSentence } from '@/lib/serverSentence'
+import { serverSentence, TOOL_LOAD_FAILED } from '@/lib/serverSentence'
 import {
   compactIndian,
   formatIndian,
@@ -84,6 +84,7 @@ export default function OITracker() {
   const [selectedExpiry, setSelectedExpiry] = useState('')
   const [oiData, setOiData] = useState<OIDataResponse | null>(null)
   const [isLoading, setIsLoading] = useState(false)
+  const [problem, setProblem] = useState<string | null>(null)
   const requestIdRef = useRef(0)
 
   // Re-sync exchange when broker capabilities load asynchronously
@@ -169,13 +170,18 @@ export default function OITracker() {
       })
       if (requestIdRef.current !== requestId) return
       if (response.status === 'success') {
+        setProblem(null)
         setOiData(response)
       } else {
-        showToast.error(response.message || 'Failed to fetch OI data')
+        const reason = response.message || TOOL_LOAD_FAILED
+        setProblem(reason)
+        showToast.error(reason)
       }
     } catch (error) {
       if (requestIdRef.current !== requestId) return
-      showToast.error(serverSentence(error, 'Failed to fetch OI data'))
+      const reason = serverSentence(error, TOOL_LOAD_FAILED)
+      setProblem(reason)
+      showToast.error(reason)
     } finally {
       if (requestIdRef.current === requestId) setIsLoading(false)
     }
@@ -453,7 +459,7 @@ export default function OITracker() {
         ) : (
           <ToolChartState>
             {selectedExpiry
-              ? 'No OI data available'
+              ? (problem ?? 'No OI data available')
               : 'Select an underlying and expiry to view OI data'}
           </ToolChartState>
         )}

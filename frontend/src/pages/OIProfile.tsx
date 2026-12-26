@@ -43,7 +43,7 @@ import {
   softBar,
   withAlpha,
 } from '@/lib/plotLook'
-import { serverSentence } from '@/lib/serverSentence'
+import { serverSentence, TOOL_LOAD_FAILED } from '@/lib/serverSentence'
 import { PLOTLY_INDIAN_LOCALE } from '@/lib/trading/format'
 import { useThemeStore } from '@/stores/themeStore'
 import { showToast } from '@/utils/toast'
@@ -114,6 +114,7 @@ export default function OIProfile() {
   const [selectedInterval, setSelectedInterval] = useState('5m')
   const [profileData, setProfileData] = useState<OIProfileDataResponse | null>(null)
   const [isLoading, setIsLoading] = useState(false)
+  const [problem, setProblem] = useState<string | null>(null)
   const requestIdRef = useRef(0)
 
   // Re-sync exchange when broker capabilities load asynchronously
@@ -220,16 +221,21 @@ export default function OIProfile() {
       })
       if (requestIdRef.current !== requestId) return
       if (response.status === 'success') {
+        setProblem(null)
         setProfileData(response)
         // A success can still carry a note, when the daily OI change covers
         // only some contracts because loading the rest took too long.
         if (response.message) showToast.warning(response.message)
       } else {
-        showToast.error(response.message || 'Failed to fetch OI Profile data')
+        const reason = response.message || TOOL_LOAD_FAILED
+        setProblem(reason)
+        showToast.error(reason)
       }
     } catch (error) {
       if (requestIdRef.current !== requestId) return
-      showToast.error(serverSentence(error, 'Failed to fetch OI Profile data'))
+      const reason = serverSentence(error, TOOL_LOAD_FAILED)
+      setProblem(reason)
+      showToast.error(reason)
     } finally {
       if (requestIdRef.current === requestId) setIsLoading(false)
     }
@@ -625,7 +631,7 @@ export default function OIProfile() {
         ) : (
           <ChartMessage className="absolute inset-0">
             {selectedExpiry
-              ? 'No data available'
+              ? (problem ?? 'No data available')
               : 'Select an underlying and expiry to view OI Profile'}
           </ChartMessage>
         )}

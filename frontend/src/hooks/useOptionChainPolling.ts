@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { fetchRefusalSentence } from '@/lib/serverSentence'
+import { fetchRefusalSentence, TOOL_LOAD_FAILED } from '@/lib/serverSentence'
 import type { OptionChainDataIdentity, OptionChainResponse } from '@/types/option-chain'
 import { usePageVisibility } from './usePageVisibility'
 
@@ -143,9 +143,9 @@ export function useOptionChainPolling(
       if (!response.ok) {
         // A busy or conflicting refusal (429, 409) carries a sentence written
         // for the trader, such as the broker pacing message; show that. Every
-        // other failure keeps the text it always had.
+        // other failure says what to check.
         const sentence = await fetchRefusalSentence(response)
-        throw new Error(sentence ?? `HTTP error! status: ${response.status}`)
+        throw new Error(sentence ?? TOOL_LOAD_FAILED)
       }
 
       const data: OptionChainResponse = await response.json()

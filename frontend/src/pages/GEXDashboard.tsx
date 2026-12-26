@@ -50,7 +50,7 @@ import {
   softBar,
   withAlpha,
 } from '@/lib/plotLook'
-import { serverSentence } from '@/lib/serverSentence'
+import { serverSentence, TOOL_LOAD_FAILED } from '@/lib/serverSentence'
 import {
   compactIndian,
   formatIndian,
@@ -93,6 +93,7 @@ export default function GEXDashboard() {
   const [autoRefresh, setAutoRefresh] = useState(false)
   // Which chart a phone shows; from 768 both are on the page
   const [phoneChart, setPhoneChart] = useState('oi')
+  const [problem, setProblem] = useState<string | null>(null)
   const requestIdRef = useRef(0)
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null)
 
@@ -178,13 +179,18 @@ export default function GEXDashboard() {
       })
       if (requestIdRef.current !== requestId) return
       if (response.status === 'success') {
+        setProblem(null)
         setGexData(response)
       } else {
-        showToast.error(response.message || 'Failed to fetch GEX data')
+        const reason = response.message || TOOL_LOAD_FAILED
+        setProblem(reason)
+        showToast.error(reason)
       }
     } catch (error) {
       if (requestIdRef.current !== requestId) return
-      showToast.error(serverSentence(error, 'Failed to fetch GEX data'))
+      const reason = serverSentence(error, TOOL_LOAD_FAILED)
+      setProblem(reason)
+      showToast.error(reason)
     } finally {
       if (requestIdRef.current === requestId) setIsLoading(false)
     }
@@ -636,7 +642,7 @@ export default function GEXDashboard() {
           ) : (
             <ChartMessage className="h-full">
               {selectedExpiry
-                ? 'No OI data available'
+                ? (problem ?? 'No OI data available')
                 : 'Select an underlying and expiry to view OI Walls'}
             </ChartMessage>
           )}
@@ -662,7 +668,7 @@ export default function GEXDashboard() {
           ) : (
             <ChartMessage className="h-full">
               {selectedExpiry
-                ? 'No GEX data available'
+                ? (problem ?? 'No GEX data available')
                 : 'Select an underlying and expiry to view Net GEX'}
             </ChartMessage>
           )}

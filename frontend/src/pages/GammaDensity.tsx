@@ -37,7 +37,7 @@ import {
 import { useSupportedExchanges } from '@/hooks/useSupportedExchanges'
 import Plot from '@/lib/Plot2D'
 import { PLOT_SANS, plotAxis, plotFrame, plotLook } from '@/lib/plotLook'
-import { serverSentence } from '@/lib/serverSentence'
+import { serverSentence, TOOL_LOAD_FAILED } from '@/lib/serverSentence'
 import { formatDateTimeIst, formatIndian, PLOTLY_INDIAN_LOCALE } from '@/lib/trading/format'
 import { cn } from '@/lib/utils'
 import { useThemeStore } from '@/stores/themeStore'
@@ -81,6 +81,7 @@ export default function GammaDensity() {
   const [isLoading, setIsLoading] = useState(false)
   const [autoRefresh, setAutoRefresh] = useState(false)
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null)
+  const [problem, setProblem] = useState<string | null>(null)
   const requestIdRef = useRef(0)
 
   // Re-sync exchange when broker capabilities load asynchronously
@@ -166,14 +167,19 @@ export default function GammaDensity() {
       })
       if (requestIdRef.current !== requestId) return
       if (response.status === 'success') {
+        setProblem(null)
         setData(response)
         setLastUpdated(new Date())
       } else {
-        showToast.error(response.message || 'Failed to fetch gamma density')
+        const reason = response.message || TOOL_LOAD_FAILED
+        setProblem(reason)
+        showToast.error(reason)
       }
     } catch (error) {
       if (requestIdRef.current !== requestId) return
-      showToast.error(serverSentence(error, 'Failed to fetch gamma density'))
+      const reason = serverSentence(error, TOOL_LOAD_FAILED)
+      setProblem(reason)
+      showToast.error(reason)
     } finally {
       if (requestIdRef.current === requestId) setIsLoading(false)
     }
@@ -483,7 +489,11 @@ export default function GammaDensity() {
           hasData={hasData && intradayPanel.data.length > 0}
           panel={intradayPanel}
           plotConfig={plotConfig}
-          emptyText={selectedExpiry ? 'No gamma data available' : 'Select an underlying and expiry'}
+          emptyText={
+            selectedExpiry
+              ? (problem ?? 'No gamma data available')
+              : 'Select an underlying and expiry'
+          }
         />
         <ChartPanel
           title="To Expiry"
@@ -492,7 +502,11 @@ export default function GammaDensity() {
           hasData={hasData && expiryPanel.data.length > 0}
           panel={expiryPanel}
           plotConfig={plotConfig}
-          emptyText={selectedExpiry ? 'No gamma data available' : 'Select an underlying and expiry'}
+          emptyText={
+            selectedExpiry
+              ? (problem ?? 'No gamma data available')
+              : 'Select an underlying and expiry'
+          }
         />
       </div>
 

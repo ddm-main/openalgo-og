@@ -1,5 +1,6 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { TOOL_LOAD_FAILED } from '@/lib/serverSentence'
 import { BROKER_BUSY_SENTENCE } from '@/test/axiosAnswer'
 import { useOptionChainPolling } from './useOptionChainPolling'
 
@@ -9,7 +10,10 @@ describe('useOptionChainPolling request identity', () => {
   })
 
   it('clears loading when an in-flight request is invalidated and polling is disabled', async () => {
-    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(() => undefined)))
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => new Promise<Response>(() => undefined))
+    )
 
     const { result, rerender } = renderHook(
       ({ expiry, enabled }) =>
@@ -55,13 +59,13 @@ describe('useOptionChainPolling failure text', () => {
     expect(result.current.isLoading).toBe(false)
   })
 
-  it('keeps the text it always had for any other failure', async () => {
+  it('says what to check, never a status code, for any other failure', async () => {
     const { result } = poll(500, JSON.stringify({ status: 'error', message: 'internal' }))
-    await waitFor(() => expect(result.current.error).toBe('HTTP error! status: 500'))
+    await waitFor(() => expect(result.current.error).toBe(TOOL_LOAD_FAILED))
   })
 
-  it('keeps the text it always had for a 429 without a JSON message', async () => {
+  it('says what to check for a 429 without a JSON message', async () => {
     const { result } = poll(429, '<html>Too Many Requests</html>')
-    await waitFor(() => expect(result.current.error).toBe('HTTP error! status: 429'))
+    await waitFor(() => expect(result.current.error).toBe(TOOL_LOAD_FAILED))
   })
 })
