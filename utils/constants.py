@@ -17,21 +17,8 @@ EXCHANGE_NSE_INDEX = "NSE_INDEX"  # NSE Index
 EXCHANGE_BSE_INDEX = "BSE_INDEX"  # BSE Index
 EXCHANGE_MCX_INDEX = "MCX_INDEX"  # MCX Index (declared by Angel + Zerodha plugins)
 EXCHANGE_GLOBAL_INDEX = "GLOBAL_INDEX"  # Global indices (US30, JAPAN225, HANGSENG, GIFTNIFTY, etc.)
-EXCHANGE_CRYPTO = "CRYPTO"  # Crypto Exchanges (broker-agnostic; brexchange carries broker name)
 
-# Set of all crypto-family exchanges.
-# Use `exchange in CRYPTO_EXCHANGES` instead of `exchange == "CRYPTO"` so that
-# onboarding a second crypto exchange (e.g. BINANCE, BYBIT) is a one-line change here.
-CRYPTO_EXCHANGES: set[str] = {EXCHANGE_CRYPTO}
-
-# Instrument type for crypto perpetual futures (used in symbol DB queries).
-INSTRUMENT_PERPFUT: str = "PERPFUT"
-
-# Default quote-currency suffix for crypto perpetual instruments.
-# e.g. BTCUSDT = BTC + CRYPTO_QUOTE_CURRENCY — update here if/when USDC or INR is added.
-CRYPTO_QUOTE_CURRENCY: str = "USDT"
-
-# Set of all derivative-capable exchanges (FNO + Crypto).
+# Set of all derivative-capable exchanges.
 # Use `exchange in FNO_EXCHANGES` instead of maintaining local sets in each service.
 # Adding a new exchange family is a one-line change here.
 FNO_EXCHANGES: set[str] = {
@@ -42,7 +29,7 @@ FNO_EXCHANGES: set[str] = {
     EXCHANGE_BCD,
     EXCHANGE_NCDEX,
     EXCHANGE_NCO,
-} | CRYPTO_EXCHANGES
+}
 
 # The underlyings of the index futures and options listed on NFO and BFO, as the
 # master contract names them. Every other contract there is a stock derivative.
@@ -74,7 +61,6 @@ VALID_EXCHANGES = [
     EXCHANGE_BSE_INDEX,
     EXCHANGE_MCX_INDEX,
     EXCHANGE_GLOBAL_INDEX,
-    EXCHANGE_CRYPTO,
 ]
 
 # Product Types
@@ -113,7 +99,6 @@ EXCHANGE_BADGE_COLORS = {
     EXCHANGE_BSE_INDEX: "badge-neutral",
     EXCHANGE_MCX_INDEX: "badge-primary",
     EXCHANGE_GLOBAL_INDEX: "badge-info",
-    EXCHANGE_CRYPTO: "badge-primary",
 }
 
 # Required Fields for Order Placement

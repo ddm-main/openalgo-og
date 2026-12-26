@@ -83,7 +83,6 @@ test/test_chart_sync_service.py                      # unreviewed
 test/test_chart_sync_state_reply.py                  # unreviewed
 test/test_chart_sync_web_routes.py                   # unreviewed
 test/test_clear_action_center.py                     # script
-test/test_crypto_perpetual_underlying.py             # unreviewed
 test/test_csrf.py                                    # manual
 test/test_custom_indicators_cache.py                 # unreviewed
 test/test_data_schemas_validation.py                 # unreviewed
@@ -232,7 +231,6 @@ test/test_position_read_failure.py                   # unreviewed
 test/test_postback_sender_check.py                   # unreviewed
 test/test_put_call_ratio.py                          # unreviewed
 test/test_python_editor.py                           # manual
-test/test_python_strategy_crypto_24x7.py             # unreviewed
 test/test_python_strategy_edge_cases.py              # unreviewed
 test/test_python_strategy_exchange_aware.py          # unreviewed
 test/test_python_strategy_stop_lock.py               # unreviewed

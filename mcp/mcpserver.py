@@ -1495,7 +1495,7 @@ def get_option_greeks(
                              Optional — auto-detected when omitted.
         expiry_time: Custom expiry time in HH:MM format (e.g., '19:00'). Required for
                      MCX contracts with non-standard expiry times. Exchange defaults:
-                     NFO/BFO=15:30, CDS=12:30, CRYPTO=17:30 (XAUT 21:30), MCX=the
+                     NFO/BFO=15:30, CDS=12:30, MCX=the
                      close of that day's session in the market calendar.
 
     Returns:

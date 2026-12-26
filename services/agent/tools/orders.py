@@ -495,7 +495,7 @@ class OrdersToolkit(OpenAlgoToolkit):
                 construct an expiry or a strike yourself.
             exchange: Exchange code the symbol trades on. One of NSE, BSE (cash
                 equity), NFO, BFO (futures and options), CDS, BCD (currency),
-                MCX, NCDEX, NCO (commodity), CRYPTO. The index codes NSE_INDEX,
+                MCX, NCDEX, NCO (commodity). The index codes NSE_INDEX,
                 BSE_INDEX, MCX_INDEX and GLOBAL_INDEX are quote-only and an
                 order on one is always wrong.
             action: ``BUY`` or ``SELL``.

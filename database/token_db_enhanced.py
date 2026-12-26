@@ -15,7 +15,7 @@ from typing import Any, Dict, List, Optional, Tuple
 import pytz
 
 from utils import runtime
-from utils.constants import CRYPTO_EXCHANGES, FNO_EXCHANGES
+from utils.constants import FNO_EXCHANGES
 from utils.logging import get_logger
 
 logger = get_logger(__name__)
@@ -30,57 +30,23 @@ _UNDERLYING_PATTERN = re.compile(
     re.IGNORECASE,
 )
 
-# Regex to extract underlying from canonical CRYPTO symbols that follow the
-# Indian F&O-style format (no dashes): BTC28FEB2580000CE / BTC28FEB25FUT
-# The underlying is the run of leading alpha characters before the first digit.
-# Perpetuals (BTCUSDT) have no embedded digit — handled separately via suffix stripping.
-# Anchored to expiry date pattern (DDMMMYY) so numeric-prefix underlyings like
-# 1INCH28FEB25FUT are handled correctly. Non-greedy capture stops at first DDMMMYY match.
-_CRYPTO_UNDERLYING_PATTERN = re.compile(
-    r"^([A-Z0-9]+?)(?=\d{2}[A-Z]{3}\d{2})",
-    re.IGNORECASE,
-)
-
 
 def extract_underlying_from_symbol(symbol: str, exchange: str) -> str | None:
     """
     Extract underlying name from OpenAlgo symbol format.
 
-    OpenAlgo symbol formats:
-    - Indian FNO / CRYPTO options+futures:
-        [BaseSymbol][DDMMMYY][Strike][CE/PE]  e.g. NIFTY28MAR2420800CE  → NIFTY
-        [BaseSymbol][DDMMMYY]FUT              e.g. BTC28FEB25FUT         → BTC
-      Underlying = leading alpha characters before the first digit.
-    - CRYPTO perpetuals: BTCUSDFUT / ETHUSDFUT
-      Underlying = strip the FUT marker, then the USDT or USD quote-currency suffix.
+    The underlying is the text before the DDMMMYY expiry, such as NIFTY in
+    NIFTY28MAR2420800CE or USDINR in USDINR28MAR24FUT.
 
     Args:
         symbol: OpenAlgo formatted symbol
-        exchange: Exchange code (NFO, BFO, MCX, CDS, CRYPTO, etc.)
+        exchange: Exchange code (NFO, BFO, MCX, CDS, etc.)
 
     Returns:
         Underlying name or None if not extractable
     """
     if not symbol or exchange not in FNO_EXCHANGES:
         return None
-
-    if exchange in CRYPTO_EXCHANGES:
-        upper = symbol.upper()
-        # FUT / CE / PE canonical: underlying is leading alpha-nums before DDMMMYY expiry
-        # e.g. BTC28FEB2580000CE → BTC,  1INCH28FEB25FUT → 1INCH
-        m = _CRYPTO_UNDERLYING_PATTERN.match(upper)
-        if m:
-            return m.group(1)
-        # Perpetual: BTCUSDFUT, or the TradingView form BTCUSD.P. Strip the
-        # marker, then the quote-currency suffix.
-        for perpetual_marker in ("FUT", ".P"):
-            if upper.endswith(perpetual_marker):
-                upper = upper[: -len(perpetual_marker)]
-                break
-        for suffix in ("USDT", "USD", "_INR", "INR"):
-            if upper.endswith(suffix) and len(upper) > len(suffix):
-                return upper[: -len(suffix)]
-        return upper  # fallback — return whole symbol
 
     match = _UNDERLYING_PATTERN.match(symbol.upper())
     if match:
@@ -138,7 +104,7 @@ class SymbolData:
     instrumenttype: str | None = None
     tick_size: float | None = None
     underlying: str | None = None  # Extracted from OpenAlgo symbol format for F&O
-    contract_value: float | None = None  # Contract multiplier (e.g. 0.001 for BTCUSD.P)
+    contract_value: float | None = None  # Contract multiplier (None is 1)
 
 
 @dataclass(frozen=True)
@@ -769,11 +735,9 @@ class BrokerSymbolCache:
                 continue
 
             # Instrument type filter.
-            # All exchanges (including CRYPTO) use canonical suffix conventions:
-            #   CE      → symbol ends with "CE"  (e.g. BTC28FEB2580000CE)
-            #   PE      → symbol ends with "PE"  (e.g. BTC28FEB2580000PE)
-            #   FUT     → symbol ends with "FUT" (e.g. BTC28FEB25FUT)
-            #   PERPFUT → stored instrumenttype field (e.g. BTCUSD.P)
+            #   CE  → symbol ends with "CE"
+            #   PE  → symbol ends with "PE"
+            #   FUT → symbol ends with "FUT"
             if inst_type:
                 symbol_upper = symbol_data.symbol.upper()
                 if inst_type == "FUT" and not symbol_upper.endswith("FUT"):
@@ -781,11 +745,6 @@ class BrokerSymbolCache:
                 elif inst_type == "CE" and not symbol_upper.endswith("CE"):
                     continue
                 elif inst_type == "PE" and not symbol_upper.endswith("PE"):
-                    continue
-                elif inst_type == "PERPFUT" and (
-                    not symbol_data.instrumenttype
-                    or symbol_data.instrumenttype.upper() != "PERPFUT"
-                ):
                     continue
 
             # Strike range filter
@@ -1083,9 +1042,9 @@ def get_symbol_info_dbquery(symbol: str, exchange: str) -> SymbolData | None:
                 lotsize=sym_token.lotsize,
                 instrumenttype=sym_token.instrumenttype,
                 tick_size=sym_token.tick_size,
-                # As the cached path carries it. Left out, a crypto contract
-                # looked up before the cache loads reads as a multiplier of 1,
-                # and its value, P&L and charges come out 1000 times too large.
+                # As the cached path carries it. Left out, a contract
+                # with its own multiplier would read as 1 when looked up before
+                # the cache loads, and its value and P&L would be wrong.
                 contract_value=getattr(sym_token, "contract_value", None),
             )
         else:

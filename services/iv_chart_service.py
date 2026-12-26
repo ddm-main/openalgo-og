@@ -14,7 +14,6 @@ from statistics import median
 import pandas as pd
 import pytz
 
-from database.token_db_enhanced import fno_search_symbols
 from services.history_service import get_history
 from services.option_greeks_service import (
     DEFAULT_INTEREST_RATES,
@@ -26,7 +25,6 @@ from services.option_greeks_service import (
 )
 from services.option_symbol_service import (
     NO_SPOT_EXCHANGES,
-    construct_crypto_option_symbol,
     construct_option_symbol,
     find_atm_strike_from_actual,
     get_available_strikes,
@@ -40,7 +38,6 @@ from services.strategy_chart_service import (
     _cap_last_n_trading_dates,
     _resolve_trading_window,
 )
-from utils.constants import CRYPTO_EXCHANGES, INSTRUMENT_PERPFUT
 from utils.logging import get_logger
 
 # opengreeks is lazy-loaded inside _calculate_iv_series() and get_iv_chart_data().
@@ -105,9 +102,6 @@ def _get_quote_exchange(base_symbol, underlying_exchange):
         return "BSE_INDEX"
     if underlying_exchange.upper() in ("NFO", "BFO"):
         return "NSE" if underlying_exchange.upper() == "NFO" else "BSE"
-    # Crypto options — underlying is on the same exchange
-    if underlying_exchange.upper() in CRYPTO_EXCHANGES:
-        return underlying_exchange.upper()
     return underlying_exchange.upper()
 
 
@@ -192,19 +186,7 @@ def get_iv_chart_data(
         base_symbol = underlying.upper()
         quote_exchange = _get_quote_exchange(base_symbol, exchange)
         options_exchange = get_option_exchange(quote_exchange)
-        # CRYPTO: look up the canonical perpetual symbol from cache (e.g. BTC → BTCUSDFUT)
-        if exchange.upper() in CRYPTO_EXCHANGES:
-            _perp = fno_search_symbols(
-                query=f"{base_symbol}USDFUT", exchange=exchange, instrumenttype=INSTRUMENT_PERPFUT, limit=1
-            )
-            if not _perp:
-                return (
-                    False,
-                    {"status": "error", "message": f"No perpetual futures found for {base_symbol} on {exchange}"},
-                    404,
-                )
-            underlying_quote_symbol = _perp[0]["symbol"]
-        elif exchange.upper() in NO_SPOT_EXCHANGES:
+        if exchange.upper() in NO_SPOT_EXCHANGES:
             # MCX and the currency segments have no tradable spot: the future
             # this expiry's options are written on is the pricing reference.
             # Without this the quote is fetched for a symbol that does not
@@ -257,9 +239,8 @@ def get_iv_chart_data(
         if atm_strike is None:
             return False, {"status": "error", "message": "Could not determine ATM strike"}, 400
 
-        _build_sym = construct_crypto_option_symbol if exchange.upper() in CRYPTO_EXCHANGES else construct_option_symbol
-        ce_symbol = _build_sym(base_symbol, expiry_date.upper(), atm_strike, "CE")
-        pe_symbol = _build_sym(base_symbol, expiry_date.upper(), atm_strike, "PE")
+        ce_symbol = construct_option_symbol(base_symbol, expiry_date.upper(), atm_strike, "CE")
+        pe_symbol = construct_option_symbol(base_symbol, expiry_date.upper(), atm_strike, "PE")
 
         # Step 4: Parse option symbols to get expiry datetime
         _, expiry_dt, strike, _ = parse_option_symbol(ce_symbol, options_exchange)
@@ -630,18 +611,7 @@ def get_default_symbols(underlying, exchange, expiry_date, api_key):
         base_symbol = underlying.upper()
         quote_exchange = _get_quote_exchange(base_symbol, exchange)
         options_exchange = get_option_exchange(quote_exchange)
-        if exchange.upper() in CRYPTO_EXCHANGES:
-            _perp = fno_search_symbols(
-                query=f"{base_symbol}USDFUT", exchange=exchange, instrumenttype=INSTRUMENT_PERPFUT, limit=1
-            )
-            if not _perp:
-                return (
-                    False,
-                    {"status": "error", "message": f"No perpetual futures found for {base_symbol} on {exchange}"},
-                    404,
-                )
-            underlying_quote_symbol = _perp[0]["symbol"]
-        elif exchange.upper() in NO_SPOT_EXCHANGES:
+        if exchange.upper() in NO_SPOT_EXCHANGES:
             # MCX and the currency segments have no tradable spot: the future
             # this expiry's options are written on is the pricing reference.
             # Without this the quote is fetched for a symbol that does not
@@ -661,7 +631,6 @@ def get_default_symbols(underlying, exchange, expiry_date, api_key):
             underlying_quote_symbol, quote_exchange = _resolved
         else:
             underlying_quote_symbol = base_symbol
-        _build_sym = construct_crypto_option_symbol if exchange.upper() in CRYPTO_EXCHANGES else construct_option_symbol
 
         # Get underlying LTP
         success, quote_response, status_code = get_quotes(
@@ -687,8 +656,8 @@ def get_default_symbols(underlying, exchange, expiry_date, api_key):
         if atm_strike is None:
             return False, {"status": "error", "message": "Could not determine ATM strike"}, 400
 
-        ce_symbol = _build_sym(base_symbol, expiry_date.upper(), atm_strike, "CE")
-        pe_symbol = _build_sym(base_symbol, expiry_date.upper(), atm_strike, "PE")
+        ce_symbol = construct_option_symbol(base_symbol, expiry_date.upper(), atm_strike, "CE")
+        pe_symbol = construct_option_symbol(base_symbol, expiry_date.upper(), atm_strike, "PE")
 
         return (
             True,

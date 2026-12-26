@@ -86,11 +86,8 @@ def test_a_regular_day_opens_and_closes_on_india_s_clock(calendar):
     assert timings["MCX"] == (india_ms(A_TUESDAY, 9, 0), india_ms(A_TUESDAY, 23, 55))
 
 
-def test_a_weekend_s_crypto_day_starts_at_india_s_midnight(calendar):
-    timings = by_exchange(calendar.get_market_timings_for_date(A_SATURDAY))
-
-    assert list(timings) == ["CRYPTO"]
-    assert timings["CRYPTO"][0] == india_ms(A_SATURDAY, 0, 0)
+def test_nothing_trades_on_a_plain_weekend(calendar):
+    assert calendar.get_market_timings_for_date(A_SATURDAY) == []
 
 
 def test_the_timings_and_the_session_window_agree(calendar):

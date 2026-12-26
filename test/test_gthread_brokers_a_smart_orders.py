@@ -64,8 +64,7 @@ class FakeBroker:
         self.placing.set()
         if self.hold is not None:
             assert self.hold.wait(20), "the test never released the broker"
-        # Delta Exchange sizes in floats ("5.0"); everyone else in integers.
-        qty = int(float(data["quantity"]))
+        qty = int(data["quantity"])
         with self.lock:
             self.qty += qty if data["action"] == "BUY" else -qty
             self.orders.append((data["action"], qty))

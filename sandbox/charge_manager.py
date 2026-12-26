@@ -22,6 +22,7 @@ from sandbox.charges import (
     MAX_BROKERAGE_FLAT,
     MAX_BROKERAGE_PERCENT,
     NO_CHARGES,
+    SEGMENTS,
     SEGMENTS_BY_KEY,
     STATUTORY_SCHEDULE_AS_OF,
     Charges,
@@ -38,7 +39,6 @@ from sandbox.charges import (
     is_enabled,
     paisa,
     plain,
-    segments_for,
     split_exchange_charges,
     to_decimal,
     validate_brokerage,
@@ -66,7 +66,7 @@ _OTHER_SEGMENT = ("other", "Other")
 
 
 def _contract_value(symbol: str, exchange: str) -> Decimal:
-    """The symbol's contract multiplier (0.01 for some crypto contracts), else 1."""
+    """The symbol's contract multiplier, else 1."""
     try:
         from database.token_db import get_symbol_info
 
@@ -182,18 +182,11 @@ def order_charges(symbol, exchange, product, action, quantity, price) -> dict | 
 # ---------------------------------------------------------------------------
 
 
-def get_charge_settings(market=None) -> dict:
-    """The brokerage plan and the statutory schedule, as the settings page shows them.
-
-    Args:
-        market: ``MARKET_INDIAN`` or ``MARKET_CRYPTO`` to list that market's
-            segments alone, which is what a page shows: a trader on an Indian
-            broker is never offered the crypto rate card, nor the other way
-            round. None lists every segment.
-    """
+def get_charge_settings() -> dict:
+    """The brokerage plan and the statutory schedule, as the settings page shows them."""
     stored = get_configs(config_keys())
     segments = []
-    for segment in segments_for(market):
+    for segment in SEGMENTS:
         flat = to_decimal(stored.get(brokerage_flat_key(segment.key)), segment.default_flat)
         percent = to_decimal(
             stored.get(brokerage_percent_key(segment.key)), segment.default_percent
@@ -227,7 +220,6 @@ def get_charge_settings(market=None) -> dict:
         )
     return {
         "enabled": is_enabled(stored.get(CHARGES_ENABLED_KEY, "true")),
-        "market": market,
         "segments": segments,
         "limits": {
             "flat_max": plain(MAX_BROKERAGE_FLAT),
@@ -297,7 +289,7 @@ def reset_charge_settings() -> bool:
     return set_configs(default_config_values(), descriptions)
 
 
-def estimate(payload, market=None) -> tuple[bool, dict | str]:
+def estimate(payload) -> tuple[bool, dict | str]:
     """A round trip under a brokerage plan, for the page's calculator.
 
     Uses the flat and percentage values in the payload when they are given,
@@ -306,10 +298,6 @@ def estimate(payload, market=None) -> tuple[bool, dict | str]:
 
     Args:
         payload: The trade: segment, exchange, buy and sell price, quantity.
-        market: The market of the broker the trader is logged in to. A segment
-            of the other market is refused: the calculator of an Indian broker
-            does not price crypto, and a crypto venue's does not price the
-            Indian exchanges. None prices any segment.
 
     Returns:
         ``(True, breakdown)`` or ``(False, sentence for the trader)``.
@@ -321,8 +309,6 @@ def estimate(payload, market=None) -> tuple[bool, dict | str]:
     segment = SEGMENTS_BY_KEY.get(segment_key)
     if segment is None:
         return False, "Choose a segment."
-    if market is not None and segment.market != market:
-        return False, f"{segment.label} is not traded with the broker you are logged in to."
 
     exchange = str(payload.get("exchange", "")).upper()
     exchanges = exchanges_of(segment)
@@ -532,7 +518,7 @@ def cost_report(user_id, from_date: date, to_date: date, limit: int = REPORT_TRA
             for name in CHARGE_COLUMNS:
                 bucket[name] += _money(getattr(row, name))
 
-    order = {segment.key: index for index, segment in enumerate(segments_for())}
+    order = {segment.key: index for index, segment in enumerate(SEGMENTS)}
     segment_rows = sorted(
         by_segment.values(), key=lambda bucket: order.get(bucket["segment"], len(order))
     )

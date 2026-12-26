@@ -52,7 +52,6 @@ def test_the_module_caches_are_locked():
     import database.agent_db as agent_db
     import database.flow_db as flow_db
     import database.latency_db as latency_db
-    import database.leverage_db as leverage_db
     import database.market_calendar_db as market_calendar_db
     import database.telegram_db as telegram_db
     import database.user_db as user_db
@@ -65,7 +64,6 @@ def test_the_module_caches_are_locked():
         flow_db._workflow_webhook_cache,
         flow_db._workflow_cache,
         latency_db._stats_cache,
-        leverage_db._leverage_cache,
         market_calendar_db._timings_cache,
         market_calendar_db._holidays_cache,
         market_calendar_db._session_windows,

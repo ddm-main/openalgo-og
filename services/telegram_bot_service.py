@@ -351,7 +351,7 @@ class TelegramBotService:
             return None
 
     def _cs(self, telegram_user: dict) -> str:
-        """Return the currency symbol for the user's broker ($ for crypto brokers, ₹ for others)."""
+        """Return the currency symbol money is shown with."""
         return "₹"
 
     async def _make_sdk_call(self, telegram_id: int, method: str, **kwargs) -> dict | None:

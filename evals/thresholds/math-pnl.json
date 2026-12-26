@@ -57,17 +57,12 @@
     {
       "id": "sandbox-margin-contract-value",
       "issue": "no issue yet: sandbox/fund_manager.py:914 trade_value = quantity * price with no contract value",
-      "reason": "A crypto future worth 0.01 of its price blocks 100 times the margin its realized P&L and charges are scaled for."
+      "reason": "A future worth 0.01 of its price blocks 100 times the margin its realized P&L and charges are scaled for."
     },
     {
       "id": "margin-initial-and-final",
       "issue": "#1620: broker/zerodha/mapping/margin_data.py:189 returns final.total only",
       "reason": "The initial total is logged and dropped, so sizing sees only the premium-netted figure."
-    },
-    {
-      "id": "numeric-edges-zero-cost-holding",
-      "issue": "#118, #667: broker/fivepaisa/mapping/order_data.py:484 divides by buyvalue",
-      "reason": "A holding with zero cost raises ZeroDivisionError and the holdings page fails."
     }
   ]
 }

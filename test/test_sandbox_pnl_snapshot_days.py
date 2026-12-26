@@ -1,8 +1,7 @@
 """Which days get a dated sandbox P&L snapshot (issue #876).
 
 Indian markets: trading days only, so a weekend does not clone Friday's numbers
-into new rows. A 24/7 crypto instance trades every day, so it keeps a row for
-Saturday and Sunday instead of folding their P&L into Monday's.
+into new rows. Turning the daily logout off changes none of this.
 
 Run inside the project root:
     uv run pytest test/test_sandbox_pnl_snapshot_days.py -v
@@ -33,10 +32,10 @@ def _weekend_is_holiday(day, exchange=None):
         ("false", FRIDAY, True),
         ("false", SATURDAY, False),
         ("false", SUNDAY, False),
-        # A 24/7 crypto instance snapshots every day.
+        # Turning the daily logout off is not a longer trading week.
         ("true", FRIDAY, True),
-        ("true", SATURDAY, True),
-        ("true", SUNDAY, True),
+        ("true", SATURDAY, False),
+        ("true", SUNDAY, False),
     ],
 )
 def test_snapshot_days(monkeypatch, expiry_disabled, day, expected):

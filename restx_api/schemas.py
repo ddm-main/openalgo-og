@@ -1,20 +1,14 @@
 from marshmallow import EXCLUDE, Schema, ValidationError, fields, post_load, pre_load, validate
 
-from utils.constants import CRYPTO_EXCHANGES, VALID_EXCHANGES
+from utils.constants import VALID_EXCHANGES
 
 
 def _coerce_quantity_to_int(data):
-    """Convert quantity from float to int for non-crypto exchanges.
-
-    Raises ValidationError if a fractional quantity (e.g. 1.9) is sent
-    to a non-crypto exchange, since brokers like Zerodha only accept integers.
-    """
-    if data.get("exchange") not in CRYPTO_EXCHANGES and "quantity" in data:
+    """Turn a whole-number quantity into an int, and refuse a fractional one (such as 1.9)."""
+    if "quantity" in data:
         qty = data["quantity"]
         if qty != int(qty):
-            raise ValidationError(
-                {"quantity": [f"Fractional quantity ({qty}) is not allowed for non-crypto exchanges."]}
-            )
+            raise ValidationError({"quantity": [f"Quantity must be a whole number, not {qty}."]})
         data["quantity"] = int(qty)
     return data
 
@@ -452,14 +446,8 @@ def _validate_gtt_place_request(data):
         data["target"] = None
         data["trigger_price"] = resolved  # legacy alias
 
-    exchange = data.get("exchange")
-    qty = data.get("quantity")
-    if qty is not None and exchange and exchange not in CRYPTO_EXCHANGES:
-        if qty != int(qty):
-            raise ValidationError({
-                "quantity": [f"Fractional quantity ({qty}) is not allowed for non-crypto exchanges."]
-            })
-        data["quantity"] = int(qty)
+    if data.get("quantity") is not None:
+        _coerce_quantity_to_int(data)
 
     data["action"] = data["action"].upper()
     return data

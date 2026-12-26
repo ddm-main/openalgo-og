@@ -75,7 +75,6 @@ DERIVATIVE_EXCHANGES: tuple[str, ...] = (
     "MCX",
     "NCDEX",
     "NCO",
-    "CRYPTO",
 )
 INDEX_EXCHANGES: tuple[str, ...] = ("NSE_INDEX", "BSE_INDEX", "MCX_INDEX", "GLOBAL_INDEX")
 
@@ -240,7 +239,7 @@ class SymbolsToolkit(OpenAlgoToolkit):
                 (``NIFTY28MAR2420800CE``), or terms that must all match
                 (``BANKNIFTY 56000 PE``). Case does not matter.
             exchange: Exchange filter, one of NSE, BSE, NFO, BFO, CDS, BCD, MCX,
-                NCDEX, NCO, CRYPTO, NSE_INDEX, BSE_INDEX, MCX_INDEX,
+                NCDEX, NCO, NSE_INDEX, BSE_INDEX, MCX_INDEX,
                 GLOBAL_INDEX. Leave it empty to search every exchange, which is
                 the right choice when you are not certain where the instrument
                 is listed.
@@ -323,7 +322,7 @@ class SymbolsToolkit(OpenAlgoToolkit):
                 ``BANKNIFTY24APR24FUT`` or ``NIFTY28MAR2420800CE``. Get it from
                 search_symbols rather than composing it.
             exchange: Exchange code the contract is listed on. One of NSE, BSE,
-                NFO, BFO, CDS, BCD, MCX, NCDEX, NCO, CRYPTO, NSE_INDEX,
+                NFO, BFO, CDS, BCD, MCX, NCDEX, NCO, NSE_INDEX,
                 BSE_INDEX, MCX_INDEX, GLOBAL_INDEX. Equity is NSE or BSE, an
                 index future or option is NFO or BFO, and an index itself is
                 NSE_INDEX or BSE_INDEX.
@@ -403,7 +402,7 @@ class SymbolsToolkit(OpenAlgoToolkit):
                 ``RELIANCE``, ``CRUDEOIL``, ``USDINR``. Passing a full contract
                 symbol here finds nothing.
             exchange: The exchange the derivatives are listed on, one of NFO,
-                BFO, CDS, BCD, MCX, NCDEX, NCO, CRYPTO. NIFTY and BANKNIFTY
+                BFO, CDS, BCD, MCX, NCDEX, NCO. NIFTY and BANKNIFTY
                 options are on NFO even though the index itself is quoted on
                 NSE_INDEX; SENSEX options are on BFO. NSE, NSE_INDEX, BSE,
                 BSE_INDEX and MCX_INDEX are read as their derivatives

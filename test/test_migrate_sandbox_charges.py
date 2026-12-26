@@ -297,7 +297,7 @@ def test_status_reports_what_would_change_and_changes_nothing(old_db):
 
     status = _run(_url(old_db), "--status")
     assert status.returncode == 0, status.stdout + status.stderr
-    assert "Would add 10 column(s) and 21 setting(s)." in status.stdout
+    assert "Would add 10 column(s) and 17 setting(s)." in status.stdout
     assert "missing total_charges, today_charges" in status.stdout
     assert {table: _columns(old_db, table) for table in before} == before
     assert _rows(old_db, "SELECT COUNT(*) FROM sandbox_config") == [(2,)]

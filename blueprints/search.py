@@ -46,8 +46,7 @@ def search():
     # Search is allowed when:
     #   1) a query is provided, OR
     #   2) an exchange is selected (exchange-only browse for ANY exchange — NSE, BSE,
-    #      NFO, BFO, MCX, CDS, BCD, NCDEX, NCO, NSE_INDEX, BSE_INDEX, GLOBAL_INDEX,
-    #      and crypto exchanges).
+    #      NFO, BFO, MCX, CDS, BCD, NCDEX, NCO, NSE_INDEX, BSE_INDEX and GLOBAL_INDEX).
     # Without either, refuse — full-table scans aren't useful and are slow.
     if not query and not exchange:
         logger.info("Empty search query received without exchange filter")

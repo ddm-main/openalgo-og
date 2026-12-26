@@ -20,7 +20,7 @@ from database.market_calendar_db import (
     get_market_timing,
 )
 from services.broker_busy import BROKER_BUSY_MESSAGE, BROKER_BUSY_STATUS, is_broker_busy
-from utils.constants import CRYPTO_EXCHANGES, INDEX_DERIVATIVE_UNDERLYINGS
+from utils.constants import INDEX_DERIVATIVE_UNDERLYINGS
 from utils.logging import get_logger
 
 # opengreeks is lazy-loaded inside calculate_greeks() and check_opengreeks_availability().
@@ -97,17 +97,6 @@ EXCHANGE_EXPIRY_TIMES = {
     # clauses 5.1.8 and 7.1.7.
     "CDS": (12, 30),
     "BCD": (12, 30),
-    # Delta Exchange India is the one broker on CRYPTO. Its options guide
-    # (guides.delta.exchange/delta-exchange-india-user-guide/derivatives-guide/options-guide)
-    # says "All options contract settle at 5:30 PM IST".
-    "CRYPTO": (17, 30),
-}
-
-# Underlyings that settle at another time than the rest of their exchange.
-# Delta Exchange India's product list (GET /v2/products, settlement_time) gives
-# every XAUT option 16:00 UTC.
-UNDERLYING_EXPIRY_TIMES = {
-    ("CRYPTO", "XAUT"): (21, 30),
 }
 
 # Exchanges whose options are written on a commodity future. Such an option is
@@ -140,8 +129,6 @@ MCX_INDEX_SYMBOLS = {"MCXBULLDEX", "MCXMETLDEX", "MCXENRGDEX", "MCXCOMPDEX"}
 # clauses 5.1.7 and 6.1.7 (currency). Commodity: SEBI FAQs on commodity
 # derivatives, para 26.3 (an option on a commodity future devolves into that
 # future) and para 26.5 (an option on a commodity index is settled in cash).
-# Crypto: Delta Exchange India options guide (open positions are closed at the
-# settlement price).
 OPTION_SETTLEMENT: dict[tuple[str, str], str] = {
     ("NFO", "stock"): "delivery",
     ("NFO", "index"): "cash",
@@ -151,7 +138,6 @@ OPTION_SETTLEMENT: dict[tuple[str, str], str] = {
     ("MCX", "index"): "cash",
     ("CDS", "currency"): "cash",
     ("BCD", "currency"): "cash",
-    ("CRYPTO", "crypto"): "cash",
 }
 
 
@@ -207,9 +193,6 @@ def get_exchange_expiry_time(
         ValueError: If custom_expiry_time is malformed or out of range
     """
     if not custom_expiry_time:
-        by_underlying = UNDERLYING_EXPIRY_TIMES.get((exchange, base_symbol or ""))
-        if by_underlying:
-            return by_underlying
         if exchange in SESSION_CLOSE_EXPIRY_EXCHANGES:
             close = session_close(exchange, expiry_date)
             if close is not None:
@@ -326,9 +309,6 @@ def parse_option_symbol(
         opt_type: CE or PE
     """
     try:
-        # CRYPTO canonical format (BTC28FEB2580000CE) uses the same
-        # Indian F&O-style symbology as NFO/MCX — the regex below handles both.
-
         # Underlying symbols may contain digits, ampersands, and hyphens.
         # Anchor the pattern so malformed trailing text is not silently accepted.
         # Strike can have a decimal point for currencies.
@@ -404,10 +384,6 @@ def get_underlying_exchange(base_symbol: str, options_exchange: str) -> str:
     if base_symbol in COMMODITY_SYMBOLS or options_exchange == "MCX":
         return "MCX"
 
-    # Crypto options — underlying is on the same exchange
-    if options_exchange.upper() in CRYPTO_EXCHANGES:
-        return options_exchange.upper()
-
     # Default to NSE for equity options
     return "NSE"
 
@@ -415,8 +391,6 @@ def get_underlying_exchange(base_symbol: str, options_exchange: str) -> str:
 def option_instrument(base_symbol: str, exchange: str) -> str:
     """The kind of underlying an option is written on: one of the kinds in OPTION_SETTLEMENT."""
     exchange = exchange.upper()
-    if exchange in CRYPTO_EXCHANGES:
-        return "crypto"
     if exchange == "MCX":
         return "index" if base_symbol in MCX_INDEX_SYMBOLS else "commodity"
     if exchange in ("CDS", "BCD") or base_symbol in CURRENCY_SYMBOLS:

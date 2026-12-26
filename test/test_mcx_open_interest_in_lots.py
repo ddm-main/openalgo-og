@@ -30,7 +30,7 @@ from utils.mcx_contracts import price_units_per_lot
 CRORE = 1e7
 A_WEEK = 7 / 365
 # Exchanges whose open interest unit has not been established.
-UNPROVEN = pytest.mark.parametrize("exchange", ["CDS", "BCD", "NCDEX", "CRYPTO"])
+UNPROVEN = pytest.mark.parametrize("exchange", ["CDS", "BCD", "NCDEX"])
 
 
 # One option leg of each contract: (root, lot size in trading units, price per
@@ -349,7 +349,7 @@ def test_the_expiry_a_chain_names_is_read_as_its_day() -> None:
 
 
 class TestExchangesWhoseUnitIsNotKnownReadAsBefore:
-    """CDS, BCD, NCDEX and CRYPTO open interest is used as published, as it always was."""
+    """CDS, BCD and NCDEX open interest is used as published, as it always was."""
 
     @UNPROVEN
     def test_strike_profile_uses_the_published_count(

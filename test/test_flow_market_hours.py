@@ -1,7 +1,7 @@
 """The Flow scheduler's market-hours gate.
 
 The window used to be a hardcoded 09:15-15:30, which was wrong for every
-non-equity workflow (MCX trades to 23:55, CRYPTO never closes) and gave a
+non-equity workflow (MCX trades to 23:55) and gave a
 strategy no way to ask for a few minutes past the close to square off. It also
 only skipped weekends, so a workflow happily traded through Diwali.
 

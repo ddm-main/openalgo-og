@@ -70,7 +70,7 @@ ATM_OFFSET_PATTERN = re.compile(r"^(ATM|(ITM|OTM)([1-9]|[1-4][0-9]|50))$")
 #: Exchanges that list derivatives under their own code. An exchange already in
 #: this set is used as given rather than being run through the underlying to
 #: derivatives mapping, which would log a misleading "unknown exchange" warning.
-DERIVATIVE_EXCHANGES = frozenset({"NFO", "BFO", "MCX", "CDS", "NCO", "BCD", "NCDEX", "CRYPTO"})
+DERIVATIVE_EXCHANGES = frozenset({"NFO", "BFO", "MCX", "CDS", "NCO", "BCD", "NCDEX"})
 
 #: An index has no cash instrument of its own, so a cash leg on an index
 #: underlying trades the equity segment of the same exchange. NIFTY resolves to

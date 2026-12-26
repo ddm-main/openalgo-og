@@ -58,10 +58,6 @@ What is not modelled
 * Agricultural commodities (lower SEBI fee, no CTT on futures) and NCDEX's own
   slab rates. NCDEX trades use the MCX non-agricultural rates.
 * BSE scrip groups other than the standard rate.
-* Crypto is charged nothing by default. Every crypto value is zero until the
-  trader enters a venue's fee, and nothing is added on top of that fee. A
-  crypto venue prices differently from an Indian exchange (maker and taker
-  rates, fees on notional), so none of the schedule above is applied to it.
 """
 
 from __future__ import annotations
@@ -86,17 +82,6 @@ CHARGES_ENABLED_KEY = "charges_enabled"
 #: a fifth of every trade), not limits a broker observes.
 MAX_BROKERAGE_FLAT = Decimal("1000")
 MAX_BROKERAGE_PERCENT = Decimal("5")
-
-#: The two markets the rate card is split into. A trader is on one or the
-#: other: a broker for the Indian exchanges trades the Indian segments, a
-#: crypto venue trades the crypto ones, and a page shows the segments of the
-#: logged-in broker's market and never both. They are priced differently (a
-#: schedule of statutory charges on one side, a venue fee and nothing else on
-#: the other), so a calculator that offered both would be offering a trader a
-#: market the account cannot trade.
-MARKET_INDIAN = "indian"
-MARKET_CRYPTO = "crypto"
-MARKETS = (MARKET_INDIAN, MARKET_CRYPTO)
 
 
 @dataclass(frozen=True)
@@ -124,8 +109,6 @@ class Segment:
         ipft: The part of exchange_txn that is the Investor Protection Fund
             Trust levy, by exchange code. It is not charged again: it is
             listed so a breakdown can show the levy on its own line.
-        market: MARKET_INDIAN or MARKET_CRYPTO. Which rate card the segment
-            is part of, and so which brokers are shown it.
     """
 
     key: str
@@ -142,7 +125,6 @@ class Segment:
     gst: Decimal = Decimal("18")
     exchange_txn: dict[str, Decimal] = field(default_factory=dict)
     ipft: dict[str, Decimal] = field(default_factory=dict)
-    market: str = MARKET_INDIAN
 
 
 def _d(value: str) -> Decimal:
@@ -262,41 +244,9 @@ SEGMENTS: tuple[Segment, ...] = (
         sebi=_SEBI,
         exchange_txn={"MCX": _d("0.0418"), "NCDEX": _d("0.0418"), "NCO": _d("0.001")},
     ),
-    Segment(
-        key="crypto_futures",
-        label="Crypto Futures and Spot",
-        group="Crypto",
-        applies_to="Perpetuals, dated futures and spot on CRYPTO",
-        default_flat=_d("0"),
-        default_percent=_d("0"),
-        gst=_d("0"),
-        market=MARKET_CRYPTO,
-    ),
-    Segment(
-        key="crypto_options",
-        label="Crypto Options",
-        group="Crypto",
-        applies_to="Options on CRYPTO, charged on the premium",
-        default_flat=_d("0"),
-        default_percent=_d("0"),
-        gst=_d("0"),
-        market=MARKET_CRYPTO,
-    ),
 )
 
 SEGMENTS_BY_KEY: dict[str, Segment] = {segment.key: segment for segment in SEGMENTS}
-
-
-def market_for_broker_type(broker_type) -> str:
-    """The market a broker of this type trades.
-
-    ``broker_type`` is what a broker plugin declares about itself: "crypto"
-    for a crypto venue, "IN_stock" for a broker on the Indian exchanges. Only
-    the first is the crypto market. Everything else, an unknown or missing
-    type included, is the Indian market, which is what every install traded
-    before crypto was offered.
-    """
-    return MARKET_CRYPTO if str(broker_type or "").strip().lower() == "crypto" else MARKET_INDIAN
 
 
 def exchanges_of(segment: Segment) -> tuple[str, ...]:
@@ -308,24 +258,15 @@ def exchanges_of(segment: Segment) -> tuple[str, ...]:
     the moment the rates travel as a JSON object: the server sorts an object's
     keys, which put BSE and BFO first, and every card opened on the exchange
     fewer traders use and showed a different exchange transaction charge from
-    the one they expected. A crypto segment has no exchange rate and trades on
-    CRYPTO.
+    the one they expected.
     """
-    return tuple(segment.exchange_txn) or ("CRYPTO",)
-
-
-def segments_for(market=None) -> tuple[Segment, ...]:
-    """The segments of one market, in rate-card order. Every segment when none is named."""
-    if market is None:
-        return SEGMENTS
-    return tuple(segment for segment in SEGMENTS if segment.market == market)
+    return tuple(segment.exchange_txn)
 
 
 _EQUITY_EXCHANGES = frozenset({"NSE", "BSE"})
 _FNO_EXCHANGES = frozenset({"NFO", "BFO"})
 _CURRENCY_EXCHANGES = frozenset({"CDS", "BCD"})
 _COMMODITY_EXCHANGES = frozenset({"MCX", "NCDEX", "NCO"})
-_CRYPTO_EXCHANGES = frozenset({"CRYPTO"})
 
 
 @dataclass(frozen=True)
@@ -431,8 +372,6 @@ def classify_segment(exchange: str, product: str, symbol: str) -> str | None:
         return "currency_options" if is_option else "currency_futures"
     if exchange in _COMMODITY_EXCHANGES:
         return "commodity_options" if is_option else "commodity_futures"
-    if exchange in _CRYPTO_EXCHANGES:
-        return "crypto_options" if is_option else "crypto_futures"
     return None
 
 

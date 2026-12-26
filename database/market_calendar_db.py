@@ -20,7 +20,6 @@ from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.orm import scoped_session, sessionmaker
 from sqlalchemy.pool import NullPool
 
-from utils.constants import CRYPTO_EXCHANGES, EXCHANGE_CRYPTO
 from utils.logging import get_logger
 from utils.thread_safe_cache import MISSING, LockedTTLCache
 
@@ -52,7 +51,7 @@ Base = declarative_base()
 Base.query = db_session.query_property()
 
 # Supported exchanges
-SUPPORTED_EXCHANGES = ["NSE", "BSE", "NFO", "BFO", "MCX", "BCD", "CDS", "NCO", "CRYPTO"]
+SUPPORTED_EXCHANGES = ["NSE", "BSE", "NFO", "BFO", "MCX", "BCD", "CDS", "NCO"]
 
 # Holiday types
 HOLIDAY_TYPES = ["TRADING_HOLIDAY", "SETTLEMENT_HOLIDAY", "SPECIAL_SESSION"]
@@ -89,7 +88,6 @@ DEFAULT_MARKET_TIMINGS = {
     "BCD": {"start_offset": 32400000, "end_offset": 61200000},  # 09:00 - 17:00
     "MCX": {"start_offset": 32400000, "end_offset": 86100000},  # 09:00 - 23:55
     "NCO": {"start_offset": 32400000, "end_offset": 86100000},  # 09:00 - 23:55 (NSE Commodities mirrors MCX)
-    "CRYPTO": {"start_offset": 0, "end_offset": 86399000},  # 00:00 - 23:59:59 (24/7)
 }
 
 
@@ -750,23 +748,12 @@ def get_market_timings_for_date(query_date: date) -> list[dict[str, Any]]:
             _timings_cache.fill(cache_key, result, generation)
             return result
 
-        # No holiday entry found - on weekends only crypto trades.
+        # No holiday entry found - nothing trades on a weekend.
         # Weekend check is done AFTER holiday check so special sessions
         # on weekends (e.g., Sunday Muhurat) are honored above.
         if query_date.weekday() >= 5:
-            crypto_only = []
-            for exch in CRYPTO_EXCHANGES:
-                timings = timing_offsets.get(exch, DEFAULT_MARKET_TIMINGS.get(exch, {}))
-                if timings:
-                    crypto_only.append(
-                        {
-                            "exchange": exch,
-                            "start_time": midnight_epoch + timings["start_offset"],
-                            "end_time": midnight_epoch + timings["end_offset"],
-                        }
-                    )
-            _timings_cache.fill(cache_key, crypto_only, generation)
-            return crypto_only
+            _timings_cache.fill(cache_key, [], generation)
+            return []
 
         # Normal trading day - return timings for all exchanges from DB
         result = []
@@ -803,8 +790,6 @@ def get_special_session(query_date: date, exchange: str) -> Optional[Dict[str, A
     if not exchange:
         return None
     exch = exchange.upper()
-    if exch in CRYPTO_EXCHANGES:
-        return None  # Crypto has no special-session concept
 
     try:
         return _stored_special_session(query_date, exch)
@@ -814,7 +799,7 @@ def get_special_session(query_date: date, exchange: str) -> Optional[Dict[str, A
 
 
 def _stored_special_session(query_date: date, exch: str) -> dict[str, Any] | None:
-    """get_special_session for an upper-case exchange other than crypto. Raises when the database cannot be read."""
+    """get_special_session for an upper-case exchange. Raises when the database cannot be read."""
     cache_key = f"special_{query_date.isoformat()}_{exch}"
     cached = _timings_cache.get(cache_key, MISSING)
     if cached is not MISSING:
@@ -868,8 +853,6 @@ def get_holiday_exchange_window(
     if not exchange:
         return None
     exch = exchange.upper()
-    if exch in CRYPTO_EXCHANGES:
-        return None
 
     cache_key = f"holopen_{query_date.isoformat()}_{exch}"
     cached = _timings_cache.get(cache_key, MISSING)
@@ -916,15 +899,14 @@ def get_effective_session_window(
     plus an `is_special` flag, or None if the exchange is closed that day.
 
     Resolution order:
-      1. CRYPTO -> always 00:00-23:59:59 (24/7)
-      2. SPECIAL_SESSION row for (date, exchange) -> custom window
-      3. TRADING_HOLIDAY row with an explicit open window for this exchange
+      1. SPECIAL_SESSION row for (date, exchange) -> custom window
+      2. TRADING_HOLIDAY row with an explicit open window for this exchange
          (e.g. MCX evening on NSE holiday) -> custom window
-      4. TRADING_HOLIDAY row with this exchange closed -> None
-      5. Weekend with no special session -> None
-      6. Otherwise -> default exchange timings from MarketTiming/DEFAULT_MARKET_TIMINGS
+      3. TRADING_HOLIDAY row with this exchange closed -> None
+      4. Weekend with no special session -> None
+      5. Otherwise -> default exchange timings from MarketTiming/DEFAULT_MARKET_TIMINGS
 
-    Steps 2 to 6 are cached per (date, exchange) for a minute, and dropped with
+    The answer is cached per (date, exchange) for a minute, and dropped with
     the calendar's other caches when an admin edits timings or holidays. A read
     that fails answers None and is not cached.
     """
@@ -933,17 +915,6 @@ def get_effective_session_window(
     exch = exchange.upper()
 
     midnight_ms = ist_midnight_ms(query_date)
-
-    # 1. CRYPTO is always open
-    if exch in CRYPTO_EXCHANGES:
-        timings = _get_timing_offsets().get(exch, DEFAULT_MARKET_TIMINGS.get(exch, {}))
-        if not timings:
-            return None
-        return {
-            "start_ms": midnight_ms + timings["start_offset"],
-            "end_ms": midnight_ms + timings["end_offset"],
-            "is_special": False,
-        }
 
     key = (query_date, exch)
     try:
@@ -1018,10 +989,6 @@ def is_market_holiday(query_date: date, exchange: str = None) -> bool:
         True if it's a holiday (or weekend), False otherwise
     """
     try:
-        # Crypto exchanges operate 24/7 - no holidays or weekends
-        if exchange and exchange.upper() in CRYPTO_EXCHANGES:
-            return False
-
         # Check for special session FIRST (before weekend check)
         # This allows special sessions like Budget Day or Muhurat Trading on weekends
         holiday = Holiday.query.filter(Holiday.holiday_date == query_date).first()
@@ -1659,17 +1626,13 @@ def is_market_open(exchange: str = None) -> bool:
     on an NSE/BSE holiday) and SPECIAL_SESSION rows on weekends.
 
     Args:
-        exchange: Exchange code (NSE, BSE, NFO, BFO, MCX, BCD, CDS, CRYPTO)
+        exchange: Exchange code (NSE, BSE, NFO, BFO, MCX, BCD, CDS)
                   If None, checks if ANY exchange is open
 
     Returns:
         True if market is open, False otherwise
     """
     try:
-        # Crypto exchanges are always open (24/7)
-        if exchange and exchange.upper() in CRYPTO_EXCHANGES:
-            return True
-
         now = datetime.now(IST)
         today = now.date()
         now_epoch_ms = int(now.timestamp() * 1000)
@@ -1682,8 +1645,6 @@ def is_market_open(exchange: str = None) -> bool:
 
         # Check if ANY exchange is open
         for exch in SUPPORTED_EXCHANGES:
-            if exch in CRYPTO_EXCHANGES:
-                return True
             window = get_effective_session_window(today, exch)
             if window and window["start_ms"] <= now_epoch_ms <= window["end_ms"]:
                 return True
@@ -1713,7 +1674,7 @@ def get_market_hours_status() -> dict[str, Any]:
         now_epoch_ms = int(now.timestamp() * 1000)
         midnight_epoch_ms = ist_midnight_ms(today)
 
-        # is_trading_day reflects the most permissive view: any non-crypto
+        # is_trading_day reflects the most permissive view: any
         # exchange has a session today (regular, special, or partial holiday).
         is_trading = False
 
@@ -1726,13 +1687,7 @@ def get_market_hours_status() -> dict[str, Any]:
             timing = get_market_timing(exch)
             window = get_effective_session_window(today, exch)
 
-            if exch in CRYPTO_EXCHANGES:
-                is_open = True
-                start_offset = timing["start_offset"] if timing else 0
-                end_offset = timing["end_offset"] if timing else 86399000
-                start_label = timing["start_time"] if timing else "00:00"
-                end_label = timing["end_time"] if timing else "23:59"
-            elif window:
+            if window:
                 is_open = window["start_ms"] <= now_epoch_ms <= window["end_ms"]
                 start_offset = window["start_ms"] - midnight_epoch_ms
                 end_offset = window["end_ms"] - midnight_epoch_ms
@@ -1751,14 +1706,12 @@ def get_market_hours_status() -> dict[str, Any]:
                 start_label = timing["start_time"] if timing else ""
                 end_label = timing["end_time"] if timing else ""
 
-            if is_open and exch not in CRYPTO_EXCHANGES:
-                any_open = True
-            elif is_open and exch in CRYPTO_EXCHANGES:
+            if is_open:
                 any_open = True
 
             exchanges_status[exch] = {
                 "is_open": is_open,
-                "is_special": bool(window and window.get("is_special")) if exch not in CRYPTO_EXCHANGES else False,
+                "is_special": bool(window and window.get("is_special")),
                 "start_time": start_label,
                 "end_time": end_label,
                 "start_offset": start_offset,
@@ -1766,7 +1719,7 @@ def get_market_hours_status() -> dict[str, Any]:
             }
 
             # Track earliest open and latest close across exchanges that have a session today
-            if window or exch in CRYPTO_EXCHANGES:
+            if window:
                 if earliest_open_ms is None or start_offset < earliest_open_ms:
                     earliest_open_ms = start_offset
                 if latest_close_ms is None or end_offset > latest_close_ms:

@@ -466,7 +466,7 @@ class IndicatorsToolkit(OpenAlgoToolkit):
                 ``BANKNIFTY24APR24FUT``. A bare MCX, NFO, BFO or CDS underlying
                 reads its near-month future.
             exchange: Exchange code the symbol is listed on: NSE, BSE, NFO, BFO,
-                CDS, BCD, MCX, NCDEX, NCO, CRYPTO, or an index code such as
+                CDS, BCD, MCX, NCDEX, NCO, or an index code such as
                 NSE_INDEX for an index.
             indicator: Indicator name from ``list_indicators``, for example
                 ``rsi``, ``supertrend`` or ``macd``.

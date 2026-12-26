@@ -156,7 +156,7 @@ class OrderManager:
                 )
 
             # Validate lot size for F&O
-            if exchange in ["NFO", "BFO", "CDS", "BCD", "MCX", "NCDEX", "CRYPTO"]:
+            if exchange in ["NFO", "BFO", "CDS", "BCD", "MCX", "NCDEX"]:
                 lot_size = symbol_obj.lotsize or 1
                 if quantity % lot_size != 0:
                     return (
@@ -899,7 +899,6 @@ class OrderManager:
                     "BCD",
                     "MCX",
                     "NCDEX",
-                    "CRYPTO",
                 ]:
                     lot_size = symbol_obj.lotsize or 1
                     if new_quantity % lot_size != 0:
@@ -1427,7 +1426,7 @@ class OrderManager:
                 )
 
         # Derivatives exchanges (F&O, Commodity, Currency): Only NRML and MIS allowed
-        if exchange in ["NFO", "BFO", "MCX", "CDS", "BCD", "NCDEX", "CRYPTO"]:
+        if exchange in ["NFO", "BFO", "MCX", "CDS", "BCD", "NCDEX"]:
             if product == "CNC":
                 return (
                     False,

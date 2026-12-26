@@ -22,7 +22,7 @@ _EXCHANGES_COUNTING_LOTS = frozenset({"MCX"})
 def oi_unit(exchange: str) -> OpenInterestUnit | None:
     """
     What an exchange's open interest figure counts: "units", "lots", or None
-    where that has not been established (CDS, BCD, NCDEX, CRYPTO).
+    where that has not been established (CDS, BCD, NCDEX).
     """
     code = exchange.upper()
     if code in _EXCHANGES_COUNTING_UNITS:

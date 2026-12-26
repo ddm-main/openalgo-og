@@ -1001,7 +1001,6 @@ CALENDAR_HOURS = {
     "MCX": (9.0, 23 + 55 / 60),
     "CDS": (9.0, 17.0),
     "BCD": (9.0, 17.0),
-    "CRYPTO": (0.0, 24.0),
 }
 
 
@@ -1014,7 +1013,7 @@ class Calendar:
 
     def __call__(self, day: date, exchange: str) -> tuple[datetime, datetime] | None:
         hours = self.special.get((day, exchange))
-        if hours is None and exchange != "CRYPTO":
+        if hours is None:
             if day in self.holidays or day.weekday() >= 5:
                 return None
         hours = hours or CALENDAR_HOURS.get(exchange)
@@ -1507,18 +1506,6 @@ class TestMoneyCarriesItsCurrency:
             ("compute_indicator", {"data": []}, [{"symbol": "SBIN", "pnl": 1.0}], "INR"),
             ("compute_indicators_batch", {"data": []}, [{"symbol": "SBIN", "pnl": 1.0}], "INR"),
             ("run_backtest", {"data": []}, [{"symbol": "SBIN", "pnl": 1.0}], "INR"),
-            (
-                "get_positions",
-                {"data": []},
-                [{"symbol": "BTCUSD", "exchange": "CRYPTO", "pnl": 1.0}],
-                None,
-            ),
-            (
-                "get_history",
-                {"exchange": "CRYPTO", "data": []},
-                [{"timestamp": 1765000000, "close": 91000.0}],
-                None,
-            ),
             ("call_mcp_tool", {"rows": []}, [{"symbol": "AAPL", "pnl": 1.0}], None),
             ("web_fetch", {"data": []}, [{"symbol": "AAPL", "pnl": 1.0}], None),
             ("top_movers", {"data": []}, [{"symbol": "AAPL", "pnl": 1.0}], None),
@@ -1534,12 +1521,3 @@ class TestMoneyCarriesItsCurrency:
         assert table is not None
 
         assert data_table.currency_of(table, answer, tool) == expected
-
-    def test_a_read_asked_of_the_crypto_exchange_has_no_currency(self) -> None:
-        table = read_table([{"timestamp": 1765000000, "close": 91000.0}])
-        assert table is not None
-
-        assert (
-            data_table.currency_of(table, {"data": []}, "get_history", {"exchange": "crypto"})
-            is None
-        )

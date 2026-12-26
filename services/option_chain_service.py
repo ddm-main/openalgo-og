@@ -51,7 +51,6 @@ from typing import Any
 from database.auth_db import get_auth_token_broker
 from database.symbol import SymToken, db_session
 from database.token_db import get_br_symbol
-from database.token_db_enhanced import fno_search_symbols
 from services.broker_busy import BrokerBusyError, broker_busy_result, is_broker_busy
 from services.option_greeks_service import (
     calculate_chain_greeks,
@@ -73,7 +72,6 @@ from services.option_symbol_service import (
 )
 from services.parity_forward import UNDERLYING, checked_forward
 from services.quotes_service import get_multiquotes, get_quotes, import_broker_module
-from utils.constants import CRYPTO_EXCHANGES, INSTRUMENT_PERPFUT
 from utils.logging import get_logger
 
 logger = get_logger(__name__)
@@ -160,61 +158,27 @@ def get_option_symbols_for_chain(
     """
     chain_symbols = []
 
-    # Convert expiry format for database lookup (DDMMMYY -> DD-MMM-YY)
-    # e.g., "28FEB25" -> "28-FEB-25"
-    expiry_db_fmt = f"{expiry_date[:2]}-{expiry_date[2:5]}-{expiry_date[5:]}".upper()
-
     for strike_info in strikes_with_labels:
         strike = strike_info["strike"]
         ce_label = strike_info["ce_label"]
         pe_label = strike_info["pe_label"]
 
-        if exchange.upper() in CRYPTO_EXCHANGES:
-            # CRYPTO canonical format: BTC28FEB2580000CE / BTC28FEB2580000PE
-            # (Indian F&O-style, no dashes — prefix-match on base symbol)
-            underlying_pattern = f"{base_symbol.upper()}%"
-            ce_record = (
-                db_session.query(SymToken)
-                .filter(
-                    SymToken.symbol.like(underlying_pattern),
-                    SymToken.expiry == expiry_db_fmt,
-                    SymToken.strike == strike,
-                    SymToken.instrumenttype == "CE",
-                    SymToken.exchange.in_(CRYPTO_EXCHANGES),
-                )
-                .first()
-            )
-            pe_record = (
-                db_session.query(SymToken)
-                .filter(
-                    SymToken.symbol.like(underlying_pattern),
-                    SymToken.expiry == expiry_db_fmt,
-                    SymToken.strike == strike,
-                    SymToken.instrumenttype == "PE",
-                    SymToken.exchange.in_(CRYPTO_EXCHANGES),
-                )
-                .first()
-            )
-            strike_int = int(strike) if strike == int(strike) else strike
-            ce_symbol = ce_record.symbol if ce_record else f"{base_symbol}-UNKNOWN-{strike_int}-CE"
-            pe_symbol = pe_record.symbol if pe_record else f"{base_symbol}-UNKNOWN-{strike_int}-PE"
-        else:
-            # Construct symbol names (Indian FNO format)
-            ce_symbol = construct_option_symbol(base_symbol, expiry_date, strike, "CE")
-            pe_symbol = construct_option_symbol(base_symbol, expiry_date, strike, "PE")
+        # Construct symbol names (Indian FNO format)
+        ce_symbol = construct_option_symbol(base_symbol, expiry_date, strike, "CE")
+        pe_symbol = construct_option_symbol(base_symbol, expiry_date, strike, "PE")
 
-            # Query database for both CE and PE
-            ce_record = (
-                db_session.query(SymToken)
-                .filter(SymToken.symbol == ce_symbol, SymToken.exchange == exchange)
-                .first()
-            )
+        # Query database for both CE and PE
+        ce_record = (
+            db_session.query(SymToken)
+            .filter(SymToken.symbol == ce_symbol, SymToken.exchange == exchange)
+            .first()
+        )
 
-            pe_record = (
-                db_session.query(SymToken)
-                .filter(SymToken.symbol == pe_symbol, SymToken.exchange == exchange)
-                .first()
-            )
+        pe_record = (
+            db_session.query(SymToken)
+            .filter(SymToken.symbol == pe_symbol, SymToken.exchange == exchange)
+            .first()
+        )
 
         chain_symbols.append(
             {
@@ -436,26 +400,6 @@ def get_option_chain(
                 quote_exchange = "BSE_INDEX"
             else:
                 quote_exchange = "NSE" if exchange.upper() == "NFO" else "BSE"
-        elif exchange.upper() in CRYPTO_EXCHANGES:
-            # CRYPTO: look up the canonical perpetual symbol from cache (e.g. BTC -> BTCUSDFUT)
-            quote_exchange = exchange.upper()
-            _perp = fno_search_symbols(
-                query=f"{base_symbol}USDFUT",
-                exchange=exchange,
-                instrumenttype=INSTRUMENT_PERPFUT,
-                limit=1,
-            )
-            if not _perp:
-                return (
-                    False,
-                    {
-                        "status": "error",
-                        "message": f"No perpetual futures found for {base_symbol} on {exchange}",
-                    },
-                    404,
-                )
-            quote_symbol = _perp[0]["symbol"]
-
         elif exchange.upper() in NO_SPOT_EXCHANGES:
             # MCX and the currency segments list no spot instrument: there is a
             # CRUDEOIL19AUG26FUT but no plain CRUDEOIL, so a spot quote returns
@@ -480,40 +424,15 @@ def get_option_chain(
                 f"{exchange.upper()} has no spot; pricing {base_symbol} against {quote_symbol}"
             )
 
-        if exchange.upper() not in CRYPTO_EXCHANGES and exchange.upper() not in NO_SPOT_EXCHANGES:
-            # Use base symbol for index quotes (non-Delta)
+        if exchange.upper() not in NO_SPOT_EXCHANGES:
+            # Use base symbol for index quotes
             quote_symbol = base_symbol if embedded_expiry else underlying
 
         # Step 3: Fetch underlying LTP
         logger.info(f"Fetching LTP for {quote_symbol} on {quote_exchange}")
-        if exchange.upper() in CRYPTO_EXCHANGES:
-            # Initialise broker auth/module once here and reuse in Step 8 for the
-            # option multiquote fetch.  Doing it once avoids a duplicate DB query
-            # and module import inside the same request.
-            _auth, _feed, _broker = get_auth_token_broker(api_key, include_feed_token=True)
-            if _auth is None:
-                return False, {"status": "error", "message": "Invalid openalgo apikey"}, 403
-            _bmod = import_broker_module(_broker)
-            if _bmod is None:
-                return False, {"status": "error", "message": "Broker module not found"}, 404
-            _dh = _bmod.BrokerData(_auth)
-            try:
-                _q = _dh.get_quotes(quote_symbol, quote_exchange)
-                quote_response = {"data": _q}
-                success = True
-                status_code = 200
-            except BrokerBusyError:
-                raise
-            except Exception as _e:
-                return (
-                    False,
-                    {"status": "error", "message": f"Failed to fetch LTP for {quote_symbol}: {_e}"},
-                    500,
-                )
-        else:
-            success, quote_response, status_code = get_quotes(
-                symbol=quote_symbol, exchange=quote_exchange, api_key=api_key
-            )
+        success, quote_response, status_code = get_quotes(
+            symbol=quote_symbol, exchange=quote_exchange, api_key=api_key
+        )
 
         if not success:
             return (
@@ -599,111 +518,71 @@ def get_option_chain(
         success = False
         if with_quotes:
             logger.info(f"Fetching quotes for {len(symbols_to_fetch)} option symbols")
-            if exchange.upper() in CRYPTO_EXCHANGES:
-                # Reuse _auth, _bmod, _dh already initialised in Step 3 — no second
-                # DB query or module import needed.
-                try:
-                    _results = []
-                    for _item in symbols_to_fetch:
+            # Fyers fast path: its native /data/options-chain-v3 endpoint
+            # returns every CE/PE strike (LTP, OI, bid/ask, volume) in ONE
+            # call, instead of a bulk /data/quotes call plus one
+            # /data/depth call PER symbol just to backfill OI (Fyers'
+            # bulk quotes endpoint doesn't include OI at all). The
+            # per-symbol depth fallback is what made large chains take
+            # 10+ seconds. The endpoint answers the nearest expiry unless
+            # told otherwise and its rows are keyed by strike and type, so
+            # the expiry and the options exchange go with the call and the
+            # broker returns nothing when Fyers answered another expiry.
+            # Only usable when a bounded strike_count was
+            # requested -- Fyers caps strikecount at 50, so an
+            # unbounded "entire chain" request (strike_count=None) still
+            # needs the generic path.
+            used_fast_path = False
+            if strike_count is not None and strike_count <= 50:
+                _auth, _, _broker = get_auth_token_broker(api_key, include_feed_token=True)
+                if _broker == "fyers" and _auth:
+                    _bmod = import_broker_module(_broker)
+                    if _bmod is not None and hasattr(_bmod.BrokerData, "get_option_chain"):
                         try:
-                            _oq = _dh.get_quotes(_item["symbol"], _item["exchange"])
-                            _results.append(
-                                {
-                                    "symbol": _item["symbol"],
-                                    "exchange": _item["exchange"],
-                                    "data": _oq,
-                                }
+                            fyers_symbol = get_br_symbol(quote_symbol, quote_exchange)
+                            _dh = _bmod.BrokerData(_auth)
+                            # +2 buffer absorbs Fyers computing its own ATM a
+                            # strike off from ours; harmless if unused, and
+                            # still capped at Fyers' hard max of 50.
+                            fyers_chain = _dh.get_option_chain(
+                                fyers_symbol,
+                                strikecount=min(strike_count + 2, 50),
+                                expiry=final_expiry,
+                                exchange=options_exchange,
                             )
+                            for item in chain_symbols:
+                                strike = item["strike"]
+                                if item["ce"]["exists"]:
+                                    data = fyers_chain.get((strike, "CE"))
+                                    if data:
+                                        quotes_map[item["ce"]["symbol"]] = data
+                                if item["pe"]["exists"]:
+                                    data = fyers_chain.get((strike, "PE"))
+                                    if data:
+                                        quotes_map[item["pe"]["symbol"]] = data
+                            used_fast_path = bool(fyers_chain)
                         except BrokerBusyError:
-                            # Every symbol after this one would be refused too.
                             raise
-                        except Exception as _qe:
-                            logger.warning(f"[CRYPTO] Quote error for {_item['symbol']}: {_qe}")
-                            _results.append(
-                                {
-                                    "symbol": _item["symbol"],
-                                    "exchange": _item["exchange"],
-                                    "error": str(_qe),
-                                }
+                        except Exception as _fe:
+                            logger.warning(
+                                f"Fyers fast-path option chain failed, falling back to "
+                                f"generic multiquotes: {_fe}"
                             )
-                    quotes_response = {"status": "success", "results": _results}
-                    success = True
-                    status_code = 200
-                except BrokerBusyError:
-                    raise
-                except Exception as _e:
-                    return (
-                        False,
-                        {"status": "error", "message": f"Failed to fetch option quotes: {_e}"},
-                        500,
-                    )
-            else:
-                # Fyers fast path: its native /data/options-chain-v3 endpoint
-                # returns every CE/PE strike (LTP, OI, bid/ask, volume) in ONE
-                # call, instead of a bulk /data/quotes call plus one
-                # /data/depth call PER symbol just to backfill OI (Fyers'
-                # bulk quotes endpoint doesn't include OI at all). The
-                # per-symbol depth fallback is what made large chains take
-                # 10+ seconds. The endpoint answers the nearest expiry unless
-                # told otherwise and its rows are keyed by strike and type, so
-                # the expiry and the options exchange go with the call and the
-                # broker returns nothing when Fyers answered another expiry.
-                # Only usable when a bounded strike_count was
-                # requested -- Fyers caps strikecount at 50, so an
-                # unbounded "entire chain" request (strike_count=None) still
-                # needs the generic path.
-                used_fast_path = False
-                if strike_count is not None and strike_count <= 50:
-                    _auth, _, _broker = get_auth_token_broker(api_key, include_feed_token=True)
-                    if _broker == "fyers" and _auth:
-                        _bmod = import_broker_module(_broker)
-                        if _bmod is not None and hasattr(_bmod.BrokerData, "get_option_chain"):
-                            try:
-                                fyers_symbol = get_br_symbol(quote_symbol, quote_exchange)
-                                _dh = _bmod.BrokerData(_auth)
-                                # +2 buffer absorbs Fyers computing its own ATM a
-                                # strike off from ours; harmless if unused, and
-                                # still capped at Fyers' hard max of 50.
-                                fyers_chain = _dh.get_option_chain(
-                                    fyers_symbol,
-                                    strikecount=min(strike_count + 2, 50),
-                                    expiry=final_expiry,
-                                    exchange=options_exchange,
-                                )
-                                for item in chain_symbols:
-                                    strike = item["strike"]
-                                    if item["ce"]["exists"]:
-                                        data = fyers_chain.get((strike, "CE"))
-                                        if data:
-                                            quotes_map[item["ce"]["symbol"]] = data
-                                    if item["pe"]["exists"]:
-                                        data = fyers_chain.get((strike, "PE"))
-                                        if data:
-                                            quotes_map[item["pe"]["symbol"]] = data
-                                used_fast_path = bool(fyers_chain)
-                            except BrokerBusyError:
-                                raise
-                            except Exception as _fe:
-                                logger.warning(
-                                    f"Fyers fast-path option chain failed, falling back to "
-                                    f"generic multiquotes: {_fe}"
-                                )
-                                quotes_map = {}
+                            quotes_map = {}
 
-                if not used_fast_path:
-                    success, quotes_response, status_code = get_multiquotes(
-                        symbols=symbols_to_fetch, api_key=api_key
-                    )
-                    if not success and is_broker_busy(status_code):
-                        # Refused before reaching the broker (gthread only).
-                        # A chain of zero prices would look like a dead
-                        # market, so say what happened instead.
-                        return False, quotes_response, status_code
+            if not used_fast_path:
+                success, quotes_response, status_code = get_multiquotes(
+                    symbols=symbols_to_fetch, api_key=api_key
+                )
+                if not success and is_broker_busy(status_code):
+                    # Refused before reaching the broker (gthread only).
+                    # A chain of zero prices would look like a dead
+                    # market, so say what happened instead.
+                    return False, quotes_response, status_code
 
             # Build the quote lookup map from whichever branch produced results.
-            # The Fyers fast path is the only one that fills quotes_map itself;
-            # both the crypto per-symbol loop and the generic multiquotes call
-            # hand back a results list that still has to be indexed here.
+            # The Fyers fast path fills quotes_map itself; the generic multiquotes
+            # call hands back a results list that still has to be indexed here.
             if not quotes_map and success and "results" in quotes_response:
                 for result in quotes_response["results"]:
                     symbol = result.get("symbol")

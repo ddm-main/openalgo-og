@@ -445,7 +445,7 @@ class InstrumentToolkit(OpenAlgoToolkit):
                 (``NIFTY``, ``SENSEX``). A bare MCX, NFO, BFO or CDS underlying
                 reads its near-month future.
             exchange: Exchange code the symbol is listed on: NSE, BSE, NFO, BFO,
-                CDS, BCD, MCX, NCDEX, NCO, CRYPTO, or the quote-only index codes
+                CDS, BCD, MCX, NCDEX, NCO, or the quote-only index codes
                 NSE_INDEX, BSE_INDEX, MCX_INDEX and GLOBAL_INDEX. An index such
                 as NIFTY or SENSEX is quoted on an index code, never on NSE or
                 BSE.

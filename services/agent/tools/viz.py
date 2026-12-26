@@ -766,7 +766,7 @@ class VizToolkit(OpenAlgoToolkit):
         Args:
             symbol: Symbol in capitals, such as INFY, NIFTY or BANKNIFTY24APR24FUT;
                 a bare MCX, NFO, BFO or CDS underlying reads its near-month future.
-            exchange: Its exchange, such as NSE, BSE, NFO, MCX, CDS, CRYPTO or
+            exchange: Its exchange, such as NSE, BSE, NFO, MCX, CDS or
                 NSE_INDEX.
             interval: Candle size, D by default; ``get_intervals`` lists them (1m
                 is a minute, M a month).

@@ -40,7 +40,7 @@
     {
       "id": "protected-price-property-below-paise",
       "issue": "no issue yet: utils/mpp_slab.py:169, the same round to 2 places",
-      "reason": "A protected BUY limit lands below the LTP (0.0712 BUY on a 0.0001 tick gives 0.07), so a crypto or currency market order is sent as a limit that cannot fill as protection."
+      "reason": "A protected BUY limit lands below the LTP (0.0712 BUY on a 0.0001 tick gives 0.07), so a currency market order is sent as a limit that cannot fill as protection."
     },
     {
       "id": "splitorder-whole-lots",

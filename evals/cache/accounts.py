@@ -46,7 +46,6 @@ def semi_auto() -> Any:
 def clear_caches() -> None:
     """Empty every in-process cache an account case reads, so a case starts cold."""
     from database import auth_db, settings_db, user_db
-    from utils import broker_keys
 
     for cache in (
         auth_db.auth_cache,
@@ -60,7 +59,6 @@ def clear_caches() -> None:
     ):
         cache.clear()
     settings_db.clear_settings_cache()
-    broker_keys.forget_logged_in_broker()
     for module in (auth_db, user_db, settings_db):
         module.db_session.remove()
 

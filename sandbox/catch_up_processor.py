@@ -45,17 +45,8 @@ def catch_up_mis_squareoff():
         session_expiry_str = os.getenv("SESSION_EXPIRY_TIME", "03:00")
         last_session_expiry = last_session_expiry_utc(session_expiry_str, datetime.now(IST))
 
-        # Crypto / 24x7 brokers have no daily session boundary, so there is no
-        # scheduled square-off to catch up. Mirroring squareoff_manager, skip any
-        # exchange that has no configured square-off time.
-        from utils.session import is_session_expiry_disabled
-
-        if is_session_expiry_disabled():
-            logger.debug(
-                "Catch-up: skipping MIS square-off because session expiry is disabled (crypto/24x7)"
-            )
-            return
-
+        # Skip any exchange that has no configured square-off time, as
+        # squareoff_manager does.
         from sandbox.squareoff_manager import SquareOffManager
 
         squareoff_manager = SquareOffManager()
@@ -119,7 +110,7 @@ def catch_up_mis_squareoff():
                 else:
                     settlement_price = avg_price
 
-                # Calculate realized P&L (apply contract_value for crypto, e.g. 0.01 for ETHUSD.P)
+                # Calculate realized P&L (times the contract multiplier, if any)
                 from database.token_db import get_symbol_info as _get_sym_info
 
                 _sym_cv = _get_sym_info(symbol, position.exchange)
@@ -275,17 +266,7 @@ def is_pnl_snapshot_day(day) -> bool:
     Indian markets: only trading days, from the market calendar, so a weekend
     or holiday does not clone the previous session's numbers into a new row
     (issue #876). A special session such as Muhurat trading still counts.
-
-    A 24/7 crypto instance (session expiry disabled, as the installer sets for
-    a crypto broker) trades every day, weekends included, so every day gets
-    its own row. Skipping them would fold Saturday's and Sunday's P&L into
-    Monday's.
     """
-    from utils.session import is_session_expiry_disabled
-
-    if is_session_expiry_disabled():
-        return True
-
     from database.market_calendar_db import is_market_holiday
 
     return not is_market_holiday(day)
@@ -316,7 +297,7 @@ def catch_up_daily_pnl_snapshot():
         # Skip non-trading days (issue #876): without this, an app started on
         # Monday backfills a Sunday snapshot, and one started on Sunday
         # backfills Saturday -- manufacturing the same weekend duplication the
-        # 23:59 cron gate now prevents. A 24/7 crypto instance trades every day.
+        # 23:59 cron gate now prevents.
         if not is_pnl_snapshot_day(yesterday):
             logger.debug(
                 f"Catch-up: Skipping P&L snapshot backfill for {yesterday}: not a trading day"

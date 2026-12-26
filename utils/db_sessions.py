@@ -54,7 +54,6 @@ SCOPED_SESSION_MODULES = [
     ("database.watchlist_db", "db_session"),
     ("database.alert_log_db", "db_session"),
     ("database.alert_channels_db", "db_session"),
-    ("database.leverage_db", "db_session"),
     ("database.strategy_portfolio_db", "db_session"),
     ("database.market_calendar_db", "db_session"),
     ("database.telegram_db", "db_session"),

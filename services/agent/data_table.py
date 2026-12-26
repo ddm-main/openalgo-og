@@ -68,8 +68,6 @@ _CAMEL = re.compile(r"(?<=[a-z0-9])(?=[A-Z])")
 _CURRENCY_CODE = re.compile(r"[A-Za-z]{3}")
 #: What an Indian broker's read is in, unless it says otherwise.
 RUPEES = "INR"
-#: The exchange code of reads in another currency (Delta Exchange's crypto contracts).
-_NOT_RUPEES = frozenset({"CRYPTO"})
 #: The platform's reads of an Indian broker, whose money is in rupees unless they say otherwise.
 BROKER_READS = frozenset(
     {
@@ -407,16 +405,8 @@ def currency_of(
         arguments: What the read was asked, whose ``exchange`` names the market.
 
     Returns:
-        A three-letter code, or None when the read states none or several, or
-        holds a crypto contract.
+        A three-letter code, or None when the read states none or several.
     """
-    exchanges = list(table.values("exchange"))
-    if isinstance(answer, Mapping):
-        exchanges.append(answer.get("exchange"))
-    if arguments is not None:
-        exchanges.append(arguments.get("exchange"))
-    if any(str(cell).strip().upper() in _NOT_RUPEES for cell in exchanges if cell):
-        return None
     stated = {cell for cell in table.values("currency") if isinstance(cell, str) and cell}
     if isinstance(answer, Mapping) and isinstance(answer.get("currency"), str):
         stated.add(answer["currency"])

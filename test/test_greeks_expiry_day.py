@@ -10,8 +10,7 @@ circular HO/47/11/11(3)2025-MRD-POD2/I/23843/2026 of 15 October 2026 lets a
 stock contract trade to 15:45 on its expiry day (para 4.2.5) but settles it, as
 it settles an index contract, on the VWAP of the last 30 minutes of continuous
 cash trading, which ends at 15:30 (para 4.9.1). A 15:45 cut-off would read
-every stock IV low on expiry day, by 37 percent at 15:20. A crypto option on
-Delta Exchange India settles at 17:30 IST, and an XAUT one at 21:30.
+every stock IV low on expiry day, by 37 percent at 15:20.
 
 The cut-off of an MCX or NCO option is the close of that day's session in the
 market calendar. It is settled on the daily settlement price of its underlying
@@ -23,7 +22,7 @@ daylight saving time, so a fixed 23:30 called a winter contract expired with
 From the cut-off to the close of that session a leg has no time value and no
 implied volatility. A stock option is settled by delivery, so in the money it
 is a position in the share with a delta of 1 or -1, which is what a trader
-holds between 15:30 and 15:45. An index, currency or crypto option is a fixed
+holds between 15:30 and 15:45. An index or currency option is a fixed
 amount of cash by then and its delta is 0. After the close the contract has
 expired, and is answered as expired.
 
@@ -231,9 +230,6 @@ def test_time_value_cutoff_is_1530_for_index_and_stock_series(symbol, exchange, 
         ("CRUDEOIL17DEC266000CE", "MCX", "CRUDEOIL", "17DEC26", (23, 55)),
         ("CRUDEOIL17DEC266000CE", "NCO", "CRUDEOIL", "17DEC26", (23, 55)),
         ("USDINR29DEC2690CE", "CDS", "USDINR", "29DEC26", (12, 30)),
-        ("BTC25DEC26100000CE", "CRYPTO", "BTC", "25DEC26", (17, 30)),
-        ("ETH25DEC264000PE", "CRYPTO", "ETH", "25DEC26", (17, 30)),
-        ("XAUT18DEC263780CE", "CRYPTO", "XAUT", "18DEC26", (21, 30)),
     ],
 )
 def test_cutoff_of_the_other_exchanges(symbol, exchange, underlying, expiry_code, cutoff):
@@ -284,7 +280,6 @@ def test_a_stock_leg_after_the_cutoff_is_its_delivery(
         pytest.param("NIFTY29DEC2624000PE", "NFO", 23990.0, _ist(29, 15, 35), id="index-put"),
         pytest.param("SENSEX31DEC2680000CE", "BFO", 80010.0, _ist(31, 15, 35), id="bse-index"),
         pytest.param("USDINR29DEC2690CE", "CDS", 100.0, _ist(29, 12, 35), id="currency"),
-        pytest.param("BTC25DEC26100000CE", "CRYPTO", 100010.0, _ist(25, 17, 35), id="crypto"),
     ],
 )
 def test_a_cash_settled_leg_in_the_money_has_no_delta_after_the_cutoff(
@@ -350,7 +345,6 @@ def test_an_mcx_leg_past_the_cutoff_its_caller_gave(monkeypatch, symbol, spot, d
         ("MCXBULLDEX", "MCX", False),
         ("USDINR", "CDS", False),
         ("USDINR", "BCD", False),
-        ("BTC", "CRYPTO", False),
         ("RELIANCE", "NCO", False),
     ],
 )
@@ -463,7 +457,6 @@ def test_a_bad_price_is_refused_before_the_cutoff_answer(monkeypatch):
     [
         ("CRUDEOIL17DEC266000CE", "MCX", 6000.0, 0.40),
         ("USDINR29DEC2690CE", "CDS", 90.0, 0.05),
-        ("BTC25DEC26100000CE", "CRYPTO", 100000.0, 0.60),
     ],
 )
 def test_other_exchanges_price_with_the_time_left_to_their_own_cutoff(
@@ -491,41 +484,6 @@ def test_other_exchanges_price_with_the_time_left_to_their_own_cutoff(
     )
     assert ok
     assert response["implied_volatility"] is None
-
-
-@pytest.mark.parametrize(
-    ("symbol", "forward", "day", "alive_at", "minutes_left", "days", "settled_at", "cutoff"),
-    [
-        pytest.param(
-            "BTC25DEC26100000CE", 100000.0, 25, (16, 0), 90, 0.0625, (17, 35), "17:30", id="btc"
-        ),
-        pytest.param(
-            "XAUT18DEC263780CE", 3780.0, 18, (18, 0), 210, 0.1458, (21, 35), "21:30", id="xaut"
-        ),
-    ],
-)
-def test_a_crypto_option_keeps_its_time_value_to_its_own_settlement(
-    monkeypatch, symbol, forward, day, alive_at, minutes_left, days, settled_at, cutoff
-):
-    """At 16:00 IST a BTC option has 90 minutes left, where a 15:30 cut-off called it expired."""
-    _at(monkeypatch, _ist(day, *alive_at))
-    ok, response, _ = greeks_service.calculate_greeks(
-        option_symbol=symbol,
-        exchange="CRYPTO",
-        spot_price=forward,
-        option_price=_black76_call(forward, forward, minutes_left, 0.60),
-        interest_rate=0.0,
-    )
-    assert ok
-    assert response["days_to_expiry"] == days
-    assert response["implied_volatility"] == pytest.approx(60.0, abs=0.01)
-    assert response["greeks"]["delta"] == pytest.approx(0.5, abs=0.005)
-
-    response = _settled(monkeypatch, symbol, "CRYPTO", forward + 10.0, _ist(day, *settled_at))
-    assert response["intrinsic_value"] == 10.0
-    assert response["implied_volatility"] is None
-    assert response["greeks"] == {"delta": 0.0, **NO_SENSITIVITY}
-    assert response["note"].startswith(f"Settlement price fixed at {cutoff} IST on {day}-Dec-2026")
 
 
 def test_option_chain_greeks_use_the_same_ten_minutes(monkeypatch):
@@ -709,35 +667,6 @@ def test_option_chain_after_the_cutoff_judges_moneyness_against_the_checked_forw
     }
 
 
-def test_xaut_option_chain_at_1800_still_has_implied_volatility(monkeypatch):
-    """XAUT settles at 21:30 IST, four hours after BTC and ETH, so its chain is alive at 18:00."""
-    _at(monkeypatch, _ist(18, 18, 0))
-    premium = _black76_call(3780.0, 3780.0, 210, 0.60)
-
-    class BrokerData:
-        def __init__(self, auth):
-            pass
-
-        def get_quotes(self, symbol, exchange):
-            return {"ltp": 3780.0 if symbol == "XAUTUSDFUT" else premium}
-
-    oc = option_chain_service
-    monkeypatch.setattr(oc, "fno_search_symbols", lambda **k: [{"symbol": "XAUTUSDFUT"}])
-    monkeypatch.setattr(oc, "get_auth_token_broker", lambda *a, **k: ("token", None, "delta"))
-    monkeypatch.setattr(
-        oc, "import_broker_module", lambda broker: type("Module", (), {"BrokerData": BrokerData})
-    )
-    monkeypatch.setattr(oc, "get_available_strikes", lambda *a: [3760.0, 3780.0, 3800.0])
-    monkeypatch.setattr(oc, "get_option_symbols_for_chain", _chain_symbols)
-
-    ok, body, status = oc.get_option_chain("XAUT", "CRYPTO", "18DEC26", 0, "key", with_greeks=True)
-
-    assert ok and status == 200
-    assert body["expiry_ts"] == int(_ist(18, 21, 30).timestamp())
-    (at_the_money,) = (row for row in body["chain"] if row["strike"] == 3780.0)
-    assert at_the_money["ce"]["implied_volatility"] == pytest.approx(60.0, abs=0.01)
-
-
 def test_iv_chart_candle_ten_minutes_out_has_ten_minutes():
     _, expiry, _, _ = greeks_service.parse_option_symbol("NIFTY29DEC2624000CE", "NFO")
 
@@ -887,7 +816,6 @@ def test_session_close_on_a_date_with_no_session_is_the_close_an_admin_set(summe
         pytest.param("RELIANCE29DEC261300CE", "NFO", _ist(29, 15, 45), id="stock"),
         pytest.param("NIFTY29DEC2624000CE", "NFO", _ist(29, 15, 45), id="index"),
         pytest.param("USDINR29DEC2690CE", "CDS", _ist(29, 17, 0), id="currency"),
-        pytest.param("BTC25DEC26100000CE", "CRYPTO", _ist(25, 23, 59), id="crypto"),
     ],
 )
 def test_the_settled_answer_lasts_to_the_close_of_the_expiry_session(
@@ -917,9 +845,6 @@ def test_the_settled_answer_lasts_to_the_close_of_the_expiry_session(
         ),
         pytest.param(
             "USDINR29DEC2690CE", "CDS", _ist(29, 17, 1), "29-Dec-2026", id="currency-after-close"
-        ),
-        pytest.param(
-            "BTC25DEC26100000CE", "CRYPTO", _ist(26, 0, 0), "25-Dec-2026", id="crypto-next-day"
         ),
         pytest.param(
             "GUARSEED18DEC265000CE", "NCDEX", _ist(18, 15, 31), "18-Dec-2026", id="no-calendar"

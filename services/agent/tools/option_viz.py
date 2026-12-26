@@ -295,7 +295,7 @@ LEG_EXCHANGES: tuple[str, ...] = DERIVATIVE_EXCHANGES
 #: Exchanges searched, in order, when the operator named a contract but not its
 #: exchange. Resolution is against the symbol master, never against the spelling
 #: of the symbol, and a contract that resolves nowhere is refused.
-_LEG_SEARCH_ORDER: tuple[str, ...] = ("NFO", "BFO", "MCX", "CDS", "BCD", "NCDEX", "NCO", "CRYPTO")
+_LEG_SEARCH_ORDER: tuple[str, ...] = ("NFO", "BFO", "MCX", "CDS", "BCD", "NCDEX", "NCO")
 
 #: Exchanges searched, in order, when the operator named an underlying but not
 #: its exchange. Index feeds come first because an index straddle is the common

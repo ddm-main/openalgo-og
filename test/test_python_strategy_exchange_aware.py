@@ -3,8 +3,7 @@
 Covers the matrix:
   - 14-Apr-2026: NSE/BSE/NFO/BFO/CDS/BCD closed, MCX evening 17:00-23:55
   - 8-Nov-2026 (Sunday): SPECIAL_SESSION (Diwali Muhurat) 14:20-15:30 NSE/BSE
-  - Plain Sunday: only CRYPTO trades
-  - CRYPTO is unaffected by all of the above
+  - Plain Sunday: nothing trades
 
 Run inside the project root:
     uv run pytest test/test_python_strategy_exchange_aware.py -v
@@ -144,11 +143,6 @@ def test_effective_session_window_matrix(calendar_db):
     assert date(2026, 4, 12).weekday() == 6
     assert calendar_db.get_effective_session_window(date(2026, 4, 12), "NSE") is None
 
-    # CRYPTO always has a window
-    crypto_win = calendar_db.get_effective_session_window(date(2026, 4, 12), "CRYPTO")
-    assert crypto_win is not None
-    assert crypto_win["is_special"] is False
-
 
 def test_is_market_holiday_per_exchange(calendar_db):
     """is_market_holiday respects the per-exchange override on partial holidays."""
@@ -164,25 +158,18 @@ def test_is_market_holiday_special_session_overrides_weekend(calendar_db):
     assert calendar_db.is_market_holiday(sunday_muhurat, "NSE") is False
 
 
-def test_crypto_never_a_holiday(calendar_db):
-    """CRYPTO never has holidays, even on full closure days."""
-    assert calendar_db.is_market_holiday(date(2026, 1, 26), "CRYPTO") is False
-    assert calendar_db.is_market_holiday(date(2026, 4, 12), "CRYPTO") is False
-
-
 # ---------------------------------------------------------------------------
 # python_strategy.py exchange-aware helpers
 # ---------------------------------------------------------------------------
 
 
 def test_is_trading_day_per_exchange_on_apr14(ps_module):
-    """14-Apr-2026: MCX strategy is_trading_day=True, NSE strategy=False, CRYPTO=True."""
+    """14-Apr-2026: MCX strategy is_trading_day=True, NSE strategy=False."""
     patcher = _patch_now(ps_module, date(2026, 4, 14), 18, 30)
     try:
         assert ps_module.is_trading_day("NSE") is False
         assert ps_module.is_trading_day("BSE") is False
         assert ps_module.is_trading_day("MCX") is True
-        assert ps_module.is_trading_day("CRYPTO") is True
     finally:
         patcher.stop()
 
@@ -199,12 +186,11 @@ def test_is_trading_day_sunday_muhurat(ps_module):
 
 
 def test_is_trading_day_plain_sunday(ps_module):
-    """Plain Sunday (no special session): all non-CRYPTO exchanges return False."""
+    """Plain Sunday (no special session): every exchange returns False."""
     patcher = _patch_now(ps_module, date(2026, 4, 12), 12, 0)
     try:
         assert ps_module.is_trading_day("NSE") is False
         assert ps_module.is_trading_day("MCX") is False
-        assert ps_module.is_trading_day("CRYPTO") is True
     finally:
         patcher.stop()
 
@@ -221,9 +207,6 @@ def test_get_market_status_mcx_evening_session_inside_window(ps_module):
         assert mcx_status["is_open"] is True
         assert mcx_status["is_trading"] is True
         assert mcx_status["is_special"] is True
-
-        crypto_status = ps_module.get_market_status("CRYPTO")
-        assert crypto_status["is_open"] is True
     finally:
         patcher.stop()
 
@@ -246,7 +229,7 @@ def test_normalize_exchange_defaults_and_validation(ps_module):
     assert ps_module.normalize_exchange("") == "NSE"
     assert ps_module.normalize_exchange("foobar") == "NSE"
     assert ps_module.normalize_exchange("mcx") == "MCX"
-    assert ps_module.normalize_exchange("crypto") == "CRYPTO"
+    assert ps_module.normalize_exchange("crypto") == "NSE"
 
 
 def test_within_schedule_intersects_special_session(ps_module):
@@ -274,22 +257,6 @@ def test_within_schedule_intersects_special_session(ps_module):
         assert ps_module.is_within_schedule_time("t1") is True
     finally:
         patcher.stop()
-
-
-def test_crypto_within_schedule_24x7(ps_module):
-    """CRYPTO with 00:00-23:59 schedule is always within window, including weekends."""
-    ps_module.STRATEGY_CONFIGS["c1"] = {
-        "exchange": "CRYPTO",
-        "schedule_start": "00:00",
-        "schedule_stop": "23:59",
-    }
-
-    for hh in (0, 6, 12, 18, 23):
-        patcher = _patch_now(ps_module, date(2026, 4, 12), hh, 30)  # plain Sunday
-        try:
-            assert ps_module.is_within_schedule_time("c1") is True, f"failed at {hh}:30"
-        finally:
-            patcher.stop()
 
 
 def test_load_configs_backfills_exchange(ps_module, tmp_path):

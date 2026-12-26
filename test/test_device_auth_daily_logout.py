@@ -49,7 +49,7 @@ from services import device_auth_service as svc
 from test.test_device_auth_db import bind_device_db, store_device_settings
 from test.test_device_auth_grants import signed_in_device
 from test.test_device_auth_tokens import oauth_store  # noqa: F401
-from utils import broker_keys, jsonl_audit, oauth_keys
+from utils import jsonl_audit, oauth_keys
 from utils.device_auth import audit, client_ip, tokens
 from websocket_proxy import device_auth as ws_device
 from websocket_proxy import server as proxy_server
@@ -131,7 +131,6 @@ def _clear_auth_caches():
         auth_db._session_revocation_cache,
     ):
         cache.clear()
-    broker_keys.forget_logged_in_broker()
 
 
 @pytest.fixture(autouse=True)

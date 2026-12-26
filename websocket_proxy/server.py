@@ -2475,10 +2475,10 @@ class WebSocketProxy:
                 # Extract topic components from ZMQ topic string.
                 # All adapters publish: EXCHANGE_SYMBOL_MODE
                 # Mode (LTP/QUOTE/DEPTH) is always the LAST segment.
-                # Exchange is the first segment (NSE, BSE, NFO, MCX, CRYPTO, …)
+                # Exchange is the first segment (NSE, BSE, NFO, MCX, …)
                 #   except NSE_INDEX / BSE_INDEX which span two segments.
                 # Symbol is everything between exchange and mode — may contain
-                # underscores for crypto spot pairs (e.g. CRYPTO_SOL_INR_LTP).
+                # underscores.
                 parts = topic_str.split("_")
 
                 if len(parts) < 3:

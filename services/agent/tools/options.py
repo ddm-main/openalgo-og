@@ -81,7 +81,7 @@ MAX_STRIKE_COUNT = 100
 ALL_STRIKES = 0
 
 #: Exchanges an option contract itself can live on: NFO, BFO, MCX, CDS, BCD,
-#: NCDEX, NCO and CRYPTO. Taken from ``utils.constants`` so onboarding a segment
+#: NCDEX and NCO. Taken from ``utils.constants`` so onboarding a segment
 #: is still the one-line change it is there.
 OPTION_EXCHANGES: tuple[str, ...] = tuple(sorted(FNO_EXCHANGES))
 
@@ -689,7 +689,7 @@ class OptionsToolkit(OpenAlgoToolkit):
             exchange: Exchange of the **underlying**. ``NSE_INDEX`` for NIFTY,
                 BANKNIFTY, FINNIFTY, MIDCPNIFTY; ``BSE_INDEX`` for SENSEX,
                 BANKEX; ``NSE`` or ``BSE`` for a stock; ``MCX``, ``CDS``,
-                ``BCD``, ``NCDEX``, ``NCO``, ``CRYPTO`` for their own products.
+                ``BCD``, ``NCDEX``, ``NCO`` for their own products.
                 ``NFO`` and ``BFO`` are accepted and mapped back automatically.
             expiry_date: Expiry in DDMMMYY format, for example ``28OCT25``. Pass
                 an empty string only when ``underlying`` already carries the
@@ -756,7 +756,7 @@ class OptionsToolkit(OpenAlgoToolkit):
             symbol: The exact option symbol, [Base][DDMMMYY][Strike][CE|PE] such as
                 NIFTY28NOV2524000CE, from get_option_symbol or a chain leg.
             exchange: The option's exchange, not the underlying's: NFO, BFO, MCX,
-                CDS, BCD, NCDEX, NCO or CRYPTO.
+                CDS, BCD, NCDEX or NCO.
 
         Returns:
             JSON with ``symbol``, ``underlying``, ``strike``, ``option_type``,
@@ -811,7 +811,7 @@ class OptionsToolkit(OpenAlgoToolkit):
             exchange: Exchange of the **underlying**. ``NSE_INDEX`` for NIFTY,
                 BANKNIFTY, FINNIFTY, MIDCPNIFTY; ``BSE_INDEX`` for SENSEX,
                 BANKEX; ``NSE`` or ``BSE`` for a stock; ``MCX``, ``CDS``,
-                ``BCD``, ``NCDEX``, ``NCO``, ``CRYPTO`` for their own products.
+                ``BCD``, ``NCDEX``, ``NCO`` for their own products.
             expiry_date: Expiry in DDMMMYY format, for example ``28OCT25``.
                 Required: every expiry has its own forward.
 

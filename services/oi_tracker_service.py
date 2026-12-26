@@ -11,13 +11,11 @@ Functions:
 
 from typing import Any
 
-from database.auth_db import get_auth_token_broker
 from database.token_db_enhanced import fno_search_symbols
 from services.oi_units import contract_expiry, oi_unit, units_per_oi
 from services.option_chain_service import get_option_chain
 from services.option_symbol_service import NO_SPOT_EXCHANGES, find_option_contract_futures
-from services.quotes_service import get_quotes, import_broker_module
-from utils.constants import CRYPTO_EXCHANGES, INSTRUMENT_PERPFUT
+from services.quotes_service import get_quotes
 from utils.logging import get_logger
 
 logger = get_logger(__name__)
@@ -44,31 +42,6 @@ def _get_nearest_futures_price(
         Futures LTP or None if not found
     """
     try:
-        if exchange.upper() in CRYPTO_EXCHANGES:
-            # CRYPTO perpetuals are stored as PERPFUT — no expiry filter
-            _perp = fno_search_symbols(
-                query=f"{underlying}USDFUT", exchange=exchange, instrumenttype=INSTRUMENT_PERPFUT, limit=1
-            )
-            if not _perp:
-                logger.warning(f"No perpetual futures contracts found for {underlying} on {exchange}")
-                return None
-
-            fut_symbol = _perp[0]["symbol"]
-            fut_exchange = _perp[0]["exchange"]
-
-            # CRYPTO: bypass validate_symbol_exchange (in-memory cache miss → 400)
-            auth_token, broker = get_auth_token_broker(api_key)
-            if auth_token is None:
-                logger.warning(f"Could not retrieve auth token for CRYPTO futures quote")
-                return None
-            logger.info(f"Fetching perpetual futures price for {fut_symbol} on {fut_exchange} via broker={broker}")
-            broker_module = import_broker_module(broker)
-            BrokerData = broker_module.BrokerData
-            quote_response = BrokerData(auth_token).get_quotes(fut_symbol, fut_exchange)
-            if isinstance(quote_response, dict) and "data" in quote_response:
-                return quote_response["data"].get("ltp")
-            return None
-
         if exchange.upper() in NO_SPOT_EXCHANGES:
             contract = find_option_contract_futures(underlying, exchange, expiry_date)
             if contract is None:
@@ -78,7 +51,7 @@ def _get_nearest_futures_price(
                 return None
             return _futures_ltp(contract["symbol"], contract["exchange"], api_key)
 
-        # Indian exchanges: convert DDMMMYY to DD-MMM-YY for database lookup
+        # Convert DDMMMYY to DD-MMM-YY for database lookup
         expiry_formatted = f"{expiry_date[:2]}-{expiry_date[2:5]}-{expiry_date[5:]}".upper()
 
         # Search for futures contract matching this expiry

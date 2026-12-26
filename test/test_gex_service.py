@@ -401,7 +401,6 @@ def test_a_chain_that_names_no_atm_strike_is_priced_off_the_underlying(
         (391, "CDS", "USDINR", 1000, 391000),
         (391, "BCD", "USDINR", 1000, 391000),
         (391, "NCDEX", "GUARSEED", 5, 1955),
-        (391, "CRYPTO", "BTC", 1, 391),
     ],
 )
 def test_open_interest_in_units(

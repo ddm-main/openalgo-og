@@ -499,22 +499,6 @@
    "crosses_processes": false
   },
   {
-   "id": "database/leverage_db.py:_leverage_cache",
-   "role": "cache",
-   "owner": "sandbox leverage",
-   "holds": "settings",
-   "ttl_s": 3600,
-   "maxsize": 1,
-   "lock": "intrinsic",
-   "invalidated_by": [
-    "database/leverage_db.py:set_leverage"
-   ],
-   "crosses_processes": false,
-   "writers": [
-    "database/leverage_db.py:set_leverage"
-   ]
-  },
-  {
    "id": "database/market_calendar_db.py:_holidays_cache",
    "role": "cache",
    "owner": "market calendar",
@@ -1904,35 +1888,7 @@
    "why": "The master contract refresh waiting per broker."
   },
   {
-   "id": "utils/broker_keys.py:_logged_in_broker_cache",
-   "role": "cache",
-   "owner": "broker keys",
-   "holds": "auth",
-   "ttl_s": 10,
-   "maxsize": 1,
-   "lock": "intrinsic",
-   "invalidated_by": [
-    "utils/broker_keys.py:forget_logged_in_broker"
-   ],
-   "crosses_processes": false,
-   "writers": [
-    "database/auth_db.py:upsert_auth"
-   ]
-  },
-  {
    "id": "utils/broker_keys.py:broker_exchanges",
-   "role": "cache",
-   "owner": "broker keys",
-   "holds": "derived",
-   "ttl_s": null,
-   "maxsize": 64,
-   "lock": "intrinsic",
-   "invalidated_by": [],
-   "crosses_processes": false,
-   "why_no_invalidation": "Read from a broker plugin's plugin.json, fixed while the server runs."
-  },
-  {
-   "id": "utils/broker_keys.py:broker_type",
    "role": "cache",
    "owner": "broker keys",
    "holds": "derived",

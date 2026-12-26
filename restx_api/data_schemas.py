@@ -116,7 +116,7 @@ class SearchSchema(Schema):
 #: three schemas, and NCO was added to the platform without reaching any of
 #: them, so every expiry and option-chain request for NSE commodities was
 #: rejected at the API boundary before the service ever ran. See #1748.
-F_AND_O_EXCHANGES = ["NFO", "BFO", "MCX", "CDS", "NCO", "BCD", "NCDEX", "CRYPTO"]
+F_AND_O_EXCHANGES = ["NFO", "BFO", "MCX", "CDS", "NCO", "BCD", "NCDEX"]
 
 
 class ExpirySchema(Schema):
@@ -124,7 +124,7 @@ class ExpirySchema(Schema):
     symbol = fields.Str(required=True)  # Underlying symbol (e.g., NIFTY, BANKNIFTY)
     exchange = fields.Str(
         required=True, validate=validate.OneOf(F_AND_O_EXCHANGES)
-    )  # Exchange (e.g., NFO, BFO, MCX, CDS, CRYPTO)
+    )  # Exchange (e.g., NFO, BFO, MCX, CDS)
     instrumenttype = fields.Str(
         required=True, validate=validate.OneOf(["futures", "options"])
     )  # futures or options
@@ -156,7 +156,7 @@ class OptionGreeksSchema(Schema):
     symbol = fields.Str(required=True)  # Option symbol (e.g., NIFTY28NOV2424000CE)
     exchange = fields.Str(
         required=True, validate=validate.OneOf(F_AND_O_EXCHANGES)
-    )  # Exchange (NFO, BFO, CDS, MCX, CRYPTO)
+    )  # Exchange (NFO, BFO, CDS, MCX)
     interest_rate = fields.Float(
         required=False, validate=validate.Range(min=0, max=100)
     )  # Risk-free interest rate (annualized %). Optional, defaults per exchange

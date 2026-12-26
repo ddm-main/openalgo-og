@@ -940,14 +940,6 @@ def _store_auth(name, auth_token, broker, feed_token, user_id, revoke):
     auth_cache.clear()
     feed_token_cache.clear()
     broker_cache.clear()  # Also clear broker cache to ensure fresh data
-    try:
-        # The logged-in broker decides whether sessions outlive the rollover
-        # (a crypto broker); read it afresh after a login or a logout.
-        from utils.broker_keys import forget_logged_in_broker
-
-        forget_logged_in_broker()
-    except Exception:
-        logger.debug("Could not refresh the logged-in broker", exc_info=True)
     logger.info(f"Cleared all auth caches after token update for user: {name}")
 
     # The two operations below TEAR DOWN the shared broker WebSocket feed (the

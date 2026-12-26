@@ -48,9 +48,8 @@ from database.market_calendar_db import (
     is_market_open,
 )
 from utils import runtime, stream_registry
-from utils.constants import CRYPTO_EXCHANGES
 from utils.db_sessions import releases_scoped_sessions
-from utils.session import check_session_validity, is_session_expiry_disabled
+from utils.session import check_session_validity
 from utils.shutdown import register_shutdown_hook
 
 # Setup logging
@@ -1466,22 +1465,21 @@ def normalize_exchange(exchange: str | None) -> str:
     return DEFAULT_STRATEGY_EXCHANGE
 
 
+def _unknown_exchange(exchange: object) -> str:
+    """The sentence a trader reads when a strategy names an exchange that is not offered."""
+    offered = ", ".join(SUPPORTED_EXCHANGES)
+    return f"{exchange} is not an exchange a strategy can run on. Choose one of {offered}."
+
+
 def is_trading_day(exchange: str = DEFAULT_STRATEGY_EXCHANGE) -> bool:
     """
     Check if today is a valid trading day for the given exchange.
 
-    - CRYPTO short-circuits to True (24/7).
-    - DISABLE_SESSION_EXPIRY=true (crypto broker instance) short-circuits to True.
     - SPECIAL_SESSION rows on weekends count as trading days for the exchange.
     - Otherwise falls back to the per-exchange holiday/weekend check.
     """
     try:
         exch = normalize_exchange(exchange)
-
-        if exch in CRYPTO_EXCHANGES:
-            return True
-        if is_session_expiry_disabled():
-            return True
 
         today = datetime.now(IST).date()
 
@@ -1529,26 +1527,6 @@ def get_market_status(exchange: str = DEFAULT_STRATEGY_EXCHANGE) -> dict:
     """
     try:
         exch = normalize_exchange(exchange)
-
-        if exch in CRYPTO_EXCHANGES:
-            return {
-                "is_open": True,
-                "is_trading": True,
-                "reason": None,
-                "message": f"{exch} is 24/7",
-                "is_special": False,
-                "exchange": exch,
-            }
-
-        if is_session_expiry_disabled():
-            return {
-                "is_open": True,
-                "is_trading": True,
-                "reason": None,
-                "message": "Market is open (24/7 crypto instance)",
-                "is_special": False,
-                "exchange": exch,
-            }
 
         now = datetime.now(IST)
         today = now.date()
@@ -1630,7 +1608,7 @@ def scheduled_start_strategy(strategy_id: str):
       2. Skip if today is not in the user's schedule_days (defensive — cron
          shouldn't have fired on this day).
       3. Skip if the strategy's exchange is closed today (weekend without
-         special session, or full holiday). CRYPTO bypasses this.
+         special session, or full holiday).
       4. Otherwise start the strategy (the time-window intersection is
          enforced on each tick by `is_within_schedule_time`).
     """
@@ -1726,7 +1704,7 @@ def daily_trading_day_check():
     """
     00:01 IST daily check. Stops each scheduled strategy whose exchange has
     no session today. Exchange-aware: an MCX strategy keeps running on an
-    NSE holiday; an NSE strategy stops; a CRYPTO strategy never stops.
+    NSE holiday; an NSE strategy stops.
     """
     try:
         if not is_trading_day_enforcement_enabled():
@@ -1776,9 +1754,7 @@ def is_within_schedule_time(strategy_id: str) -> bool:
       - the exchange's session today (handles MCX evening on holidays,
         Sat/Sun Muhurat / DR-drill special sessions, etc.).
 
-    For CRYPTO the exchange session is 24/7, so only the user's window
-    constrains. If the user leaves schedule_start blank for CRYPTO, the
-    window is treated as 24/7.
+    A strategy with no schedule_start is never inside its window.
     """
     try:
         config = get_strategy_config(strategy_id) or {}
@@ -1801,10 +1777,7 @@ def is_within_schedule_time(strategy_id: str) -> bool:
                 logger.warning(f"Bad schedule_start for {strategy_id}: {schedule_start}")
                 return False
         else:
-            # No user start: only valid for CRYPTO (treat as 00:00)
-            if exch not in CRYPTO_EXCHANGES:
-                return False
-            user_start_ms = midnight_ms
+            return False
 
         if schedule_stop:
             try:
@@ -1813,22 +1786,18 @@ def is_within_schedule_time(strategy_id: str) -> bool:
             except (ValueError, AttributeError):
                 user_end_ms = midnight_ms + 86_399_000
         else:
-            # No stop time: the window runs to midnight, so a 24/7 crypto
-            # strategy is never outside it, not even in the last second.
+            # A schedule saved without a stop time ends with the session.
             user_end_ms = midnight_ms + 86_400_000
 
         # Exchange-aware: intersect with today's effective session window
-        if exch in CRYPTO_EXCHANGES:
-            effective_start, effective_end = user_start_ms, user_end_ms
-        else:
-            window = get_effective_session_window(now.date(), exch)
-            if not window:
-                return False  # exchange closed today
-            effective_start = max(user_start_ms, window["start_ms"])
-            effective_end = min(user_end_ms, window["end_ms"])
-            if effective_start > effective_end:
-                # User's window doesn't overlap today's session
-                return False
+        window = get_effective_session_window(now.date(), exch)
+        if not window:
+            return False  # exchange closed today
+        effective_start = max(user_start_ms, window["start_ms"])
+        effective_end = min(user_end_ms, window["end_ms"])
+        if effective_start > effective_end:
+            # User's window doesn't overlap today's session
+            return False
 
         return effective_start <= now_ms <= effective_end
 
@@ -2184,6 +2153,15 @@ def new_strategy():
                 flash("Invalid filename", "error")
                 return redirect(request.url)
 
+            exchange_in = request.form.get("exchange")
+            if exchange_in and exchange_in.strip().upper() not in SUPPORTED_EXCHANGES:
+                if is_ajax:
+                    return jsonify(
+                        {"status": "error", "message": _unknown_exchange(exchange_in)}
+                    ), 400
+                flash(_unknown_exchange(exchange_in), "error")
+                return redirect(request.url)
+
             # Generate unique ID with IST timestamp from sanitized filename
             ist_now = get_ist_time()
             safe_stem = Path(safe_filename).stem
@@ -2229,23 +2207,12 @@ def new_strategy():
             strategy_name = raw_strategy_name.strip()[:100]  # Limit length
 
             # Exchange (drives holiday/session awareness)
-            exchange = normalize_exchange(request.form.get("exchange"))
-            is_crypto = exchange in CRYPTO_EXCHANGES
+            exchange = normalize_exchange(exchange_in)
 
-            # Schedule fields with exchange-aware defaults. A crypto strategy
-            # with no stop time runs 24/7: no stop job is created, and the
-            # 00:00 start brings it back if the script ever exits. A 23:59
-            # default stopped it every night for a minute (issue #1557).
-            default_start = "00:00" if is_crypto else "09:00"
-            default_stop = None if is_crypto else "16:00"
-            default_days = (
-                ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
-                if is_crypto
-                else ["mon", "tue", "wed", "thu", "fri"]
-            )
+            default_days = ["mon", "tue", "wed", "thu", "fri"]
 
-            schedule_start = request.form.get("schedule_start") or default_start
-            schedule_stop = (request.form.get("schedule_stop") or "").strip() or default_stop
+            schedule_start = request.form.get("schedule_start") or "09:00"
+            schedule_stop = (request.form.get("schedule_stop") or "").strip() or "16:00"
             schedule_days_json = request.form.get("schedule_days", json.dumps(default_days))
 
             # Parse schedule days from JSON
@@ -2500,27 +2467,16 @@ def schedule_strategy_route(strategy_id):
 
     data = request.json
     start_time = data.get("start_time")
-    # Blank and null both mean no stop time, which only a crypto strategy
-    # should have: it then runs 24/7.
     stop_time = data.get("stop_time") or None
     days = data.get("days", ["mon", "tue", "wed", "thu", "fri"])
     exchange_in = data.get("exchange")
 
     if not start_time:
         return jsonify({"status": "error", "message": "Start time is required"}), 400
-    target_exchange = normalize_exchange(exchange_in or config.get("exchange"))
-    if target_exchange in CRYPTO_EXCHANGES and stop_time and stop_time == start_time:
-        # A crypto window of no length: the start and the stop fire in the
-        # same minute, and the Start button is refused all day. Run 24/7 (no
-        # stop time) is what such a schedule was reaching for. Indian
-        # exchanges are left exactly as they were.
-        return jsonify(
-            {
-                "status": "error",
-                "message": "Start and stop time cannot be the same. "
-                "For a crypto strategy that should never stop, choose Run 24/7.",
-            }
-        ), 400
+    if not stop_time:
+        return jsonify({"status": "error", "message": "Stop time is required"}), 400
+    if exchange_in is not None and str(exchange_in).strip().upper() not in SUPPORTED_EXCHANGES:
+        return jsonify({"status": "error", "message": _unknown_exchange(exchange_in)}), 400
 
     try:
         # Update exchange first if provided so smart-default behavior applies
@@ -2531,11 +2487,7 @@ def schedule_strategy_route(strategy_id):
         schedule_strategy(strategy_id, start_time, stop_time, days)
         save_configs()
         exch = (get_strategy_config(strategy_id) or {}).get("exchange", DEFAULT_STRATEGY_EXCHANGE)
-        schedule_info = f"[{exch}] Scheduled at {start_time} IST"
-        if stop_time:
-            schedule_info += f" - {stop_time} IST"
-        elif exch in CRYPTO_EXCHANGES:
-            schedule_info += ", runs 24/7"
+        schedule_info = f"[{exch}] Scheduled at {start_time} IST - {stop_time} IST"
         return jsonify({"status": "success", "message": schedule_info})
     except Exception as e:
         return jsonify({"status": "error", "message": str(e)}), 500
@@ -2909,12 +2861,10 @@ def get_schedule_status(config):
             next_days += "..."
         return "scheduled", f"Next: {next_days} at {schedule_start} IST"
 
-    # No stop time: a crypto strategy left to run around the clock
+    # A schedule saved without a stop time runs to the end of the session
     if not schedule_stop:
         if schedule_start and current_time < schedule_start:
             return "scheduled", f"Starts today at {schedule_start} IST, no stop time"
-        if len(set(schedule_days_lower)) == 7 and schedule_start in (None, "", "00:00"):
-            return "scheduled", "Runs 24/7"
         return "scheduled", f"Active from {schedule_start} IST, no stop time"
 
     # Today is a scheduled day - check time
@@ -2943,21 +2893,7 @@ STRATEGY_EXCHANGE_NAMES = [
     ("BCD", "BSE Currency"),
     ("MCX", "Commodity"),
     ("NCO", "NSE Commodity"),
-    ("CRYPTO", None),
 ]
-
-
-def _broker_type() -> str | None:
-    """The logged-in broker's `broker_type` from its plugin.json.
-
-    "crypto" or "IN_stock"; None when the plugin does not say, in which case
-    every exchange is offered as before.
-    """
-    from utils.plugin_loader import get_broker_capabilities
-
-    broker = session.get("broker")
-    capabilities = get_broker_capabilities(broker) if broker else None
-    return (capabilities or {}).get("broker_type")
 
 
 @python_strategy_bp.route("/api/exchanges")
@@ -2966,8 +2902,7 @@ def api_get_exchanges():
     """API: Exchange options for the strategy selector, with live session windows.
 
     The window is whatever the market calendar DB currently holds for that
-    exchange, not a hardcoded string. CRYPTO is reported as 24/7 because the
-    scheduler short-circuits it rather than consulting a window.
+    exchange, not a hardcoded string.
     """
     try:
         timings = {t["exchange"]: t for t in get_all_market_timings()}
@@ -2975,32 +2910,15 @@ def api_get_exchanges():
         logger.exception(f"Error loading market timings for exchange list: {e}")
         timings = {}
 
-    # Split by the broker's plugin.json `broker_type`: a crypto broker offers
-    # the crypto exchanges alone, and a stock broker keeps every Indian
-    # exchange it was offered before, less CRYPTO. Without that a Delta
-    # Exchange strategy defaulted to NSE and was paused on every NSE holiday
-    # and weekend. The Indian list is deliberately not narrowed further by
-    # `supported_exchanges`: that would take options away from stock brokers.
-    broker_type = _broker_type()
-    offered = [
-        (code, description)
-        for code, description in STRATEGY_EXCHANGE_NAMES
-        if code in SUPPORTED_EXCHANGES
-        and (broker_type is None or (code in CRYPTO_EXCHANGES) == (broker_type == "crypto"))
-    ]
-    if not offered:
-        offered = [(c, d) for c, d in STRATEGY_EXCHANGE_NAMES if c in SUPPORTED_EXCHANGES]
+    offered = [(c, d) for c, d in STRATEGY_EXCHANGE_NAMES if c in SUPPORTED_EXCHANGES]
 
     exchanges = []
     for code, description in offered:
-        is_crypto = code in CRYPTO_EXCHANGES
         timing = timings.get(code)
-        start_time = None if is_crypto else (timing or {}).get("start_time")
-        end_time = None if is_crypto else (timing or {}).get("end_time")
+        start_time = (timing or {}).get("start_time")
+        end_time = (timing or {}).get("end_time")
 
-        if is_crypto:
-            window = "24/7"
-        elif start_time and end_time:
+        if start_time and end_time:
             window = f"{start_time}-{end_time}"
         else:
             window = None
@@ -3016,7 +2934,6 @@ def api_get_exchanges():
                 "start_time": start_time,
                 "end_time": end_time,
                 "window": window,
-                "is_24x7": is_crypto,
             }
         )
 

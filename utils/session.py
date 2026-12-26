@@ -157,9 +157,9 @@ def is_session_valid():
         logger.info("Session invalid: ended by a logout or password change")
         return False
 
-    # Skip expiry check for crypto brokers (24/7 markets)
+    # The daily logout is switched off with DISABLE_SESSION_EXPIRY
     if is_session_expiry_disabled():
-        logger.debug("Session expiry disabled (crypto broker / 24/7 market)")
+        logger.debug("Session expiry disabled")
         return True
 
     now_utc = datetime.now(pytz.timezone("UTC"))

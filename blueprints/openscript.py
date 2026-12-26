@@ -99,7 +99,7 @@ _source_hash = openscript_store.source_hash
 _program_path = openscript_store.program_path
 _stage = openscript_store.stage
 
-# What ``/instrument`` accepts. An exchange is a code (NSE, NSE_INDEX, CRYPTO).
+# What ``/instrument`` accepts. An exchange is a code (NSE, NSE_INDEX).
 # A symbol is held to length and printable text only, because the master
 # contract has symbols with spaces, a dollar sign and lower case in them
 # ("NIFTY Alpha 50"), and a stricter pattern would refuse a chart the trader

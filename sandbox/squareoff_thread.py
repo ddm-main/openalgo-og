@@ -193,8 +193,7 @@ def _schedule_square_off_jobs(scheduler):
                 # into a new dated row -- the "PnL copied to Saturday/Sunday"
                 # duplication. is_market_holiday covers weekends, exchange
                 # holidays, and correctly stays False for special sessions
-                # (e.g. Muhurat trading on a Saturday). A 24/7 crypto instance
-                # trades every day, so it snapshots weekends too.
+                # (e.g. Muhurat trading on a Saturday).
                 from sandbox.catch_up_processor import is_pnl_snapshot_day
 
                 if not is_pnl_snapshot_day(today):

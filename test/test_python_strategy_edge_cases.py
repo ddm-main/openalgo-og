@@ -238,7 +238,7 @@ def test_scheduled_start_skips_manually_stopped(ps_module, monkeypatch):
 
 def test_multi_strategy_per_exchange_decisions(ps_module, monkeypatch):
     """On 14-Apr-2026 19:00 IST: NSE strategy stays paused; MCX strategy
-    (currently paused) gets resumed; CRYPTO strategy untouched."""
+    (currently paused) gets resumed."""
     ps_module.STRATEGY_CONFIGS["nse_strat"] = {
         "exchange": "NSE",
         "schedule_start": "09:15",
@@ -256,13 +256,6 @@ def test_multi_strategy_per_exchange_decisions(ps_module, monkeypatch):
         "is_scheduled": True,
         "paused_reason": "holiday",
         "paused_message": "MCX closed - Holiday",
-    }
-    ps_module.STRATEGY_CONFIGS["crypto_strat"] = {
-        "exchange": "CRYPTO",
-        "schedule_start": "00:00",
-        "schedule_stop": "23:59",
-        "schedule_days": ["mon", "tue", "wed", "thu", "fri", "sat", "sun"],
-        "is_scheduled": True,
     }
 
     started = []
@@ -294,7 +287,7 @@ def test_multi_strategy_per_exchange_decisions(ps_module, monkeypatch):
 
 def test_multi_strategy_daily_check(ps_module, monkeypatch):
     """daily_trading_day_check on 14-Apr-2026: stops running NSE strategy,
-    leaves running MCX/CRYPTO strategies alone."""
+    leaves running MCX strategies alone."""
     ps_module.STRATEGY_CONFIGS["nse_strat"] = {
         "exchange": "NSE",
         "schedule_start": "09:15",
@@ -313,15 +306,6 @@ def test_multi_strategy_daily_check(ps_module, monkeypatch):
         "is_running": True,
         "pid": 99998,
     }
-    ps_module.STRATEGY_CONFIGS["crypto_strat"] = {
-        "exchange": "CRYPTO",
-        "schedule_start": "00:00",
-        "schedule_stop": "23:59",
-        "schedule_days": ["mon", "tue", "wed", "thu", "fri", "sat", "sun"],
-        "is_scheduled": True,
-        "is_running": True,
-        "pid": 99997,
-    }
 
     stopped = []
     monkeypatch.setattr(
@@ -338,7 +322,6 @@ def test_multi_strategy_daily_check(ps_module, monkeypatch):
 
     assert stopped == ["nse_strat"], f"stopped={stopped}"
     # MCX has a session (evening) → not stopped
-    # CRYPTO is always trading → not stopped
 
 
 # ---------------------------------------------------------------------------
@@ -347,12 +330,11 @@ def test_multi_strategy_daily_check(ps_module, monkeypatch):
 
 
 def test_full_closure_republic_day(ps_module):
-    """26-Jan-2026 Republic Day: every non-CRYPTO exchange is closed."""
+    """26-Jan-2026 Republic Day: every exchange is closed."""
     p = _patch_now(date(2026, 1, 26), 12, 0)
     try:
         for ex in ("NSE", "BSE", "NFO", "BFO", "CDS", "BCD", "MCX"):
             assert ps_module.is_trading_day(ex) is False, f"{ex} should be closed"
-        assert ps_module.is_trading_day("CRYPTO") is True
     finally:
         p.stop()
 
@@ -727,15 +709,15 @@ def test_market_status_reasons_for_each_state(ps_module):
 
 
 # ---------------------------------------------------------------------------
-# Edge case 13: CRYPTO with manually_stopped is still respected
+# Edge case 13: A manual stop is still respected
 # ---------------------------------------------------------------------------
 
 
-def test_crypto_manually_stopped_not_resumed(ps_module, monkeypatch):
-    """CRYPTO 24/7 is no excuse — manual stop must always be honored."""
+def test_a_manual_stop_holds_while_the_exchange_is_open(ps_module, monkeypatch):
+    """An open exchange is no excuse: a manual stop must always be honored."""
     ps_module.STRATEGY_CONFIGS["c"] = {
-        "exchange": "CRYPTO",
-        "schedule_start": "00:00",
+        "exchange": "MCX",
+        "schedule_start": "09:00",
         "schedule_stop": "23:59",
         "schedule_days": ["mon", "tue", "wed", "thu", "fri", "sat", "sun"],
         "is_scheduled": True,
@@ -750,7 +732,7 @@ def test_crypto_manually_stopped_not_resumed(ps_module, monkeypatch):
     monkeypatch.setattr(ps_module, "_is_strategy_running", lambda sid, cfg: False)
     monkeypatch.setattr(ps_module, "save_configs", lambda: None)
 
-    p = _patch_now(date(2026, 4, 12), 12, 0)  # plain Sunday
+    p = _patch_now(date(2026, 4, 7), 12, 0)  # an open Tuesday
     try:
         ps_module.market_hours_enforcer()
     finally:

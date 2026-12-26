@@ -45,7 +45,7 @@ def _resolve_trading_window(days: int, ist_tz: pytz.BaseTzInfo) -> tuple[str, st
     """
     Resolve (start_date_str, end_date_str) as a GENEROUS calendar window
     that is guaranteed to contain at least `days` trading dates' worth of
-    data for any market (NSE, MCX, CDS, crypto, ...).
+    data for any market (NSE, MCX, CDS, ...).
 
     We intentionally don't hardcode market-close times here — the broker
     decides which calendar days have candles. The caller is expected to
@@ -129,8 +129,8 @@ def _cap_last_n_trading_dates(series: list[dict], n: int, ist_tz: pytz.BaseTzInf
     Trim `series` to rows whose IST calendar date is among the last N
     distinct dates present. Market-agnostic — counts actual trading dates
     returned by the broker (empty days are naturally skipped since they
-    contribute no rows). Works for 24x7 crypto and weekend-closed markets
-    alike.
+    contribute no rows). Works for a week with a
+    holiday or a special session alike.
     """
     if not series or n <= 0:
         return series
@@ -405,7 +405,7 @@ def get_strategy_chart_data(
 
         # Cap to the last N distinct trading dates that actually carry data.
         # This gives "last N days" semantics that are correct for any market
-        # (NSE equity/F&O, MCX, CDS, crypto 24x7) without hardcoding session
+        # (NSE equity/F&O, MCX, CDS) without hardcoding session
         # close times.
         #
         # Skipped for an explicit window: there the caller asked for a range and

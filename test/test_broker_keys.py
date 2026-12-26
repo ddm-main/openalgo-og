@@ -90,14 +90,12 @@ def stores(tmp_path, monkeypatch):
     # what drops these caches in the app: a token cached by one test must not
     # answer the next one's read.
     auth_db.auth_cache.clear()
-    broker_keys.forget_logged_in_broker()
     broker_login.clear_pending_logins()
     try:
         yield SimpleNamespace(engine=engine, auth=auth_session, keys=keys_session)
     finally:
         auth_db._session_revocation_cache.invalidate()
         auth_db.auth_cache.clear()
-        broker_keys.forget_logged_in_broker()
         broker_login.clear_pending_logins()
         auth_db.Base.query = auth_query
         keys_db.Base.query = keys_query
@@ -162,7 +160,6 @@ def _logged_in(broker, fresh=True):
         )
     )
     auth_db.db_session.commit()
-    broker_keys.forget_logged_in_broker()
 
 
 def _app(csrf=False):

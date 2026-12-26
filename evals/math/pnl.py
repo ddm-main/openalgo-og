@@ -272,20 +272,20 @@ def check_order_average_is_vwap(check: Check) -> None:
     check.near("average_price", response["data"]["average_price"], expected, "rupees")
 
 
-CRYPTO = (
+SCALED_CONTRACTS = (
     contract(
-        "ETHUSDFUT",
-        "CRYPTO",
-        "ETHUSD",
+        "CRUDEOILM20MAY24FUT",
+        "MCX",
+        "CRUDEOILM",
         lotsize=1,
         instrumenttype="FUT",
         tick_size=0.05,
         contract_value=0.01,
     ),
     contract(
-        "BTCUSDFUT",
-        "CRYPTO",
-        "BTCUSD",
+        "CRUDEOIL20MAY24FUT",
+        "MCX",
+        "CRUDEOIL",
         lotsize=1,
         instrumenttype="FUT",
         tick_size=0.5,
@@ -298,12 +298,16 @@ def check_margin_contract_value(check: Check) -> None:
     """The same trade on a contract worth 0.01 of its price blocks 0.01 of the margin; realized P&L already scales so."""
     from sandbox.fund_manager import FundManager
 
-    seed_symbols(*CRYPTO)
+    seed_symbols(*SCALED_CONTRACTS)
     funds = FundManager("eval-margin")
-    small, _ = funds.calculate_margin_required("ETHUSDFUT", "CRYPTO", PRODUCT, 100, 3000.0, "BUY")
-    whole, _ = funds.calculate_margin_required("BTCUSDFUT", "CRYPTO", PRODUCT, 100, 3000.0, "BUY")
+    small, _ = funds.calculate_margin_required(
+        "CRUDEOILM20MAY24FUT", "MCX", PRODUCT, 100, 3000.0, "BUY"
+    )
+    whole, _ = funds.calculate_margin_required(
+        "CRUDEOIL20MAY24FUT", "MCX", PRODUCT, 100, 3000.0, "BUY"
+    )
     if small is None or whole is None:
-        check.misses.append("no margin for a seeded crypto future")
+        check.misses.append("no margin for a seeded future")
         return
     check.near("margin_ratio", float(small) / float(whole), 0.01)
 

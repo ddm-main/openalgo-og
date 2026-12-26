@@ -16,10 +16,8 @@ from datetime import datetime, timedelta
 import pandas as pd
 import pytz
 
-from database.token_db_enhanced import fno_search_symbols
 from services.history_service import get_history
 from services.option_symbol_service import (
-    construct_crypto_option_symbol,
     construct_option_symbol,
     find_atm_strike_from_actual,
     get_available_strikes,
@@ -40,7 +38,6 @@ from services.strategy_chart_service import (
     _cap_last_n_trading_dates,
     _resolve_trading_window,
 )
-from utils.constants import CRYPTO_EXCHANGES, INSTRUMENT_PERPFUT
 from utils.logging import get_logger
 
 logger = get_logger(__name__)
@@ -75,15 +72,7 @@ def get_custom_straddle_simulation(
         options_exchange = get_option_exchange(quote_exchange)
 
         # One chain, so a later branch cannot overwrite an earlier resolution.
-        if exchange.upper() in CRYPTO_EXCHANGES:
-            # Crypto perpetual symbol lookup (e.g. BTC -> BTCUSDFUT)
-            _perp = fno_search_symbols(
-                query=f"{base_symbol}USDFUT", exchange=exchange, instrumenttype=INSTRUMENT_PERPFUT, limit=1
-            )
-            if not _perp:
-                return False, {"status": "error", "message": f"No perpetual futures found for {base_symbol}"}, 404
-            underlying_quote_symbol = _perp[0]["symbol"]
-        elif exchange.upper() in NO_SPOT_EXCHANGES:
+        if exchange.upper() in NO_SPOT_EXCHANGES:
             # MCX and the currency segments have no tradable spot, so the
             # future this expiry's options are written on is both the quote
             # and the history reference.
@@ -145,15 +134,10 @@ def get_custom_straddle_simulation(
             return False, {"status": "error", "message": "Could not determine ATM strikes"}, 400
 
         # Fetch option history for all unique ATM strikes
-        _build_sym = (
-            construct_crypto_option_symbol
-            if exchange.upper() in CRYPTO_EXCHANGES
-            else construct_option_symbol
-        )
         strike_data = {}
         for strike in sorted(unique_strikes):
-            ce_symbol = _build_sym(base_symbol, expiry_date.upper(), strike, "CE")
-            pe_symbol = _build_sym(base_symbol, expiry_date.upper(), strike, "PE")
+            ce_symbol = construct_option_symbol(base_symbol, expiry_date.upper(), strike, "CE")
+            pe_symbol = construct_option_symbol(base_symbol, expiry_date.upper(), strike, "PE")
 
             ce_lookup, pe_lookup = {}, {}
 

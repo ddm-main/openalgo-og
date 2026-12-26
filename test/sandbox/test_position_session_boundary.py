@@ -4,8 +4,8 @@
 default SQLite database. ``get_open_positions()`` used to build the session
 boundary from naive *local* wall time, so on any host whose timezone is not
 UTC the two clocks are mixed and positions last updated inside the UTC-offset
-window (for IST, anything before 08:30 local: overnight crypto and
-international-market trades) were silently dropped from the position book
+window (for IST, anything before 08:30 local: trades late in the
+previous evening's session) were silently dropped from the position book
 (#1789).
 """
 

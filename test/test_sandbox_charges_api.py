@@ -80,31 +80,8 @@ def charged_account(monkeypatch):
         remove_symbols([OPTION_SPEC])
 
 
-#: A made-up broker id for a session on a crypto venue. No plugin has this
-#: name: the test answers for its type (see on_a_crypto_venue).
-CRYPTO_VENUE = "chgtest_crypto_venue"
-
-
-@pytest.fixture
-def on_a_crypto_venue(monkeypatch):
-    """Make CRYPTO_VENUE a broker whose plugin says it is a crypto venue."""
-    import utils.broker_keys as broker_keys
-
-    real = broker_keys.broker_type
-    monkeypatch.setattr(
-        broker_keys,
-        "broker_type",
-        lambda broker: "crypto" if broker == CRYPTO_VENUE else real(broker),
-    )
-    return CRYPTO_VENUE
-
-
-def _request(view_name, *, method="GET", query="", body=None, broker=None):
-    """Run a sandbox view's own function inside a request, as the logged-in user.
-
-    ``broker`` is the broker the browser is logged in to. Left out, the session
-    names none, which reads as a broker on the Indian exchanges.
-    """
+def _request(view_name, *, method="GET", query="", body=None):
+    """Run a sandbox view's own function inside a request, as the logged-in user."""
     from flask import Flask, session
 
     import blueprints.sandbox as sandbox_views
@@ -117,8 +94,6 @@ def _request(view_name, *, method="GET", query="", body=None, broker=None):
         kwargs["json"] = body
     with app.test_request_context(f"/{query}", **kwargs):
         session["user"] = USER
-        if broker is not None:
-            session["broker"] = broker
         response = view()
         status = None
         if isinstance(response, tuple):
@@ -190,8 +165,8 @@ def _trades():
     return rows
 
 
-def _plan(broker=None):
-    payload, status, _ = _request("api_get_charge_settings", broker=broker)
+def _plan():
+    payload, status, _ = _request("api_get_charge_settings")
     assert status == 200, payload
     return payload["data"]
 
@@ -209,7 +184,6 @@ def test_the_page_opens_on_the_default_plan_with_charges_on():
     plan = _plan()
 
     assert plan["enabled"] is True
-    assert plan["market"] == "indian"
     assert [segment["key"] for segment in plan["segments"]] == [
         "equity_delivery",
         "equity_intraday",
@@ -236,54 +210,6 @@ def test_the_page_opens_on_the_default_plan_with_charges_on():
     assert statutory["gst"] == "18"
     assert plan["limits"] == {"flat_max": "1000", "percent_max": "5"}
     assert plan["statutory_as_of"]
-
-
-def test_a_crypto_venue_is_shown_the_crypto_plan_and_nothing_from_the_indian_one(
-    on_a_crypto_venue,
-):
-    """A trader is on one market or the other, and is shown that one alone."""
-    plan = _plan(broker=on_a_crypto_venue)
-
-    assert plan["market"] == "crypto"
-    assert [segment["key"] for segment in plan["segments"]] == ["crypto_futures", "crypto_options"]
-    perpetual = _segment(plan, "crypto_futures")
-    assert (perpetual["flat"], perpetual["percent"]) == ("0", "0")
-    assert perpetual["summary"] == "No brokerage"
-    assert perpetual["exchanges"] == ["CRYPTO"]
-    # Nothing of the Indian schedule is added to a crypto trade.
-    statutory = perpetual["statutory"]
-    assert (statutory["stt_buy"], statutory["stt_sell"], statutory["stamp_buy"]) == ("0", "0", "0")
-    assert (statutory["sebi"], statutory["gst"], statutory["exchange_txn"]) == ("0", "0", {})
-
-    # And the same install, asked by a browser on an Indian broker, shows no crypto.
-    indian = _plan()
-    assert indian["market"] == "indian"
-    assert not [s for s in indian["segments"] if s["key"].startswith("crypto")]
-    assert len(indian["segments"]) + len(plan["segments"]) == 10
-
-
-def test_a_save_and_a_reset_answer_with_the_browsers_own_market(on_a_crypto_venue):
-    """The page adopts what a save returns, so it must not return the other market."""
-    saved, status, _ = _request(
-        "api_save_charge_settings",
-        method="POST",
-        body={"segments": {"crypto_futures": {"flat": "0", "percent": "0.05"}}},
-        broker=on_a_crypto_venue,
-    )
-    assert status == 200, saved
-    assert saved["data"]["market"] == "crypto"
-    assert [segment["key"] for segment in saved["data"]["segments"]] == [
-        "crypto_futures",
-        "crypto_options",
-    ]
-    assert _segment(saved["data"], "crypto_futures")["percent"] == "0.05"
-
-    reset, status, _ = _request("api_reset_charge_settings", method="POST", body={})
-    assert status == 200, reset
-    assert reset["data"]["market"] == "indian"
-    assert len(reset["data"]["segments"]) == 8
-    # The reset reached the crypto plan too, though this browser is not shown it.
-    assert _segment(_plan(broker=on_a_crypto_venue), "crypto_futures")["percent"] == "0"
 
 
 def test_each_segment_lists_its_exchanges_main_exchange_first():
@@ -492,52 +418,6 @@ def test_the_calculator_reproduces_the_reference_intraday_trade():
     # One figure per line, for the two orders together: no per-side figures
     # that could add up to something else.
     assert "buy" not in data and "sell" not in data
-
-
-INTRADAY_TRADE = {
-    "segment": "equity_intraday",
-    "exchange": "NSE",
-    "buy_price": "1000",
-    "sell_price": "1100",
-    "quantity": "400",
-}
-PERPETUAL_TRADE = {
-    "segment": "crypto_futures",
-    "exchange": "CRYPTO",
-    "buy_price": "60000",
-    "sell_price": "60500",
-    "quantity": "1",
-}
-
-
-def test_the_calculator_prices_only_the_market_of_the_broker_logged_in(on_a_crypto_venue):
-    """An Indian broker's calculator does not price crypto, nor the other way round."""
-    crypto = on_a_crypto_venue
-
-    refused, status, _ = _request("api_estimate_charges", method="POST", body=PERPETUAL_TRADE)
-    assert status == 400
-    assert refused["message"] == (
-        "Crypto Futures and Spot is not traded with the broker you are logged in to."
-    )
-
-    refused, status, _ = _request(
-        "api_estimate_charges", method="POST", body=INTRADAY_TRADE, broker=crypto
-    )
-    assert status == 400
-    assert refused["message"] == (
-        "Equity Intraday is not traded with the broker you are logged in to."
-    )
-
-    # Each prices its own.
-    priced, status, _ = _request("api_estimate_charges", method="POST", body=INTRADAY_TRADE)
-    assert status == 200 and priced["data"]["total"]["stt"] == 110.0
-
-    priced, status, _ = _request(
-        "api_estimate_charges", method="POST", body=PERPETUAL_TRADE, broker=crypto
-    )
-    assert status == 200, priced
-    assert priced["data"]["total"]["total_charges"] == 0.0  # no fee entered yet
-    assert priced["data"]["net_pnl"] == 500.0
 
 
 def test_without_a_plan_in_the_request_the_calculator_uses_the_saved_one():

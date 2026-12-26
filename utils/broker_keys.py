@@ -45,7 +45,6 @@ from pathlib import Path
 import utils.config  # noqa: F401
 from utils.logging import get_logger
 from utils.real_threading import Lock
-from utils.thread_safe_cache import MISSING, LockedTTLCache
 
 logger = get_logger(__name__)
 
@@ -190,10 +189,6 @@ def _process_value(var):
     except KeyError:
         return None
 
-# The logged-in broker, read on every request through the session-expiry
-# check, so it is cached briefly; a login or logout changes it rarely.
-_logged_in_broker_cache = LockedTTLCache(maxsize=1, ttl=10)
-
 
 class BrokerKeysRefused(Exception):
     """A broker's keys cannot be used now. ``str(exc)`` is written for a trader."""
@@ -235,18 +230,6 @@ def broker_from_redirect_url(redirect_url):
 
 
 _BROKER_ID = re.compile(r"[a-z0-9_]+")
-
-
-@functools.lru_cache(maxsize=64)
-def broker_type(broker):
-    """A broker's type from its plugin.json ("IN_stock", "crypto"), "" if unknown."""
-    if not broker or not _BROKER_ID.fullmatch(broker):
-        return ""
-    try:
-        plugin = PROJECT_ROOT / "broker" / broker / "plugin.json"
-        return str(json.loads(plugin.read_text(encoding="utf-8")).get("broker_type") or "")
-    except (OSError, ValueError):
-        return ""
 
 
 @functools.lru_cache(maxsize=64)
@@ -443,48 +426,18 @@ def token_issued_since_rollover(username: str, broker: str) -> bool:
 def token_still_current(username: str, broker: str) -> bool:
     """Whether the stored token of ``broker`` can still be live at the broker.
 
-    A crypto broker's token, or any with DISABLE_SESSION_EXPIRY, runs past the
-    rollover; every other one must have been issued since it.
+    With DISABLE_SESSION_EXPIRY a token runs past the rollover; otherwise it
+    must have been issued since it.
     """
     return _never_expires(broker) or token_issued_since_rollover(username, broker)
-
-
-def logged_in_broker():
-    """The broker of the stored, unrevoked broker session, or None.
-
-    Unlike live_broker() it does not ask whether the session is from today:
-    it names the broker OpenAlgo is logged in to, for decisions that follow the
-    broker itself, such as whether its session runs past the rollover.
-    """
-    from database.auth_db import Auth
-
-    def _load():
-        try:
-            for row in Auth.query.filter_by(is_revoked=False).all():
-                if row.auth and row.broker:
-                    return row.broker
-            return None
-        except Exception:
-            logger.exception("Could not read which broker is logged in")
-            return MISSING
-
-    value = _logged_in_broker_cache.get_or_load(
-        "broker", _load, should_cache=lambda v: v is not MISSING
-    )
-    return None if value is MISSING else value
-
-
-def forget_logged_in_broker():
-    """Drop the cached logged-in broker (after a login or a logout)."""
-    _logged_in_broker_cache.invalidate()
 
 
 def live_broker():
     """The broker a current session is logged in to, or None.
 
     A broker counts as logged in while its token is stored and not revoked and
-    the broker issued it during the current trading day (or it never expires:
-    a crypto broker). A token from an earlier day is dead at the broker and
+    the broker issued it during the current trading day (or
+    DISABLE_SESSION_EXPIRY is set). A token from an earlier day is dead at the broker and
     does not hold the slot, however many devices resumed it today.
     """
     from database.auth_db import Auth

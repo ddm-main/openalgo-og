@@ -34,7 +34,7 @@ KEY = "a-valid-openalgo-key"
 #: another test reads.
 OPTION = "CHGTEST27DEC3525000CE"
 INDEX = "CHGTESTIDX"
-PERPETUAL = "CHGTESTUSDFUT"
+SCALED = "CHGTEST27DEC35FUT"
 
 EXTRA_SYMBOLS = [
     {
@@ -64,14 +64,14 @@ EXTRA_SYMBOLS = [
         "contract_value": 1.0,
     },
     {
-        "symbol": PERPETUAL,
-        "brsymbol": PERPETUAL,
+        "symbol": SCALED,
+        "brsymbol": SCALED,
         "name": "CHGTEST",
-        "exchange": "CRYPTO",
-        "brexchange": "CRYPTO",
+        "exchange": "MCX",
+        "brexchange": "MCX",
         "token": "990003",
         "lotsize": 1,
-        "instrumenttype": "PERPFUT",
+        "instrumenttype": "FUT",
         "tick_size": 0.5,
         "contract_value": 0.001,
     },
@@ -341,57 +341,19 @@ def test_a_saved_plan_changes_the_brokerage_quoted():
 
 
 # ---------------------------------------------------------------------------
-# Crypto
+# Contracts with a multiplier of their own
 # ---------------------------------------------------------------------------
 
 
-def test_crypto_is_charged_nothing_until_a_fee_is_entered():
-    result = charges(symbol=PERPETUAL, exchange="CRYPTO", product="NRML", quantity=10, price=62000)
-
-    assert result["segment"] == "Crypto Futures and Spot"
-    assert result["trade_value"] == 620.0  # ten contracts of 0.001 at 62,000
-    assert result["charges"] == {
-        "total": 0.0,
-        "brokerage": 0.0,
-        "taxes": {"gst": 0.0, "stt": 0.0, "stamp_duty": 0.0},
-        "other_charges": {"transaction": 0.0, "clearing": 0.0, "ipft": 0.0, "sebi_turnover": 0.0},
-    }
-
-
-def test_a_crypto_fee_is_charged_as_entered_with_nothing_added():
-    from sandbox.charge_manager import save_charge_settings
-
-    ok, message = save_charge_settings(
-        {"segments": {"crypto_futures": {"flat": "0", "percent": "0.05"}}}
-    )
-    release_sessions()
-    assert ok, message
-
-    block = charges(
-        symbol=PERPETUAL, exchange="CRYPTO", product="NRML", quantity=1000, price=62000
-    )["charges"]
-
-    assert block["brokerage"] == 31.0  # 0.05% of 62,000
-    assert block["total"] == 31.0
-    assert block["taxes"] == {"gst": 0.0, "stt": 0.0, "stamp_duty": 0.0}
-
-
 def test_the_contract_multiplier_survives_a_lookup_that_misses_the_symbol_cache():
-    """The database fallback of the symbol lookup used to drop it, so a crypto
+    """The database fallback of the symbol lookup used to drop it, so such a
     contract read before the cache loaded was valued at 1000 times its worth."""
     from database.token_db_enhanced import get_symbol_info_dbquery
 
-    info = get_symbol_info_dbquery(PERPETUAL, "CRYPTO")
+    info = get_symbol_info_dbquery(SCALED, "MCX")
     release_sessions()
 
     assert info.contract_value == 0.001
-
-
-def test_a_fractional_crypto_quantity_is_priced_as_given():
-    result = charges(symbol=PERPETUAL, exchange="CRYPTO", product="NRML", quantity=2.5, price=60000)
-
-    assert result["quantity"] == 2.5
-    assert result["trade_value"] == 150.0
 
 
 # ---------------------------------------------------------------------------
@@ -538,7 +500,7 @@ def test_the_endpoint_is_registered_with_the_rest_of_the_v1_api():
     [
         (order(), "apikey"),
         ({**order(), "apikey": KEY, "price": 0}, "Price must be a positive number"),
-        ({**order(), "apikey": KEY, "quantity": 1.5}, "Fractional quantity"),
+        ({**order(), "apikey": KEY, "quantity": 1.5}, "whole number"),
         ({**order(), "apikey": KEY, "exchange": "LSE"}, "exchange"),
         ({"apikey": KEY, "symbol": "RELIANCE"}, "exchange"),
     ],
@@ -558,20 +520,19 @@ def test_the_endpoint_passes_on_a_refused_key(client):
     assert response.get_json()["message"] == "Invalid openalgo apikey"
 
 
-@pytest.mark.parametrize("broker_type,symbol", [("IN_stock", "RELIANCE"), ("crypto", "BTCUSDFUT")])
-def test_the_playground_lists_charges_with_a_request_that_validates(broker_type, symbol):
+def test_the_playground_lists_charges_with_a_request_that_validates():
     import json
 
     from blueprints.playground import load_bruno_endpoints
     from restx_api.schemas import ChargesSchema
 
-    account = load_bruno_endpoints(broker_type=broker_type)["account"]
+    account = load_bruno_endpoints()["account"]
     entry = next(e for e in account if e["path"] == "/api/v1/charges")
 
     assert entry["method"] == "POST"
     body = entry["body"]
     sample = body if isinstance(body, dict) else json.loads(body)
-    assert sample["symbol"] == symbol
+    assert sample["symbol"] == "RELIANCE"
     # The sample is a request the endpoint accepts once a key is filled in.
     loaded = ChargesSchema().load({**sample, "apikey": KEY})
-    assert loaded["symbol"] == symbol and loaded["price"] > 0
+    assert loaded["symbol"] == "RELIANCE" and loaded["price"] > 0

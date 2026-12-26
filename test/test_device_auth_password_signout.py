@@ -804,7 +804,6 @@ def test_the_daily_logout_never_touches_the_device_tables(devices, frozen_ist, m
     """A browser session from 02:50 IST is logged out by a page request at 03:05 IST."""
     monkeypatch.setenv("DISABLE_SESSION_EXPIRY", "false")
     monkeypatch.delenv("SESSION_EXPIRY_TIME", raising=False)
-    monkeypatch.setattr("utils.broker_keys.logged_in_broker", lambda: "zerodha")
     monkeypatch.setattr(session_utils, "_has_fresher_session", lambda *args, **kwargs: False)
     revoked = []
     monkeypatch.setattr(

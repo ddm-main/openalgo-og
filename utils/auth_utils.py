@@ -76,7 +76,6 @@ def should_download_master_contract(broker):
     - If downloaded on a previous day: download fresh
 
     Indian brokers use IST and a default 08:00 IST cutoff.
-    Crypto brokers use UTC and a default 00:00 UTC cutoff (once per UTC day).
 
     Returns:
         tuple: (should_download: bool, reason: str)

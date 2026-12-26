@@ -12,7 +12,7 @@ Pinned here, against the service and a real DuckDB watchlist:
 * an underscore spelling is added under the one master contract symbol it
   stands for, and the response says which;
 * a symbol as written always wins over a reading of its underscores, so a
-  symbol that really contains one (a crypto pair) is never rewritten;
+  symbol that really contains one is never rewritten;
 * an underscore that could stand for two existing symbols is refused rather
   than guessed;
 * a series suffix is neither added nor dropped here: the symbol the master
@@ -42,8 +42,8 @@ MASTER = {
     ("A-B", "NSE"),
     ("A&B", "NSE"),
     # A symbol that genuinely contains an underscore.
-    ("BTC_INR", "CRYPTO"),
-    ("BTC-INR", "CRYPTO"),
+    ("ABC_XYZ", "NSE"),
+    ("ABC-XYZ", "NSE"),
 }
 
 
@@ -56,9 +56,6 @@ def master(monkeypatch):
         return object() if (symbol, exchange) in MASTER else None
 
     monkeypatch.setattr(historify_service, "get_symbol_info", fake_get_symbol_info)
-    monkeypatch.setattr(
-        historify_service, "SUPPORTED_EXCHANGES", [*historify_service.SUPPORTED_EXCHANGES, "CRYPTO"]
-    )
     return lookups
 
 
@@ -98,9 +95,9 @@ def test_underscore_spelling_resolves_to_the_master_contract_symbol(typed, expec
 
 
 def test_a_symbol_that_exists_as_written_is_never_rewritten(master):
-    assert historify_service.resolve_symbol("BTC_INR", "CRYPTO") == ("BTC_INR", "")
+    assert historify_service.resolve_symbol("ABC_XYZ", "NSE") == ("ABC_XYZ", "")
     # Found on the first lookup: no reading of the underscore was tried.
-    assert master == [("BTC_INR", "CRYPTO")]
+    assert master == [("ABC_XYZ", "NSE")]
 
 
 def test_a_series_suffix_is_not_dropped_to_find_a_symbol():

@@ -6,4 +6,4 @@ with `npx skills add <package>`.
 
 * [Execution Skills](execution.md) - Order execution, custom algos, scanners, streaming, and alerts over the OpenAlgo SDK.
 * [Indicator Skills](indicators.md) - Charting, scanners, custom indicators, and live feeds with 100+ indicators.
-* [Backtesting Skills](backtesting.md) - VectorBT backtesting across Indian/US/Crypto markets with realistic costs and tearsheets.
+* [Backtesting Skills](backtesting.md) - VectorBT backtesting across Indian and US markets with realistic costs and tearsheets.

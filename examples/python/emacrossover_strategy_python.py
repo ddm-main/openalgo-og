@@ -11,7 +11,7 @@ Run standalone:
 Run via OpenAlgo's /python strategy runner:
     OPENALGO_API_KEY            : injected per-strategy (PR #1247).
     OPENALGO_STRATEGY_EXCHANGE  : set from the strategy's `exchange` config
-                                  (NSE / BSE / NFO / BFO / MCX / BCD / CDS / CRYPTO).
+                                  (NSE / BSE / NFO / BFO / MCX / BCD / CDS).
                                   Drives both this script's trading exchange and
                                   the host's calendar/holiday gating, so the two
                                   always agree (no NSE-only orders on an MCX-gated
@@ -50,7 +50,7 @@ SYMBOL = os.getenv("SYMBOL", "NHPC")              # Stock to trade
 EXCHANGE = os.getenv(
     "OPENALGO_STRATEGY_EXCHANGE",
     os.getenv("EXCHANGE", "NSE"),
-)                                                 # NSE, BSE, NFO, BFO, MCX, BCD, CDS, CRYPTO
+)                                                 # NSE, BSE, NFO, BFO, MCX, BCD, CDS
 QUANTITY = int(os.getenv("QUANTITY", "1"))        # Number of shares
 PRODUCT = os.getenv("PRODUCT", "MIS")             # MIS (Intraday) or CNC (Delivery)
 

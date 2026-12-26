@@ -59,7 +59,7 @@ def parse_expiry_from_symbol(symbol, exchange):
     import re
 
     # Only process F&O exchanges
-    fo_exchanges = ["NFO", "BFO", "MCX", "CDS", "BCD", "NCDEX", "CRYPTO"]
+    fo_exchanges = ["NFO", "BFO", "MCX", "CDS", "BCD", "NCDEX"]
     if exchange not in fo_exchanges:
         return None
 
@@ -335,7 +335,7 @@ class PositionManager:
         self.fund_manager = FundManager(user_id)
 
     def _get_contract_value(self, symbol: str, exchange: str) -> Decimal:
-        """Look up contract_value multiplier for a symbol (e.g. 0.01 for ETHUSD.P).
+        """Look up contract_value multiplier for a symbol.
         Returns 1.0 for normal equity instruments."""
         try:
             sym_info = get_symbol_info(symbol, exchange)
@@ -687,7 +687,7 @@ class PositionManager:
                         "unrealized_pnl": float(unrealized_pnl),  # Unrealized only (for reference)
                         "today_realized_pnl": float(today_realized),
                         "total_pnl_today": float(position_total_pnl_today),
-                        "lot_size": pos_cv,  # contract_value multiplier (e.g. 0.01 for ETHUSD.P)
+                        "lot_size": pos_cv,  # contract_value multiplier
                     }
                 )
 
@@ -876,7 +876,7 @@ class PositionManager:
             logger.exception(f"Error updating position MTM for {position.symbol}: {e}")
 
     def _calculate_position_pnl(self, quantity, avg_price, ltp, contract_value=None):
-        """Calculate P&L for a position, multiplied by contract_value (e.g. 0.01 for ETHUSD.P)."""
+        """Calculate P&L for a position, multiplied by contract_value."""
         try:
             quantity = Decimal(str(quantity))
             avg_price = Decimal(str(avg_price))
@@ -1406,7 +1406,7 @@ def cleanup_expired_contracts():
 
     try:
         # Find all open positions in F&O exchanges
-        fo_exchanges = ["NFO", "BFO", "MCX", "CDS", "BCD", "NCDEX", "CRYPTO"]
+        fo_exchanges = ["NFO", "BFO", "MCX", "CDS", "BCD", "NCDEX"]
 
         expired_positions = []
 

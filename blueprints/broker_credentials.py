@@ -197,7 +197,6 @@ def get_capabilities():
                     "broker_name": broker,
                     "broker_type": "IN_stock",
                     "supported_exchanges": [],
-                    "leverage_config": False,
                 },
             }
         )

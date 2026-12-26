@@ -10,7 +10,6 @@ is each expiry's own, found from that expiry's reference price.
 
 from typing import Any
 
-from database.token_db_enhanced import fno_search_symbols
 from services.option_chain_service import _checked_forward_from_chain
 from services.option_greeks_service import (
     calculate_greeks,
@@ -19,7 +18,6 @@ from services.option_greeks_service import (
 )
 from services.option_symbol_service import (
     NO_SPOT_EXCHANGES,
-    construct_crypto_option_symbol,
     construct_option_symbol,
     find_atm_strike_from_actual,
     get_available_strikes,
@@ -29,7 +27,6 @@ from services.option_symbol_service import (
 )
 from services.parity_forward import STRIKES_EACH_SIDE
 from services.quotes_service import get_multiquotes, get_quotes
-from utils.constants import CRYPTO_EXCHANGES, INSTRUMENT_PERPFUT
 from utils.logging import get_logger
 
 logger = get_logger(__name__)
@@ -57,9 +54,6 @@ def _get_quote_exchange(base_symbol: str, exchange: str) -> str:
         return "BSE_INDEX"
     if exchange.upper() in ("NFO", "BFO"):
         return "NSE" if exchange.upper() == "NFO" else "BSE"
-    # Crypto options — underlying is on the same exchange
-    if exchange.upper() in CRYPTO_EXCHANGES:
-        return exchange.upper()
     return exchange.upper()
 
 
@@ -108,19 +102,7 @@ def get_vol_surface_data(
         quote_exchange = _get_quote_exchange(base_symbol, exchange)
         options_exchange = get_option_exchange(quote_exchange)
         left_out: dict[str, str] = {}
-        # CRYPTO: look up the canonical perpetual symbol from cache (e.g. BTC → BTCUSDFUT)
-        if exchange.upper() in CRYPTO_EXCHANGES:
-            _perp = fno_search_symbols(
-                query=f"{base_symbol}USDFUT", exchange=exchange, instrumenttype=INSTRUMENT_PERPFUT, limit=1
-            )
-            if not _perp:
-                return (
-                    False,
-                    {"status": "error", "message": f"No perpetual futures found for {base_symbol} on {exchange}"},
-                    404,
-                )
-            references = dict.fromkeys(expiry_dates, (_perp[0]["symbol"], quote_exchange))
-        elif exchange.upper() in NO_SPOT_EXCHANGES:
+        if exchange.upper() in NO_SPOT_EXCHANGES:
             # MCX and the currency segments have no tradable spot: each expiry is
             # priced against the future its options are written on, so two
             # expiries can have two references. Without a future the quote is
@@ -145,8 +127,6 @@ def get_vol_surface_data(
                 )
         else:
             references = dict.fromkeys(expiry_dates, (base_symbol, quote_exchange))
-        # Symbol builder: CRYPTO canonical format vs Indian FNO suffix format
-        _build_sym = construct_crypto_option_symbol if exchange.upper() in CRYPTO_EXCHANGES else construct_option_symbol
 
         # Step 1: Fetch the LTP of each reference once
         reference_ltp = {}
@@ -232,14 +212,14 @@ def get_vol_surface_data(
 
             for strike in common_strikes:
                 opt_type = _surface_leg(strike, ed["atm"])
-                sym = _build_sym(base_symbol, expiry, strike, opt_type)
+                sym = construct_option_symbol(base_symbol, expiry, strike, opt_type)
 
                 symbols_to_fetch.append({"symbol": sym, "exchange": options_exchange})
                 symbol_map[sym] = (strike, opt_type)
 
             for strike in ed["parity_strikes"]:
                 for opt_type in ("CE", "PE"):
-                    sym = _build_sym(base_symbol, expiry, strike, opt_type)
+                    sym = construct_option_symbol(base_symbol, expiry, strike, opt_type)
                     if sym not in symbol_map:
                         symbols_to_fetch.append({"symbol": sym, "exchange": options_exchange})
                         symbol_map[sym] = (strike, opt_type)
@@ -261,8 +241,8 @@ def get_vol_surface_data(
                 [
                     {
                         "strike": strike,
-                        "ce": {"ltp": quotes_map.get(_build_sym(base_symbol, expiry, strike, "CE"))},
-                        "pe": {"ltp": quotes_map.get(_build_sym(base_symbol, expiry, strike, "PE"))},
+                        "ce": {"ltp": quotes_map.get(construct_option_symbol(base_symbol, expiry, strike, "CE"))},
+                        "pe": {"ltp": quotes_map.get(construct_option_symbol(base_symbol, expiry, strike, "PE"))},
                     }
                     for strike in ed["parity_strikes"]
                 ],
@@ -274,7 +254,7 @@ def get_vol_surface_data(
             # Compute IV for each strike
             iv_row = []
             for strike in common_strikes:
-                sym = _build_sym(base_symbol, expiry, strike, _surface_leg(strike, ed["atm"]))
+                sym = construct_option_symbol(base_symbol, expiry, strike, _surface_leg(strike, ed["atm"]))
 
                 option_ltp = quotes_map.get(sym, 0)
 
@@ -301,7 +281,7 @@ def get_vol_surface_data(
 
             # Compute DTE from parsed symbol
             try:
-                test_sym = _build_sym(base_symbol, expiry, common_strikes[0], "CE")
+                test_sym = construct_option_symbol(base_symbol, expiry, common_strikes[0], "CE")
                 _, expiry_dt, _, _ = parse_option_symbol(test_sym, options_exchange)
                 from datetime import datetime
                 dte = round(max(0, (expiry_dt - datetime.now()).total_seconds() / 86400), 1)

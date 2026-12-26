@@ -146,7 +146,6 @@ from database.chartink_db import init_db as ensure_chartink_tables_exists
 from database.flow_db import init_db as ensure_flow_tables_exists
 from database.historify_db import init_database as ensure_historify_tables_exists
 from database.latency_db import init_latency_db as ensure_latency_tables_exists
-from database.leverage_db import init_db as ensure_leverage_tables_exists
 from database.sandbox_db import init_db as ensure_sandbox_tables_exists
 from database.scalping_db import init_db as ensure_scalping_tables_exists
 from database.settings_db import init_db as ensure_settings_tables_exists
@@ -617,8 +616,8 @@ def create_app():
             # the next login's session-resume path reuse a stale token and skip broker
             # OAuth, leaving the WebSocket feed dead with 403s until a restart (#1419).
             # Revoking sets is_revoked=True so _try_resume_broker_session refuses to
-            # resume and forces a fresh broker authentication. Crypto/24-7 brokers never
-            # reach this branch (is_session_valid() stays True when expiry is disabled).
+            # resume and forces a fresh broker authentication. An install with
+            # DISABLE_SESSION_EXPIRY never reaches this branch (is_session_valid() stays True).
             revoke_user_tokens(revoke_db_tokens=True)
             session.clear()
             # Don't redirect here, let individual routes handle it
@@ -835,7 +834,6 @@ def setup_environment(app):
                 ("Alert Log DB", ensure_alert_log_tables_exists),
                 ("Alert Channels DB", ensure_alert_channel_tables_exists),
                 ("Chart Sync DB", ensure_chart_sync_tables_exists),
-                ("Leverage DB", ensure_leverage_tables_exists),
                 ("Strategy Portfolio DB", ensure_strategy_portfolio_tables_exists),
                 ("Agent DB", ensure_agent_tables_exists),
                 # Created here, not left to APScheduler's own CREATE TABLE in

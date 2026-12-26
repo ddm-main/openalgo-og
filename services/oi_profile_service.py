@@ -26,7 +26,6 @@ from services.strategy_chart_service import (
     _resolve_trading_window,
 )
 from utils import runtime
-from utils.constants import CRYPTO_EXCHANGES, INSTRUMENT_PERPFUT
 from utils.logging import get_logger
 
 logger = get_logger(__name__)
@@ -88,31 +87,16 @@ def _find_futures_symbol(
         expiry_formatted = f"{expiry_date[:2]}-{expiry_date[2:5]}-{expiry_date[5:]}".upper()
 
         # Search for futures contract matching this expiry
-        # For crypto exchanges, perpetuals (PERPFUT) serve as the underlying
-        if exchange.upper() in CRYPTO_EXCHANGES:
-            _perp = fno_search_symbols(
-                query=f"{underlying}USDFUT",
-                exchange=exchange,
-                instrumenttype=INSTRUMENT_PERPFUT,
-                limit=1,
-            )
-            if not _perp:
-                return None
-            futures = [{"symbol": _perp[0]["symbol"], "exchange": _perp[0]["exchange"]}]
-        else:
-            futures = fno_search_symbols(
-                underlying=underlying,
-                exchange=exchange,
-                instrumenttype="FUT",
-                expiry=expiry_formatted,
-                limit=1,
-            )
+        futures = fno_search_symbols(
+            underlying=underlying,
+            exchange=exchange,
+            instrumenttype="FUT",
+            expiry=expiry_formatted,
+            limit=1,
+        )
 
         if not futures:
             # Try without expiry filter to get nearest futures
-            if exchange.upper() in CRYPTO_EXCHANGES:
-                logger.warning(f"No perpetual contracts found for {underlying} on {exchange}")
-                return None
             futures = fno_search_symbols(
                 underlying=underlying,
                 exchange=exchange,

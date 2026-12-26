@@ -293,13 +293,12 @@ def render() -> str:
 
     add("## Exchanges and Broker Type")
     add("")
-    add("| Broker | Type | Leverage config | Exchanges |")
-    add("|---|---|---|---|")
+    add("| Broker | Type | Exchanges |")
+    add("|---|---|---|")
     for b in names:
         i = info[b]
         add(
             f"| {b} | {i.get('broker_type', '?')} | "
-            f"{str(i.get('leverage_config', False)).lower()} | "
             f"{', '.join(i.get('supported_exchanges', [])) or '?'} |"
         )
     add("")

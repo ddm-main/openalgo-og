@@ -1574,8 +1574,8 @@ def get_symbol_lot_sizes():
             )
             .all()
         )
-        # lotsize is a float column and some segments carry fractional sizes
-        # (Delta Exchange crypto contracts store 0.0001). int() would truncate
+        # lotsize is a float column and a segment can carry a fractional
+        # size. int() would truncate
         # those to 0, and a caller that trusted it would divide a quantity by
         # zero. A fraction of a unit is not a lot, so it resolves to null like
         # any other contract with no usable lot size.

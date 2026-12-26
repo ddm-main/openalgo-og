@@ -218,7 +218,6 @@ def store(tmp_path, monkeypatch, rollover_half_a_day_away):
     auth_db.Base.query = db.query_property()
     auth_db.Base.metadata.create_all(engine)
     auth_db.auth_cache.clear()
-    broker_keys.forget_logged_in_broker()
     monkeypatch.setattr(broker_keys, "token_still_current", _REAL_TOKEN_STILL_CURRENT)
     monkeypatch.setattr(auth_bp_module, "_stored_session_unchanged", _REAL_STORED_SESSION_UNCHANGED)
     monkeypatch.delenv("DISABLE_SESSION_EXPIRY", raising=False)
@@ -230,7 +229,6 @@ def store(tmp_path, monkeypatch, rollover_half_a_day_away):
         yield SimpleNamespace(db=db, teardowns=teardowns)
     finally:
         auth_db.auth_cache.clear()
-        broker_keys.forget_logged_in_broker()
         auth_db.Base.query = previous_query
         db.remove()
         engine.dispose()

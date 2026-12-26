@@ -1222,7 +1222,7 @@ class ExecutionEngine:
     def _calculate_realized_pnl(
         self, old_quantity, avg_price, close_quantity, close_price, contract_value=1.0
     ):
-        """Calculate realized P&L for closed positions, multiplied by contract_value (e.g. 0.01 for ETHUSD.P)."""
+        """Calculate realized P&L for closed positions, multiplied by contract_value."""
         try:
             avg_price = Decimal(str(avg_price))
             close_price = Decimal(str(close_price))

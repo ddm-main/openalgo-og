@@ -956,14 +956,6 @@ class TestStrategyBuilderCharts:
 
         assert asked[0] == (DECEMBER, "MCX")
 
-    def test_a_missing_crypto_reference_is_not_blamed_on_the_expiry(self):
-        message = strategy_builder_reference_service.missing_reference_message(
-            "BTC", "CRYPTO", "28FEB27"
-        )
-
-        assert "BTC" in message
-        assert "28FEB27" not in message
-
     @pytest.mark.parametrize(("module", "service"), STRATEGY_CHARTS)
     def test_legs_no_future_outlives_say_so(self, monkeypatch, mid_october, module, service):
         asked = _history(monkeypatch, module)

@@ -13,12 +13,10 @@ from datetime import datetime, timedelta
 import pandas as pd
 import pytz
 
-from database.token_db_enhanced import fno_search_symbols
 from services.history_service import get_history
 from services.option_greeks_service import get_expiry_datetime, parse_option_symbol
 from services.option_symbol_service import (
     NO_SPOT_EXCHANGES,
-    construct_crypto_option_symbol,
     construct_option_symbol,
     find_atm_strike_from_actual,
     get_available_strikes,
@@ -31,7 +29,6 @@ from services.strategy_chart_service import (
     _cap_last_n_trading_dates,
     _resolve_trading_window,
 )
-from utils.constants import CRYPTO_EXCHANGES, INSTRUMENT_PERPFUT
 from utils.logging import get_logger
 
 logger = get_logger(__name__)
@@ -59,9 +56,6 @@ def _get_quote_exchange(base_symbol, underlying_exchange):
         return "BSE_INDEX"
     if underlying_exchange.upper() in ("NFO", "BFO"):
         return "NSE" if underlying_exchange.upper() == "NFO" else "BSE"
-    # Crypto options — underlying is on the same exchange
-    if underlying_exchange.upper() in CRYPTO_EXCHANGES:
-        return underlying_exchange.upper()
     return underlying_exchange.upper()
 
 
@@ -139,19 +133,7 @@ def get_straddle_chart_data(
         base_symbol = underlying.upper()
         quote_exchange = _get_quote_exchange(base_symbol, exchange)
         options_exchange = get_option_exchange(quote_exchange)
-        # CRYPTO: look up the canonical perpetual symbol from cache (e.g. BTC → BTCUSDFUT)
-        if exchange.upper() in CRYPTO_EXCHANGES:
-            _perp = fno_search_symbols(
-                query=f"{base_symbol}USDFUT", exchange=exchange, instrumenttype=INSTRUMENT_PERPFUT, limit=1
-            )
-            if not _perp:
-                return (
-                    False,
-                    {"status": "error", "message": f"No perpetual futures found for {base_symbol} on {exchange}"},
-                    404,
-                )
-            underlying_quote_symbol = _perp[0]["symbol"]
-        elif exchange.upper() in NO_SPOT_EXCHANGES:
+        if exchange.upper() in NO_SPOT_EXCHANGES:
             # MCX and the currency segments have no tradable spot: the future
             # this expiry's options are written on is the pricing reference.
             # Without this the quote is fetched for a symbol that does not
@@ -233,10 +215,9 @@ def get_straddle_chart_data(
         # Build lookup: {strike: {timestamp: {ce_close, pe_close}}}
         strike_data = {}
 
-        _build_sym = construct_crypto_option_symbol if exchange.upper() in CRYPTO_EXCHANGES else construct_option_symbol
         for strike in sorted(unique_strikes):
-            ce_symbol = _build_sym(base_symbol, expiry_date.upper(), strike, "CE")
-            pe_symbol = _build_sym(base_symbol, expiry_date.upper(), strike, "PE")
+            ce_symbol = construct_option_symbol(base_symbol, expiry_date.upper(), strike, "CE")
+            pe_symbol = construct_option_symbol(base_symbol, expiry_date.upper(), strike, "PE")
 
             # Fetch CE history
             success_ce, resp_ce, _ = get_history(

@@ -45,7 +45,6 @@ from services.contract_session import ContractTerms, terms_session_window
 from services.strategy_module.symbol_resolver import CASH_EXCHANGE_FOR
 from services.symbol_service import get_symbol_info
 from utils.constants import (
-    CRYPTO_EXCHANGES,
     EXCHANGE_BSE,
     EXCHANGE_BSE_INDEX,
     EXCHANGE_GLOBAL_INDEX,
@@ -53,7 +52,6 @@ from utils.constants import (
     EXCHANGE_NSE,
     EXCHANGE_NSE_INDEX,
     FNO_EXCHANGES,
-    INSTRUMENT_PERPFUT,
 )
 from utils.logging import get_logger
 
@@ -76,14 +74,12 @@ _INDEX_EXCHANGES = frozenset(
 
 # The weekday rule the calendar applies, in the record's numbering.
 #
-# ``market_calendar_db`` closes every exchange except a crypto one on a date
-# whose ``weekday()`` is 5 or 6 unless a special session is held there, and never
-# closes a crypto exchange. The record numbers Monday as 1 through Sunday as 7,
+# ``market_calendar_db`` closes every exchange on a date whose ``weekday()``
+# is 5 or 6 unless a special session is held there. The record numbers Monday as 1 through Sunday as 7,
 # which is ``date.isoweekday()``. The calendar exports no constant for the rule,
 # so it is stated once here, and a test holds it to the calendar's own answer for
 # every day of a week.
 _TRADING_WEEKDAYS = (1, 2, 3, 4, 5)
-_EVERY_DAY = (1, 2, 3, 4, 5, 6, 7)
 
 _MINUTE_MS = 60_000
 _DAY_MINUTES = 24 * 60
@@ -113,8 +109,8 @@ def _clock(offset_ms: int, *, closing: bool) -> str:
     The calendar treats both ends of a window as inside it
     (``start_ms <= now <= end_ms``), and the record's close is exclusive
     (openalgo-script ``session/hours.d.ts``). On a whole minute the two agree.
-    A close the calendar states to the second, which is how it writes the
-    crypto day (to 23:59:59), is rounded up to the next minute, so that day ends
+    A close the calendar states to the second (a day to 23:59:59) is rounded
+    up to the next minute, so that day ends
     at ``"24:00"``, the record's spelling of midnight at the end of the day. A
     close past midnight (MCX Muhurat runs to 00:15 the next morning) is written
     as the clock reads it, and the record takes an end before its start as a
@@ -143,11 +139,10 @@ def _regular_session(calendar_exchange: str) -> dict[str, Any] | None:
     timing = get_market_timing(calendar_exchange)
     if not timing:
         return None
-    days = _EVERY_DAY if calendar_exchange in CRYPTO_EXCHANGES else _TRADING_WEEKDAYS
     return {
         "start": _clock(int(timing["start_offset"]), closing=False),
         "end": _clock(int(timing["end_offset"]), closing=True),
-        "days": list(days),
+        "days": list(_TRADING_WEEKDAYS),
     }
 
 
@@ -196,7 +191,7 @@ def _instrument_type(exchange: str, code: str | None) -> str | None:
         return "index"
     if kind in ("CE", "PE") or kind.startswith("OPT"):
         return "option"
-    if kind == INSTRUMENT_PERPFUT or kind.startswith("FUT"):
+    if kind.startswith("FUT"):
         return "future"
     if kind in ("EQ", "BE"):
         return "equity"
@@ -216,8 +211,8 @@ def _has_open_interest(exchange: str, code: str | None, kind: str | None) -> boo
 
     Derivatives carry open interest and nothing else does. The contract's own
     type answers when it names one; otherwise the exchange does, because every
-    contract on a derivatives exchange is a derivative, except a crypto spot
-    pair, which the master contract marks SPOT.
+    contract on a derivatives exchange is a derivative, except one the master
+    contract marks SPOT.
     """
     if kind in ("future", "option"):
         return True
@@ -296,8 +291,7 @@ def get_instrument_facts(symbol: str, exchange: str, on_date: date | None = None
         terms = ContractTerms.from_master(row.get("name"), code, row.get("expiry"))
     kind = _instrument_type(exchange, code)
 
-    # The calendar reads every exchange it holds in one zone, crypto included,
-    # so that zone's own name is the record's timezone.
+    # The calendar reads every exchange it holds in one zone, so that zone's own name is the record's timezone.
     instrument: dict[str, Any] = {"exchange": exchange, "timezone": IST.zone}
     if row is not None:
         tick = _positive(row.get("tick_size"))

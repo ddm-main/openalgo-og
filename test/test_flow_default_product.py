@@ -38,7 +38,7 @@ from services.flow_node_contracts import (  # noqa: E402
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-CASH_AND_INDEX = ("NSE", "BSE", "NSE_INDEX", "BSE_INDEX", "MCX_INDEX", "GLOBAL_INDEX", "CRYPTO")
+CASH_AND_INDEX = ("NSE", "BSE", "NSE_INDEX", "BSE_INDEX", "MCX_INDEX", "GLOBAL_INDEX")
 
 
 def read(*parts):

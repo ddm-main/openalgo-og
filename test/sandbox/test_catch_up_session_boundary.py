@@ -202,21 +202,21 @@ def test_overnight_mis_position_is_settled_on_catch_up():
     _clear_test_user(user_id)
 
 
-def test_crypto_mis_positions_are_skipped(monkeypatch):
-    """When session expiry is disabled (crypto/24x7), catch-up must not square-off."""
+def test_mis_positions_are_squared_off_with_the_daily_logout_off(monkeypatch):
+    """Staying signed in overnight does not carry an intraday position overnight."""
     monkeypatch.setenv("DISABLE_SESSION_EXPIRY", "true")
 
     from database.sandbox_db import SandboxPositions
     from sandbox.catch_up_processor import catch_up_mis_squareoff
 
-    user_id = "test-crypto"
+    user_id = "test-no-daily-logout"
     _clear_test_user(user_id)
 
     last_session_expiry = _last_session_expiry()
     position = _create_position(
         user_id=user_id,
-        symbol="BTCUSD.P",
-        exchange="CRYPTO",
+        symbol="SBIN",
+        exchange="NSE",
         product="MIS",
         quantity=10,
         average_price=3000.00,
@@ -228,7 +228,7 @@ def test_crypto_mis_positions_are_skipped(monkeypatch):
 
     refreshed = SandboxPositions.query.filter_by(id=position.id).first()
     assert refreshed is not None
-    assert refreshed.quantity == 10
+    assert refreshed.quantity == 0
 
     _clear_test_user(user_id)
 

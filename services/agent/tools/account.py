@@ -634,8 +634,7 @@ class AccountToolkit(OpenAlgoToolkit):
                 match reports zero rather than an error.
             exchange: Exchange code. One of NSE, BSE (equity), NFO, BFO (F&O),
                 CDS, BCD (currency), MCX, NCDEX, NCO (commodity), NSE_INDEX,
-                BSE_INDEX, MCX_INDEX, GLOBAL_INDEX (quote-only indices) or
-                CRYPTO.
+                BSE_INDEX, MCX_INDEX, or GLOBAL_INDEX (quote-only indices).
             product: Product type. CNC for delivery equity, NRML for carry
                 futures and options, MIS for intraday.
 

@@ -155,7 +155,7 @@ def calculate_gamma_density(
 
     Args:
         underlying: Underlying symbol (e.g. NIFTY, BANKNIFTY)
-        exchange: Options exchange (NFO, BFO, CDS, MCX, crypto)
+        exchange: Options exchange (NFO, BFO, CDS, MCX)
         expiry_date: Expiry in DDMMMYY format
         api_key: OpenAlgo API key
         interest_rate: Optional risk-free rate (annualized %); default per exchange

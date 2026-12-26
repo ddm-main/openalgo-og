@@ -18,7 +18,7 @@ be compared across expiries:
 
 OI is the open interest in the units the price is quoted in. NFO and BFO
 publish it in those units; MCX publishes lots, which services/oi_units.py
-converts by each contract's price units per lot. CDS, BCD, NCDEX and CRYPTO
+converts by each contract's price units per lot. CDS, BCD and NCDEX
 figures, whose unit is not known, are used as published. The cells carry the
 open interest as published.
 

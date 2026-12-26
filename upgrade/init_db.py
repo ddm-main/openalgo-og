@@ -177,7 +177,6 @@ def _load_init_functions() -> list:
     from database.flow_db import init_db as flow
     from database.historify_db import init_database as historify
     from database.latency_db import init_latency_db as latency
-    from database.leverage_db import init_db as leverage
     from database.market_calendar_db import (
         ensure_market_calendar_tables_exists as market_calendar,
     )
@@ -212,7 +211,6 @@ def _load_init_functions() -> list:
         ("Historify DB", historify),
         ("Flow DB", flow),
         ("Scalping DB", scalping),
-        ("Leverage DB", leverage),
         ("Strategy Portfolio DB", strategy_portfolio),
     ]
 

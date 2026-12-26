@@ -636,8 +636,7 @@ symbol is only meaningful with its exchange: pass the pair, always.
 Exchange codes:
 
 - Tradable: NSE and BSE (equity), NFO and BFO (futures and options), CDS and BCD
-  (currency), MCX and NCDEX (commodity), NCO (NSE commodities, Zerodha only),
-  CRYPTO (Delta Exchange only).
+  (currency), MCX and NCDEX (commodity), NCO (NSE commodities, Zerodha only).
 - Quote-only, never tradable: NSE_INDEX, BSE_INDEX, MCX_INDEX and GLOBAL_INDEX
   (US30, JAPAN225, HANGSENG, GIFTNIFTY and similar, Zerodha only). Use them for
   quotes, LTP, history and depth. An order on one of these is always wrong; the

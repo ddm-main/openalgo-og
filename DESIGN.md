@@ -374,8 +374,7 @@ charts' legends, dialogs and toasts.
   no page formats by hand with `toFixed` or `toLocaleString()`.
 - **Currency.** Amounts in rupees carry `₹` before the digits and after the
   sign: `+₹1,240.50`, `-₹380.00`. In a table, the column header carries the
-  unit (`P&L (₹)`) and the cells do not repeat it. Crypto brokers show their
-  account currency the same way.
+  unit (`P&L (₹)`) and the cells do not repeat it.
 - **[pnl.sign]** P&L, day change and any other signed change carries its sign
   and its colour: `+` and `profit` above zero, `-` and `loss` below, no sign
   and `foreground` at zero. Colour is never the only cue.

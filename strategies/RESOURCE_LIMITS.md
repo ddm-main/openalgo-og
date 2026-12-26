@@ -96,7 +96,7 @@ Each run may use 3600 seconds of CPU time. It is a constant in `blueprints/pytho
 | 100 percent, a loop that never sleeps | 1 hour |
 
 - **A strategy on a daily schedule** is started and stopped each trading day, so it begins every session with a full budget. With the default 09:00 to 16:00 schedule it is safe as long as its average stays under about 14 percent of one core (under 7 percent for a 14-hour MCX day). A strategy that checks signals once a minute and sleeps in between uses a small fraction of that.
-- **A strategy that runs without a stop time**, which is the default for a CRYPTO strategy, never gets a new budget. At an average of 2 percent it is ended after about two days. Give it a stop time and a start time a few minutes apart, so it restarts once a day, or keep its CPU use very low. A restart is a new process: the strategy has to pick up its open positions when it starts.
+- **A strategy saved without a stop time** never gets a new budget. At an average of 2 percent it is ended after about two days. Give it a stop time and a start time a few minutes apart, so it restarts once a day, or keep its CPU use very low. A restart is a new process: the strategy has to pick up its open positions when it starts.
 - **Heavy work does not belong in a live strategy.** Run a backtest, an optimisation or model training outside `/python`, or it spends the budget the live loop needs.
 
 A strategy can watch its own budget. `time.process_time()` returns the CPU seconds the process has used so far, all threads included, so `3600 - time.process_time()` is what is left. Log it, or send yourself an alert when it runs low.

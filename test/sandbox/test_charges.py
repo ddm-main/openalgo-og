@@ -34,8 +34,6 @@ import pytest
 
 from sandbox.charges import (
     CHARGES_ENABLED_KEY,
-    MARKET_CRYPTO,
-    MARKET_INDIAN,
     MAX_BROKERAGE_FLAT,
     MAX_BROKERAGE_PERCENT,
     NO_CHARGES,
@@ -54,9 +52,7 @@ from sandbox.charges import (
     estimate_round_trip,
     exchanges_of,
     is_enabled,
-    market_for_broker_type,
     rupee,
-    segments_for,
     split_exchange_charges,
     validate_brokerage,
     validate_config_value,
@@ -342,36 +338,8 @@ def test_a_round_trip_reports_one_figure_per_line_and_no_sides():
 
 
 # ---------------------------------------------------------------------------
-# One market per broker
+# Which exchanges a segment trades on
 # ---------------------------------------------------------------------------
-
-
-def test_every_segment_belongs_to_one_market_and_crypto_is_the_crypto_exchange():
-    indian = [segment.key for segment in segments_for(MARKET_INDIAN)]
-    crypto = [segment.key for segment in segments_for(MARKET_CRYPTO)]
-
-    assert crypto == ["crypto_futures", "crypto_options"]
-    assert len(indian) == 8 and not set(indian) & set(crypto)
-    assert [segment.key for segment in segments_for()] == [segment.key for segment in SEGMENTS]
-    for segment in SEGMENTS:
-        on_crypto = exchanges_of(segment) == ("CRYPTO",)
-        assert (segment.market == MARKET_CRYPTO) == on_crypto
-
-
-@pytest.mark.parametrize(
-    "broker_type,market",
-    [
-        ("crypto", MARKET_CRYPTO),
-        ("CRYPTO", MARKET_CRYPTO),
-        (" crypto ", MARKET_CRYPTO),
-        ("IN_stock", MARKET_INDIAN),
-        ("", MARKET_INDIAN),
-        (None, MARKET_INDIAN),
-        ("something_new", MARKET_INDIAN),
-    ],
-)
-def test_only_a_plugin_that_says_crypto_is_shown_the_crypto_rate_card(broker_type, market):
-    assert market_for_broker_type(broker_type) == market
 
 
 def test_a_segment_lists_its_main_exchange_first():
@@ -384,8 +352,6 @@ def test_a_segment_lists_its_main_exchange_first():
         "currency_options": ("CDS", "BCD"),
         "commodity_futures": ("MCX", "NCDEX", "NCO"),
         "commodity_options": ("MCX", "NCDEX", "NCO"),
-        "crypto_futures": ("CRYPTO",),
-        "crypto_options": ("CRYPTO",),
     }
 
 
@@ -446,24 +412,6 @@ def test_the_other_defaults_are_the_calculators():
         assert default_plan(segment) == REFERENCE_PLAN[segment], segment
 
 
-def test_every_crypto_value_is_zero_until_the_trader_enters_one():
-    """A crypto venue prices differently from an Indian exchange, so none of
-    the schedule is assumed for it: no fee, no tax on the fee, no levies."""
-    for key in ("crypto_futures", "crypto_options"):
-        row = SEGMENTS_BY_KEY[key]
-        assert default_plan(key) == (D("0"), D("0"))
-        assert (row.stt_buy, row.stt_sell, row.stamp_buy, row.sebi, row.gst) == (0, 0, 0, 0, 0)
-        assert row.exchange_txn == {} and row.ipft == {}
-        for action in ("BUY", "SELL"):
-            assert compute_charges(key, "CRYPTO", action, D("100000"), D("0"), D("0")) == Charges()
-
-    # A fee the trader enters is charged as entered, with nothing added to it.
-    charged = compute_charges("crypto_futures", "CRYPTO", "SELL", D("100000"), D("0"), D("0.05"))
-    assert charged.brokerage == D("50.00")
-    assert charged.total == D("50.00")
-    assert charged == Charges(brokerage=D("50.00"))
-
-
 def test_the_exchange_levy_is_part_of_the_exchange_charge_not_an_addition():
     """A breakdown may list the levy apart. The fill is still charged once."""
     value = D("10000000")  # one crore, so a rate reads off directly
@@ -486,7 +434,6 @@ def test_the_exchange_levy_is_part_of_the_exchange_charge_not_an_addition():
         ("fno_options", "BFO"),
         ("currency_futures", "BCD"),
         ("commodity_futures", "MCX"),
-        ("crypto_futures", "CRYPTO"),
     ]:
         assert split(segment, exchange)[1] == 0, (segment, exchange)
 
@@ -535,7 +482,7 @@ def test_a_plan_reads_as_a_brokers_pricing_page_would_put_it():
 
 def test_stamp_duty_is_paid_on_the_buy_only():
     for segment in SEGMENTS:
-        exchange = next(iter(segment.exchange_txn), "CRYPTO")
+        exchange = next(iter(segment.exchange_txn))
         sell = compute_charges(segment.key, exchange, "SELL", D("1000000"), D("0"), D("0"))
         assert sell.stamp_duty == D("0.00"), segment.key
 
@@ -628,9 +575,8 @@ def test_an_unknown_segment_or_an_empty_trade_is_charged_nothing():
         ("MCX", "NRML", "CRUDEOIL17DEC255500PE", "commodity_options"),
         ("NCDEX", "NRML", "JEERAUNJHA20DEC24FUT", "commodity_futures"),
         ("NCO", "NRML", "GOLD05DEC24FUT", "commodity_futures"),
-        ("CRYPTO", "NRML", "BTCUSDFUT", "crypto_futures"),
-        ("CRYPTO", "NRML", "BTC28FEB2562000CE", "crypto_options"),
-        ("crypto", "nrml", "btcusd", "crypto_futures"),
+        ("mcx", "nrml", "crudeoilm20may24fut", "commodity_futures"),
+        ("CRYPTO", "NRML", "BTCUSDFUT", None),
         ("NSE_INDEX", "MIS", "NIFTY", None),
         ("BSE_INDEX", "MIS", "SENSEX", None),
         ("GLOBAL_INDEX", "MIS", "US30", None),

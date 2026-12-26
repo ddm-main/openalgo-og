@@ -392,7 +392,7 @@ def specs() -> list[Spec]:
         ),
         Spec(
             "tick-rounding-below-paise",
-            "A currency or crypto tick below a paisa (0.0025, 0.0001) keeps its digits; rounding to 2 places moves the price off the tick.",
+            "A currency tick below a paisa (0.0025, 0.0001) keeps its digits; rounding to 2 places moves the price off the tick.",
             UNITS,
             tick_rounding(sub_paise=True),
             (915, 1982),

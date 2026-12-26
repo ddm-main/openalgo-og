@@ -10,6 +10,5 @@
         "NSE_INDEX",
         "BSE_INDEX"
     ],
-    "broker_type": "IN_stock",
-    "leverage_config": false
+    "broker_type": "IN_stock"
 }

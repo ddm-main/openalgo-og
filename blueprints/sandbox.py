@@ -1332,20 +1332,6 @@ def export_trades():
 # ---------------------------------------------------------------------------
 
 
-def _charge_market() -> str:
-    """Which rate card this browser is shown: the Indian one or the crypto one.
-
-    Decided by the broker the browser is logged in to, from what that broker's
-    plugin says it is. A trader on an Indian broker is shown the Indian
-    segments and calculator, a trader on a crypto venue the crypto ones, and
-    neither is ever shown both. A session with no broker reads as Indian.
-    """
-    from sandbox.charges import market_for_broker_type
-    from utils.broker_keys import broker_type
-
-    return market_for_broker_type(broker_type(session.get("broker")))
-
-
 @sandbox_bp.route("/commissions/api/settings")
 @check_session_validity
 @limiter.limit(API_RATE_LIMIT)
@@ -1354,7 +1340,7 @@ def api_get_charge_settings():
     try:
         from sandbox.charge_manager import get_charge_settings
 
-        return jsonify({"status": "success", "data": get_charge_settings(_charge_market())})
+        return jsonify({"status": "success", "data": get_charge_settings()})
     except Exception:
         logger.exception("Error loading the sandbox charge settings")
         return jsonify(
@@ -1378,7 +1364,7 @@ def api_save_charge_settings():
             {
                 "status": "success",
                 "message": message,
-                "data": get_charge_settings(_charge_market()),
+                "data": get_charge_settings(),
             }
         )
     except Exception:
@@ -1408,7 +1394,7 @@ def api_reset_charge_settings():
             {
                 "status": "success",
                 "message": "Charges are back to the defaults. They apply from the next trade.",
-                "data": get_charge_settings(_charge_market()),
+                "data": get_charge_settings(),
             }
         )
     except Exception:
@@ -1429,7 +1415,7 @@ def api_estimate_charges():
     try:
         from sandbox.charge_manager import estimate
 
-        ok, result = estimate(request.get_json(silent=True), _charge_market())
+        ok, result = estimate(request.get_json(silent=True))
         if not ok:
             return jsonify({"status": "error", "message": result}), 400
         return jsonify({"status": "success", "data": result})

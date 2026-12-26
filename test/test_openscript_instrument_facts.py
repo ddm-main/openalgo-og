@@ -159,7 +159,7 @@ def test_an_admin_edit_to_the_timing_table_is_what_the_record_states(
 
 
 def test_the_weekday_rule_agrees_with_the_calendar_on_every_day(calendar, contracts):
-    for exchange in ("NSE", "MCX", "CRYPTO"):
+    for exchange in ("NSE", "MCX"):
         days = facts("ANY", exchange)["instrument"]["session"]["days"]
         for day in HOLIDAY_FREE_WEEK:
             calendar_open = calendar.get_effective_session_window(day, exchange) is not None
@@ -220,23 +220,8 @@ def test_a_holiday_closes_the_exchanges_the_calendar_closes(calendar, contracts)
     assert evening["session"] == {"start": "17:00", "end": "23:55", "days": [2]}
 
 
-def test_a_weekend_is_closed_except_for_crypto(calendar, contracts):
+def test_a_weekend_is_closed(calendar, contracts):
     assert facts("BHEL", "NSE", on_date=PLAIN_SATURDAY)["today"]["open"] is False
-
-    crypto = facts("BTCUSD", "CRYPTO", on_date=PLAIN_SATURDAY)
-    # The calendar's crypto day runs to 23:59:59 inclusive, which is the whole
-    # day, and the record spells the end of the day 24:00.
-    assert crypto["instrument"]["session"] == {
-        "start": "00:00",
-        "end": "24:00",
-        "days": [1, 2, 3, 4, 5, 6, 7],
-    }
-    assert crypto["today"] == {
-        "date": "2026-09-19",
-        "open": True,
-        "isSpecial": False,
-        "session": {"start": "00:00", "end": "24:00", "days": [6]},
-    }
 
 
 @pytest.mark.parametrize("exchange", ["NCDEX", "GLOBAL_INDEX", "SOMEWHERE"])
@@ -276,11 +261,10 @@ def test_an_index_exchange_follows_its_cash_exchange_calendar(calendar, contract
         ("NIFTY28OCT26FUT", "NFO", "FUTIDX", "future", True, True),
         ("NIFTY28OCT2625000CE", "NFO", "CE", "option", True, True),
         ("BANKNIFTY28OCT2650000PE", "NFO", "OPTIDX", "option", True, True),
-        ("BTCUSD", "CRYPTO", "PERPFUT", "future", True, True),
         ("CRUDEOIL19NOV26FUT", "MCX", "COM", "commodity", True, True),
         ("USDINR28OCT26FUT", "CDS", "CUR", "currency", True, True),
         # A code none of the seven words fits is stated as nothing.
-        ("BTC_USDT", "CRYPTO", "SPOT", None, True, False),
+        ("BHEL", "NSE", "SPOT", None, True, False),
     ],
 )
 def test_index_equity_and_derivative_facts(

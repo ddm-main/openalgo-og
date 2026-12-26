@@ -32,7 +32,7 @@ def format_position_data(position_data):
         "daysellqty",
     }
     # Fields that must preserve full float precision (must NOT be rounded to 2dp).
-    # lot_size can be as small as 0.001 (BTCUSD.P) — rounding to 2dp gives 0.0.
+    # lot_size is a multiplier and can be a small fraction, which 2dp would turn into 0.0.
     passthrough_fields = {"lot_size"}
 
     if isinstance(position_data, list):

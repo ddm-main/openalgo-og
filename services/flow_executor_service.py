@@ -3631,7 +3631,7 @@ class NodeExecutor:
         # halves are tested separately. The single chained comparison made
         # 22:00-02:00 unsatisfiable: always False, and always True once the
         # "trigger outside window" toggle inverted it, turning an overnight
-        # MCX or crypto guard into an always-on gate.
+        # MCX guard into an always-on gate.
         if start_time <= end_time:
             in_window = start_time <= now <= end_time
         else:

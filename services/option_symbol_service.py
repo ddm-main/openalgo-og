@@ -45,7 +45,6 @@ from database.symbol import SymToken, db_session
 from services.flow_node_contracts import parse_underlying_symbol
 from services.quotes_service import get_quotes
 from utils import real_threading
-from utils.constants import CRYPTO_EXCHANGES
 from utils.logging import get_logger
 from utils.thread_safe_cache import LockedTTLCache
 
@@ -508,22 +507,6 @@ def construct_option_symbol(
     return option_symbol
 
 
-def construct_crypto_option_symbol(
-    base_symbol: str, expiry_date: str, strike: float, option_type: str
-) -> str:
-    """
-    Construct crypto option symbol in OpenAlgo canonical format.
-
-    Format is aligned with standard option symbols:
-    [Base Symbol][Expiry Date][Strike Price][Option Type]
-
-    Examples:
-        BTC28FEB2580000CE
-        ETH28FEB252500PE
-    """
-    return construct_option_symbol(base_symbol, expiry_date, strike, option_type)
-
-
 def find_option_in_database(option_symbol: str, exchange: str) -> dict[str, Any] | None:
     """
     Find the option symbol in the database and return its details.
@@ -574,24 +557,6 @@ def _query_available_strikes(
     # Convert expiry from DDMMMYY to DD-MMM-YY format used in database
     # e.g., "28OCT25" -> "28-OCT-25"
     expiry_formatted = f"{expiry_date[:2]}-{expiry_date[2:5]}-{expiry_date[5:]}"
-
-    if exchange.upper() in CRYPTO_EXCHANGES:
-        # CRYPTO canonical format: BTC28FEB2580000CE (Indian F&O-style, no dashes)
-        # Prefix-match on base symbol; let expiry + instrumenttype + exchange narrow it.
-        underlying_pattern = f"{base_symbol.upper()}%"
-        results = (
-            db_session.query(SymToken.strike)
-            .filter(
-                SymToken.symbol.like(underlying_pattern),
-                SymToken.expiry == expiry_formatted.upper(),
-                SymToken.instrumenttype == option_type.upper(),
-                SymToken.exchange.in_(CRYPTO_EXCHANGES),
-            )
-            .distinct()
-            .order_by(SymToken.strike)
-            .all()
-        )
-        return [r.strike for r in results if r.strike is not None and r.strike > 0]
 
     # Construct symbol pattern: BASE + EXPIRY (without hyphens) + % wildcard
     # e.g., "NIFTY" + "18NOV25" + "%" = "NIFTY18NOV25%"
@@ -836,8 +801,6 @@ def get_option_exchange(underlying_exchange: str) -> str:
         # the same exchange. Falling through to the NFO default sent the strike
         # lookup to the wrong segment, so the chain came back empty. See #1748.
         return underlying_exchange
-    elif underlying_exchange in CRYPTO_EXCHANGES:
-        return underlying_exchange
     else:
         logger.warning(f"Unknown exchange mapping for: {underlying_exchange}, defaulting to NFO")
         return "NFO"
@@ -919,29 +882,7 @@ def get_option_symbol(
         # Construct the symbol to fetch quotes for
         # For MCX/CDS: no spot symbol exists, so use the full futures symbol for LTP
         # For NSE/BSE: use base symbol (spot/index symbol exists)
-        # For CRYPTO: use perpetual future (e.g. BTC → BTCUSDFUT)
-        if exchange.upper() in CRYPTO_EXCHANGES:
-            from database.token_db_enhanced import fno_search_symbols
-            from utils.constants import INSTRUMENT_PERPFUT
-
-            _perp = fno_search_symbols(
-                query=f"{base_symbol}USDFUT",
-                exchange=exchange,
-                instrumenttype=INSTRUMENT_PERPFUT,
-                limit=1,
-            )
-            if not _perp:
-                return (
-                    False,
-                    {
-                        "status": "error",
-                        "message": f"No perpetual futures found for {base_symbol} on {exchange}",
-                    },
-                    404,
-                )
-            quote_symbol = _perp[0]["symbol"]
-            quote_exchange = exchange.upper()
-        elif embedded_expiry:
+        if embedded_expiry:
             if exchange.upper() in ["MCX", "CDS"]:
                 quote_symbol = underlying.upper()
             else:
