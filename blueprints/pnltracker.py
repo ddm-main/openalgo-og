@@ -12,6 +12,7 @@ from flask_cors import cross_origin
 
 from database.auth_db import get_api_key_for_tradingview, get_auth_token
 from services.history_service import get_history
+from services.intraday_pnl import NOTHING_CARRIED, Fill, carried_in, pnl_curve
 from services.tradebook_service import get_tradebook
 from utils.logging import get_logger
 from utils.session import check_session_validity
@@ -264,7 +265,7 @@ def get_pnl_data():
                 # Store current positions for reference
                 logger.info(f"Number of positions: {len(positions_data) if positions_data else 0}")
                 for pos in positions_data:
-                    key = f"{pos['symbol']}_{pos['exchange']}"
+                    key = (pos["symbol"], pos["exchange"], pos.get("product") or "")
                     # Convert string values to float if needed
                     try:
                         qty = float(pos.get("quantity", 0))
@@ -368,7 +369,12 @@ def get_pnl_data():
                     logger.warning(f"Trade missing symbol or exchange: {trade}")
                     continue
 
-                symbol_key = f"{symbol}_{exchange}"
+                # An MIS and an NRML position in one contract are two positions.
+                product = trade.get("product") or ""
+                if not product:
+                    held = [k for k in current_positions if k[:2] == (symbol, exchange)]
+                    product = held[0][2] if len(held) == 1 else ""
+                symbol_key = (symbol, exchange, product)
                 if symbol_key not in symbol_trades:
                     symbol_trades[symbol_key] = []
 
@@ -388,6 +394,8 @@ def get_pnl_data():
                 logger.exception(f"Error processing trade: {e}, trade: {trade}")
                 continue
 
+        has_carryforward_positions = False
+
         # Process each symbol's trades
         for symbol_key, trades_list in symbol_trades.items():
             if not trades_list:
@@ -406,9 +414,8 @@ def get_pnl_data():
                 logger.warning(f"Missing symbol or exchange for {symbol_key}")
                 continue
 
-            # Track net position and time windows
-            net_position = 0
-            position_windows = []  # List of (start_time, end_time, qty, price, action)
+            fills: list[Fill] = []
+            pnl_col = f"{'_'.join(symbol_key)}_pnl"
 
             for trade in trades_list:
                 try:
@@ -432,65 +439,16 @@ def get_pnl_data():
                     logger.warning(f"Error parsing trade values: {e}, trade: {trade}")
                     continue
 
-                # Track position windows
-                if action == "BUY":
-                    position_windows.append(
-                        {
-                            "start_time": trade_time,
-                            "end_time": None,  # Will be filled when position is closed
-                            "qty": qty,
-                            "price": executed_price,
-                            "action": "BUY",
-                            "exit_price": None,  # Will be filled when position is closed
-                        }
-                    )
-                    net_position += qty
-                else:  # SELL
-                    # Check if this closes a position
-                    if net_position > 0:
-                        # This is closing a long position
-                        remaining_qty = qty
-                        for window in position_windows:
-                            if (
-                                window["action"] == "BUY"
-                                and window["end_time"] is None
-                                and remaining_qty > 0
-                            ):
-                                # Close this position window
-                                close_qty = min(window["qty"], remaining_qty)
-                                if close_qty == window["qty"]:
-                                    window["end_time"] = trade_time
-                                    window["exit_price"] = (
-                                        executed_price  # Store the actual exit price
-                                    )
-                                else:
-                                    # Partial close - split the window
-                                    window["qty"] -= close_qty
-                                    # Create a closed window for the partial
-                                    closed_window = window.copy()
-                                    closed_window["qty"] = close_qty
-                                    closed_window["end_time"] = trade_time
-                                    closed_window["exit_price"] = (
-                                        executed_price  # Store the actual exit price
-                                    )
-                                    position_windows.append(closed_window)
-                                remaining_qty -= close_qty
-                        net_position -= qty
-                    else:
-                        # This is a short position
-                        position_windows.append(
-                            {
-                                "start_time": trade_time,
-                                "end_time": None,
-                                "qty": qty,
-                                "price": executed_price,
-                                "action": "SELL",
-                                "exit_price": None,
-                            }
-                        )
-                        net_position -= qty
+                fills.append(Fill(trade_time, qty if action == "BUY" else -qty, executed_price))
 
-            # Now get historical data and calculate PnL for each position window
+            held = current_positions.get(symbol_key)
+            carried = (
+                carried_in(fills, held["quantity"], held["average_price"])
+                if held
+                else NOTHING_CARRIED
+            )
+
+            # Now get historical data and calculate the PnL at each minute
             try:
                 # Apply rate limiting before API call (2 calls/sec to stay under broker's 3/sec limit)
                 history_rate_limiter.wait()
@@ -514,121 +472,26 @@ def get_pnl_data():
                             ist = pytz.timezone("Asia/Kolkata")
                             current_time = datetime.now(ist)
 
-                            # Filter to trading hours
-                            if first_trade_time:
-                                df_hist = df_hist[df_hist.index >= first_trade_time]
-                            df_hist = df_hist[df_hist.index <= current_time]
-
-                            df_hist = df_hist[["close"]].copy()
-                            df_hist.rename(columns={"close": f"{symbol}_price"}, inplace=True)
-
-                            # Initialize PnL column
-                            df_hist[f"{symbol}_pnl"] = 0.0
-
-                            # Track cumulative realized PnL
-                            cumulative_realized_pnl = 0.0
-
-                            # Sort position windows by start time
-                            position_windows_sorted = sorted(
-                                position_windows,
-                                key=lambda x: x["start_time"]
-                                if x["start_time"]
-                                else datetime.min.replace(tzinfo=pytz.UTC),
-                            )
-
-                            # Calculate PnL for each position window
-                            for window in position_windows_sorted:
-                                if window["start_time"] is None:
-                                    continue
-
-                                # Determine the time range for this position
-                                start = window["start_time"]
-                                end = window["end_time"] if window["end_time"] else current_time
-
-                                # Create mask for this time window
-                                mask = (df_hist.index >= start) & (df_hist.index <= end)
-
-                                # Handle sub-minute trades: if position is closed with entry/exit prices,
-                                # calculate realized PnL even if no historical data points exist in the window
-                                has_data_points = mask.any()
-                                is_closed_position = (
-                                    window["end_time"] is not None
-                                    and window.get("exit_price") is not None
+                            # A carried position earns from the open. Otherwise start in the
+                            # first fill's own minute, which may be the last candle there is.
+                            if carried.quantity:
+                                start = first_trade_time.replace(
+                                    hour=9, minute=15, second=0, microsecond=0
                                 )
-
-                                if not has_data_points and not is_closed_position:
-                                    # Skip only if no data points AND position is still open
-                                    logger.warning(
-                                        f"No data points found for open position window from {start} to {end}"
-                                    )
-                                    continue
-
-                                # Calculate mark-to-market PnL for this window (only if we have data points)
-                                if has_data_points:
-                                    if window["action"] == "BUY":
-                                        position_pnl = (
-                                            df_hist.loc[mask, f"{symbol}_price"] - window["price"]
-                                        ) * window["qty"]
-                                        df_hist.loc[mask, f"{symbol}_pnl"] += position_pnl
-                                    else:  # SELL
-                                        position_pnl = (
-                                            window["price"] - df_hist.loc[mask, f"{symbol}_price"]
-                                        ) * window["qty"]
-                                        df_hist.loc[mask, f"{symbol}_pnl"] += position_pnl
-
-                                # Calculate realized PnL for closed positions using actual entry/exit prices
-                                # This works even for sub-minute trades without historical data points
-                                if is_closed_position:
-                                    if window["action"] == "BUY":
-                                        realized = (
-                                            window["exit_price"] - window["price"]
-                                        ) * window["qty"]
-                                    else:  # SELL
-                                        realized = (
-                                            window["price"] - window["exit_price"]
-                                        ) * window["qty"]
-
-                                    cumulative_realized_pnl += realized
-                                    logger.info(
-                                        f"Closed {window['action']} position: entry={window['price']}, exit={window['exit_price']}, "
-                                        f"qty={window['qty']}, realized PnL={realized}"
-                                        f"{' (sub-minute trade)' if not has_data_points else ''}"
-                                    )
-
-                                # After a position is closed, set the cumulative realized PnL for all future timestamps
-                                # IMPORTANT: Always update even when cumulative is 0 (e.g., when +225 and -225 cancel out)
-                                # Otherwise the previous non-zero value remains in the dataframe
-                                if window["end_time"] is not None:
-                                    future_mask = df_hist.index > window["end_time"]
-                                    if future_mask.any():
-                                        df_hist.loc[future_mask, f"{symbol}_pnl"] = (
-                                            cumulative_realized_pnl
-                                        )
-                                    elif cumulative_realized_pnl != 0:
-                                        # Edge case: trade closed at/after last candle (e.g., near market close)
-                                        # Add realized PnL to the last available candle (only if non-zero)
-                                        if len(df_hist) > 0:
-                                            last_idx = df_hist.index[-1]
-                                            df_hist.loc[last_idx, f"{symbol}_pnl"] = (
-                                                cumulative_realized_pnl
-                                            )
-                                            logger.info(
-                                                f"Sub-minute trade near market close: added realized PnL to last candle {last_idx}"
-                                            )
-
-                                logger.info(
-                                    f"Position window for {symbol}: {window['action']} {window['qty']} @ {window['price']}, "
-                                    f"from {start.strftime('%H:%M:%S') if start else 'None'} "
-                                    f"to {end.strftime('%H:%M:%S') if end else 'current'}"
-                                    f"{' (no historical data in window)' if not has_data_points else ''}"
-                                )
+                                has_carryforward_positions = True
+                            else:
+                                start = first_trade_time.replace(second=0, microsecond=0)
+                            df_hist = df_hist[df_hist.index >= start]
+                            df_hist = df_hist[df_hist.index <= current_time].sort_index()
+                            df_hist = df_hist[["close"]].astype(float)
+                            df_hist[pnl_col] = pnl_curve(df_hist["close"], fills, carried)
 
                             # Add to portfolio
                             if portfolio_pnl is None:
-                                portfolio_pnl = df_hist[[f"{symbol}_pnl"]].copy()
+                                portfolio_pnl = df_hist[[pnl_col]].copy()
                             else:
                                 portfolio_pnl = portfolio_pnl.join(
-                                    df_hist[[f"{symbol}_pnl"]], how="outer"
+                                    df_hist[[pnl_col]], how="outer"
                                 )
 
                             logger.info(f"Added PnL for {symbol}: {len(df_hist)} data points")
@@ -643,19 +506,12 @@ def get_pnl_data():
 
         # Process carry-forward positions (open positions from previous days not in today's trades,
         # and positions opened previously but closed today via exit-only trades)
-        has_carryforward_positions = False
-
         if current_positions:
             ist = pytz.timezone("Asia/Kolkata")
 
             for pos_key, pos_data in current_positions.items():
-                parts = pos_key.rsplit("_", 1)
-                if len(parts) != 2:
-                    logger.warning(f"Could not parse position key: {pos_key}")
-                    continue
-
-                symbol, exchange = parts
-                pnl_col = f"{symbol}_pnl"
+                symbol, exchange, _product = pos_key
+                pnl_col = f"{'_'.join(pos_key)}_pnl"
                 qty = pos_data["quantity"]
                 avg_price = pos_data["average_price"]
                 position_pnl_value = pos_data["pnl"]
@@ -870,13 +726,8 @@ def get_pnl_data():
 
             # Process each position and get its historical data
             for pos_key, pos_data in current_positions.items():
-                # Extract symbol and exchange from the key
-                parts = pos_key.rsplit("_", 1)
-                if len(parts) == 2:
-                    symbol, exchange = parts
-                else:
-                    logger.warning(f"Could not parse position key: {pos_key}")
-                    continue
+                symbol, exchange, _product = pos_key
+                pnl_col = f"{'_'.join(pos_key)}_pnl"
 
                 qty = pos_data["quantity"]
                 avg_price = pos_data["average_price"]
@@ -929,20 +780,20 @@ def get_pnl_data():
                             # Calculate MTM PnL for this position
                             # For positions, we use the average price from the position data
                             if qty > 0:  # Long position
-                                df_hist[f"{symbol}_pnl"] = (
+                                df_hist[pnl_col] = (
                                     df_hist[f"{symbol}_price"] - avg_price
                                 ) * qty
                             else:  # Short position
-                                df_hist[f"{symbol}_pnl"] = (
+                                df_hist[pnl_col] = (
                                     avg_price - df_hist[f"{symbol}_price"]
                                 ) * abs(qty)
 
                             # Combine into portfolio
                             if portfolio_pnl is None:
-                                portfolio_pnl = df_hist[[f"{symbol}_pnl"]].copy()
+                                portfolio_pnl = df_hist[[pnl_col]].copy()
                             else:
                                 portfolio_pnl = portfolio_pnl.join(
-                                    df_hist[[f"{symbol}_pnl"]], how="outer"
+                                    df_hist[[pnl_col]], how="outer"
                                 )
 
                             logger.info(

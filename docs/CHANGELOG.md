@@ -47,6 +47,12 @@ below that point to them have no file here.
   come back as a success with every price zero.
 - **Historify** dates daily, weekly and monthly candles correctly when the computer
   is set to Indian time. They were 5 hours 30 minutes early.
+- **P&L Tracker** counts the open part of a position after a partial exit, a position
+  turned round in one order, and a carried position you partly exit. MIS and NRML in
+  one symbol are no longer merged. Buying 100 at 100 and selling 50 at 110 used to
+  show 500 with the price at 120; it is 1,500.
+- **Order status** gives the average price of an order filled in parts, not the price
+  of its first fill.
 - **Server settings** on Profile show what you saved after a refresh, not the value from
   before the restart.
 - Kotak's live feed reconnects without a warning about a missing method.

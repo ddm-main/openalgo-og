@@ -8,7 +8,7 @@
     {
       "measurement": "position-keys-carry-product.keys_without_product",
       "target": 0,
-      "reason": "Position, trade and holding containers keyed without product (#2180); the known failure stays until PR 2181 lands, and the count may not grow meanwhile."
+      "reason": "Position, trade and holding containers keyed without product (#2180) merge two positions into one, so none may return."
     },
     {
       "measurement": "symbol-cache-load-invariant.entries_lost",
@@ -21,11 +21,6 @@
       "id": "symbol-cache-load-invariant",
       "issue": "#1778 (PR 1798 open)",
       "reason": "database/token_db_enhanced.py _build_snapshot still fills primary (snap.symbols) and by_token keyed by token alone, so 6 of 12 rows sharing tokens are lost from both, and BrokerSymbolCache.get_symbol_data looks a row up by token alone."
-    },
-    {
-      "id": "position-keys-carry-product",
-      "issue": "#2180 (PR 2181 open)",
-      "reason": "blueprints/pnltracker.py get_pnl_data groups trades (line 371) and current positions (line 267) by symbol and exchange without product, so a carried NRML position and an MIS round trip on one contract merge."
     },
     {
       "id": "ltp-age-limit",
