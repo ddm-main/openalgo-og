@@ -148,7 +148,7 @@ curl -X POST http://127.0.0.1:5000/api/v1/optionsorder \
 | quantity | Order quantity | Mandatory | - |
 | pricetype | Price type: MARKET, LIMIT, SL, SL-M | Optional | MARKET |
 | product | Product type: MIS or NRML | Optional | MIS |
-| splitsize | Split order into chunks (0 = no split) | Optional | 0 |
+| splitsize | Split order into chunks (0 = no split); a whole number of lots | Optional | 0 |
 | price | Limit price (for LIMIT orders) | Optional | 0 |
 | trigger_price | Trigger price (for SL orders) | Optional | 0 |
 

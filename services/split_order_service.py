@@ -7,6 +7,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from database.auth_db import get_auth_token_broker
 from database.settings_db import get_analyze_mode
 from events import AnalyzerErrorEvent, OrderFailedEvent, SplitCompletedEvent
+from services.split_lots import whole_lot_refusal
 from utils.broker_backpressure import BrokerBusyError
 from utils.constants import (
     REQUIRED_ORDER_FIELDS,
@@ -204,10 +205,18 @@ def split_order_with_auth(
         num_full_orders = total_quantity // split_size
         remaining_qty = total_quantity % split_size
 
-        # Check if total number of orders exceeds limit
+        # Refuse too many orders, or orders of part of a lot, before any is sent
         total_orders = num_full_orders + (1 if remaining_qty > 0 else 0)
         if total_orders > MAX_ORDERS:
             error_message = f"Total number of orders would exceed maximum limit of {MAX_ORDERS}"
+        else:
+            error_message = whole_lot_refusal(
+                split_data.get("symbol", ""),
+                split_data.get("exchange", ""),
+                total_quantity,
+                split_size,
+            )
+        if error_message is not None:
             if get_analyze_mode():
                 return False, emit_analyzer_error(original_data, error_message), 400
             error_response = {"status": "error", "message": error_message}

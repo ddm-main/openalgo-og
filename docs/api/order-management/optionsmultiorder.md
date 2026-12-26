@@ -169,7 +169,7 @@ curl -X POST http://127.0.0.1:5000/api/v1/optionsmultiorder \
 | expiry_date | Leg-specific expiry (for diagonal spreads) | Optional | Uses common expiry |
 | pricetype | Price type: MARKET, LIMIT, SL, SL-M | Optional | MARKET |
 | product | Product type: MIS, NRML | Optional | MIS |
-| splitsize | Split size for this leg | Optional | 0 |
+| splitsize | Split size for this leg; a whole number of lots | Optional | 0 |
 
 ## Response Fields
 

@@ -25,6 +25,7 @@ from services.option_symbol_service import (
 )
 from services.place_order_service import place_order
 from services.quotes_service import get_quotes
+from services.split_lots import whole_lot_refusal
 from utils.broker_backpressure import BrokerBusyError
 from utils.event_bus import bus
 from utils.logging import get_logger
@@ -406,6 +407,14 @@ def resolve_and_place_leg(
             total_split_orders = num_full_orders + (1 if remaining_qty > 0 else 0)
 
             if total_split_orders > MAX_SPLIT_ORDERS_PER_LEG:
+                refusal = (
+                    f"Split orders would exceed maximum limit of {MAX_SPLIT_ORDERS_PER_LEG} per leg"
+                )
+            else:
+                refusal = whole_lot_refusal(
+                    resolved_symbol, resolved_exchange, total_quantity, splitsize
+                )
+            if refusal is not None:
                 return {
                     "leg": leg_index + 1,
                     "symbol": resolved_symbol,
@@ -415,7 +424,7 @@ def resolve_and_place_leg(
                     "option_type": leg_data.get("option_type", "").upper(),
                     "action": leg_data.get("action", "").upper(),
                     "status": "error",
-                    "message": f"Split orders would exceed maximum limit of {MAX_SPLIT_ORDERS_PER_LEG} per leg",
+                    "message": refusal,
                 }
 
             logger.info(
@@ -581,6 +590,32 @@ def resolve_and_place_leg(
         }
 
 
+def split_leg_refusal(
+    legs: list[dict[str, Any]],
+    common_data: dict[str, Any],
+    api_key: str,
+    underlying_ltp: float | None,
+) -> str | None:
+    """Why the legs' split sizes must not be sent, or None.
+
+    Asked before the first leg goes out, because refusing one leg after another
+    has filled leaves the trader with half a strategy.
+    """
+    for number, leg in enumerate(legs, start=1):
+        split_size = leg.get("splitsize", 0) or 0
+        if split_size <= 0:
+            continue
+        resolved, answer, _status = resolve_leg_symbol(leg, common_data, api_key, underlying_ltp)
+        if not resolved:
+            continue  # placing the leg reports why it has no symbol
+        refusal = whole_lot_refusal(
+            answer["symbol"], answer["exchange"], int(leg.get("quantity", 0)), split_size
+        )
+        if refusal is not None:
+            return f"Leg {number}: {refusal} No leg was sent."
+    return None
+
+
 def process_multiorder_with_auth(
     multiorder_data: dict[str, Any],
     auth_token: str,
@@ -621,6 +656,12 @@ def process_multiorder_with_auth(
             logger.info(f"Using single LTP fetch for all legs: {underlying_ltp}")
         else:
             logger.warning(f"Failed to fetch underlying LTP: {error_msg}. Will retry per leg.")
+
+    refusal = split_leg_refusal(legs, common_data, api_key, underlying_ltp)
+    if refusal is not None:
+        if get_analyze_mode():
+            return False, emit_analyzer_error(original_data, refusal), 400
+        return False, {"status": "error", "message": refusal}, 400
 
     # Check if any leg has splitsize > 0 (requires delay between orders)
     has_split_orders = any(leg.get("splitsize", 0) > 0 for _, leg in buy_legs + sell_legs)

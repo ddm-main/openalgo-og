@@ -19,6 +19,7 @@ from database.settings_db import get_analyze_mode
 from events import AnalyzerErrorEvent, OptionsOrderCompletedEvent
 from services.option_symbol_service import get_option_symbol
 from services.place_order_service import place_order
+from services.split_lots import whole_lot_refusal
 from utils.broker_backpressure import BrokerBusyError
 from utils.event_bus import bus
 from utils.logging import get_logger
@@ -245,6 +246,12 @@ def place_options_order(
                     },
                     400,
                 )
+
+            refusal = whole_lot_refusal(
+                resolved_symbol, resolved_exchange, total_quantity, splitsize
+            )
+            if refusal is not None:
+                return False, {"status": "error", "message": refusal}, 400
 
             logger.info(
                 f"Split order requested: total_qty={total_quantity}, splitsize={splitsize}, "

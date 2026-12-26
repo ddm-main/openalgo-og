@@ -7,6 +7,7 @@
 
 import math
 import re
+from decimal import Decimal
 
 from utils.logging import get_logger
 
@@ -151,7 +152,7 @@ def round_to_tick_size(price: float, tick_size: float = None) -> float:
         tick_size: The tick size for the instrument (from database)
 
     Returns:
-        float: Price rounded to nearest tick size, or 2 decimal places if no tick size
+        float: The nearest multiple of the tick size, or 2 decimal places if no tick size
 
     Example:
         >>> round_to_tick_size(102.0111, 0.05)  # Returns 102.0
@@ -165,8 +166,9 @@ def round_to_tick_size(price: float, tick_size: float = None) -> float:
     # Round to nearest tick size
     rounded = round(price / tick_size) * tick_size
 
-    # Ensure 2 decimal places for display
-    return round(rounded, 2)
+    # Clear the binary remainder at the tick's own precision: currency ticks go below a paisa
+    exponent = Decimal(str(tick_size)).normalize().as_tuple().exponent
+    return round(rounded, max(2, -int(exponent)))
 
 
 def calculate_protected_price(
