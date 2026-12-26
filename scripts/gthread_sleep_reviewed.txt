@@ -26,3 +26,4 @@ services/agent/live_turns.py::LiveTurn.frames_from  # benign: a page following a
 
 # --- Short bounded waits on a request thread -------------------------------
 services/openscript_commands.py::_across_processes  # benign: polls a non-blocking lock on the OpenScript command file every 10 ms for at most 2 s, holding no other lock; a change holds it for milliseconds, so a Stop waits only behind another process's change
+services/backup/archive.py::_copy_duckdb  # benign: runs only on the Backup and DailyBackup threads' child process and the backup command, never on a request; it waits at most _DUCKDB_WAIT_S for Historify to finish writing
