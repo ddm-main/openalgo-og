@@ -9,9 +9,8 @@ rolling windows (broker-api-docs/upstox-api-docs/04-rate-limits.md):
     Standard APIs          50 req/sec    500 req/min    2000 req/30min
     (holdings, positions, funds, historical candles, quotes, margin, ...)
 
-That is Dhan's shape (independent per-category budgets) and Flattrade's shape
-(a rolling window per published ceiling) at the same time, so this module is
-both: a limiter per category, each holding a deque of reserved slots and each
+Independent per-category budgets (Dhan's shape) and a rolling window per
+published ceiling apply at the same time, so this module is both: a limiter per category, each holding a deque of reserved slots and each
 honouring all three of its windows at once.
 
 Payout and Apply-IPO carry their own, much tighter tables (Payout Request is
@@ -27,8 +26,8 @@ straight through the order cap the moment cancel_all_orders_api loops.
 
 Why three windows and not the lowest average: 2000 requests per 1800 seconds
 averages ~1.1 req/sec. Collapsing the windows into that average is exactly the
-mistake that made Flattrade's history fetch take ~25s for 45 symbols (issue
-#1663) -- it forbids bursting entirely, when Upstox is happy to serve a burst
+mistake that made another broker's history fetch take ~25s for 45 symbols
+(issue #1663) -- it forbids bursting entirely, when Upstox is happy to serve a burst
 at the per-second cap so long as the longer budgets are respected. Reserving
 the latest slot that satisfies all three windows permits the burst and still
 holds the sustained rate down.
@@ -259,7 +258,7 @@ class SlidingWindowLimiter:
 # skew between our time.time() and however Upstox aligns its own bucket
 # boundaries actually matters: a burst landing either side of a second
 # boundary can be counted twice against one bucket. Fyers paces 8 against 10
-# for the same reason; Flattrade 38 against 40.
+# for the same reason.
 #
 # The minute and 30-minute windows get 5%. They are long enough that clock
 # skew is noise, and they are the windows that bound sustained throughput --

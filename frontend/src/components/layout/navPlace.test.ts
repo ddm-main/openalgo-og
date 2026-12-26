@@ -135,7 +135,6 @@ describe('pageHeading', () => {
     ['/broker', 'Select Broker'],
     ['/broker/config', 'Broker Configuration'],
     ['/broker/zerodha/totp', 'OpenAlgo'],
-    ['/broker/samco/auth', 'OpenAlgo'],
     ['/zerodha/auth', 'OpenAlgo'],
     ['/dashboard', 'Trading Dashboard'],
     ['/positions', 'Positions'],

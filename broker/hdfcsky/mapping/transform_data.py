@@ -1,4 +1,4 @@
-# Mapping OpenAlgo API Request https://openalgo.in/docs
+# Mapping OpenAlgo API Request
 # Mapping HDFC Sky Trading Parameters (developer.hdfcsky.com)
 #
 # HDFC Sky's vocabulary is very close to OpenAlgo's -- the only real
@@ -212,7 +212,7 @@ def _resolve_token(symbol, exchange):
 # HDFC Sky rejects market-type orders placed through a merchant/API key
 # ("algo orders from merchant can only of Limit type", HTTP 403). Convert them
 # to their limit equivalents with a Market-Price-Protection buffer, matching the
-# Flattrade/Dhan approach (utils/mpp_slab.py):
+# Dhan approach (utils/mpp_slab.py):
 #   MARKET -> LIMIT  (buffer off the live LTP)
 #   SL-M   -> SL     (buffer off the user's trigger price; keeps the trigger)
 _MARKET_PRICETYPES = {"MARKET", "SL-M"}

@@ -209,7 +209,6 @@ do_setup() {
     echo "  your broker's keys. The page shows the redirect URL to register in"
     echo "  your broker's developer console."
     echo ""
-    echo "  Documentation: https://docs.openalgo.in"
     echo ""
 
     # Try to open .env in editor (non-blocking)
@@ -484,9 +483,6 @@ do_help() {
     echo "  - Database:   $OPENALGO_DIR/db/"
     echo "  - Strategies: $OPENALGO_DIR/strategies/"
     echo "  - Logs:       $OPENALGO_DIR/log/"
-    echo ""
-    echo "XTS Brokers (require market data credentials):"
-    echo "  fivepaisaxts, compositedge, ibulls, iifl, jainamxts, rmoney, wisdom"
     echo ""
 }
 

@@ -381,8 +381,8 @@ def test_every_foundation_module_imports_cleanly_without_importing_eventlet(tmp_
 def test_swept_guards_never_import_eventlet(tmp_path):
     """Importing every swept module leaves eventlet out of sys.modules.
 
-    Before the sweep, websocket_proxy.app_integration and the flattrade,
-    definedge, shoonya and zebu data modules imported eventlet.patcher just to
+    Before the sweep, websocket_proxy.app_integration and the
+    shoonya data module imported eventlet.patcher just to
     ask, which is what flipped every later guard under gthread.
     """
     modules = [name for name, _ in GUARDED_THREADING_ATTRS] + USE_ASYNC_MODULES

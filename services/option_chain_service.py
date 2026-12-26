@@ -512,7 +512,7 @@ def get_option_chain(
         # Step 8: Fetch live quotes for all options via multiquotes. Skipped when
         # with_quotes=False (e.g. the scalping ladder) — the structure is built from
         # cache/DB and live prices stream over the WebSocket feed, avoiding a slow
-        # per-strike broker multiquote (e.g. Flattrade throttles to 10 quotes/sec).
+        # per-strike broker multiquote (some brokers throttle quotes).
         quotes_map = {}
         quotes_response: dict = {}
         success = False

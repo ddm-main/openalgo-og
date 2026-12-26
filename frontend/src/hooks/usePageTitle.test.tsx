@@ -27,7 +27,6 @@ describe('usePageTitle', () => {
     ['/broker', 'Select Broker | OpenAlgo'],
     ['/broker/config', 'Broker Configuration | OpenAlgo'],
     ['/broker/zerodha/totp', 'OpenAlgo'],
-    ['/broker/samco/auth', 'OpenAlgo'],
     ['/zerodha/auth', 'OpenAlgo'],
     ['/dashboard', 'Dashboard | OpenAlgo'],
     ['/positions', 'Positions | OpenAlgo'],

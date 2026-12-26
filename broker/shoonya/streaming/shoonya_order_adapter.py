@@ -24,14 +24,13 @@ The doc also lists the order-update section under "/NorenWSTP" while its own
 Connect section gives wss://api.shoonya.com/NorenWSAPI/ — the market-data
 client uses NorenWSAPI, so this uses NorenWSAPI too.
 
-Like Definedge (the other Noren broker here), this opens its own connection
+This opens its own connection
 rather than multiplexing the market-data socket: BaseOrderUpdateAdapter owns
 its ws, and a dedicated session keeps order updates independent of
 market-data subscribe/reconnect churn.
 
 Credentials: accesstoken = get_auth_token(user_id) (Shoonya stores the Noren
-susertoken as the auth token — note this differs from Definedge, which keeps
-it as the *feed* token); uid/actid = the trading user id from the ":::"
+susertoken as the auth token, not as the feed token); uid/actid = the trading user id from the ":::"
 BROKER_API_KEY, the same resolution as
 broker/shoonya/streaming/shoonya_adapter.py::initialize.
 """

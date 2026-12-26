@@ -93,9 +93,9 @@ SENSITIVE_PATTERNS = [
     # Bearer header tokens, run first so the broader pattern below doesn't
     # leave the bearer suffix exposed when wrapped in quotes.
     #
-    # The value is not always a single word. Two brokers send a composite
-    # credential: tradejini uses "Bearer <api_key>:<access_token>" and aliceblue
-    # uses "Bearer <user_id> <session_id>". A [\w\-\.]+ value class stops at the
+    # The value is not always a single word. A broker may send a composite
+    # credential, such as "Bearer <api_key>:<access_token>" or
+    # "Bearer <user_id> <session_id>". A [\w\-\.]+ value class stops at the
     # separator, so it redacted the harmless half and left the real secret in
     # the log. Continue across ':' and single spaces between word characters.
     # That still stops at a quote, comma or brace, so it cannot swallow the rest

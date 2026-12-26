@@ -1,4 +1,4 @@
-# Mapping OpenAlgo API Request https://openalgo.in/docs
+# Mapping OpenAlgo API Request
 # Mapping Upstox Broking Parameters https://dhanhq.co/docs/v2/orders/
 
 import math
@@ -41,8 +41,8 @@ def _slm_protected_price(symbol, exchange, action, trigger_price):
     To place a stop that actually rests, SL-M is mapped to Dhan's STOP_LOSS
     (stop-limit) with a limit price offset MPP% beyond the trigger in the fill
     direction (SELL below the trigger, BUY above it) so it stays marketable once
-    triggered. This mirrors the shared MPP handling used by the other Noren/MPP
-    brokers (e.g. samco).
+    triggered. This mirrors the shared MPP handling in
+    utils/mpp_slab.py.
 
     The limit is snapped to the instrument's exchange tick in the beyond-trigger
     direction (SELL floors, BUY ceils) and forced at least one tick past the
@@ -54,7 +54,7 @@ def _slm_protected_price(symbol, exchange, action, trigger_price):
 
     # Tick size is fetched from the SymToken DB (populated by Dhan's master
     # contract, SEM_TICK_SIZE/100) via the cache-then-DB get_symbol_info helper —
-    # the same DB-backed source the flattrade/samco MPP paths use. Validate it is a
+    # the same DB-backed source the other MPP paths use. Validate it is a
     # finite, positive number (master-contract rows can coerce to NaN) and fail
     # closed if absent, rather than emit a 2-decimal guess Dhan would reject.
     symbol_info = get_symbol_info(symbol, exchange)

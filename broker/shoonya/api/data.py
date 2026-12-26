@@ -286,7 +286,7 @@ def get_api_response(endpoint, auth, method="POST", payload=None):
 def get_chart_api_response(endpoint, auth, method="POST", payload=None):
     """
     Chart data endpoints (EODChartData, TPSeries) take jKey embedded in the
-    form-urlencoded body (same pattern as Flattrade/Finvasia chart APIs). The
+    form-urlencoded body. The
     legacy /NorenWClientTP/ path is decommissioned post-OAuth and answers 502
     Bad Gateway, so callers must use the /NorenWClientAPI/ path.
     """
@@ -303,7 +303,7 @@ def get_chart_api_response(endpoint, auth, method="POST", payload=None):
         data["uid"] = api_key
 
     # Chart endpoints want jData=<json>&jKey=<token> form-urlencoded, NOT a
-    # Bearer header. This mirrors broker/flattrade/api/data.py:get_api_response.
+    # Bearer header.
     payload_str = "jData=" + _encode_jdata(data) + "&jKey=" + AUTH_TOKEN
 
     client = get_httpx_client()
@@ -400,7 +400,7 @@ class BrokerData:
                   [{'symbol': 'SBIN', 'exchange': 'NSE', 'data': {...}}, ...]
         """
         try:
-            # Shoonya API uses NorenAPI (similar to Flattrade)
+            # Shoonya API uses NorenAPI
             # Rate limits: ~20 requests/second (conservative estimate)
             BATCH_SIZE = 20  # Process 40 symbols per batch
             RATE_LIMIT_DELAY = 1.0  # 1 second delay between batches
@@ -1271,7 +1271,6 @@ class BrokerData:
                 # EODChartData stamps each daily bar at 00:00:00 UTC of the
                 # trade date, so today's synthetic bar has to use the same
                 # convention or it lands 5.5 hours before the previous close.
-                # Matches flattrade/tradesmart/zebu.
                 utc_today = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
                 today_ts = int((utc_today + timedelta(hours=5, minutes=30)).timestamp())
 

@@ -377,11 +377,11 @@ describe('Broker Configuration', () => {
 const MULTIPART_KEY: BrokerKeyField = {
   key: 'api_key',
   label: 'User Key, User ID and Client Code',
-  hint: 'The User Key and User ID of your 5paisa app and your client code.',
+  hint: 'The User Key and User ID of your broker app and your client code.',
   parts: [
-    { label: 'User Key', hint: 'The User Key of your 5paisa Xstream API app.' },
-    { label: 'User ID', hint: 'The User ID of your 5paisa Xstream API app.' },
-    { label: 'Client Code', hint: 'Your 5paisa client code, shown in the profile menu.' },
+    { label: 'User Key', hint: 'The User Key of your broker API app.' },
+    { label: 'User ID', hint: 'The User ID of your broker API app.' },
+    { label: 'Client Code', hint: 'Your client code, shown in the profile menu.' },
   ],
   secret: false,
   required: true,
@@ -390,7 +390,7 @@ const MULTIPART_KEY: BrokerKeyField = {
 const ENCRYPTION_KEY: BrokerKeyField = {
   key: 'api_secret',
   label: 'Encryption Key',
-  hint: 'The encryption key of your 5paisa app.',
+  hint: 'The encryption key of your broker app.',
   secret: true,
   required: true,
   saved: null,

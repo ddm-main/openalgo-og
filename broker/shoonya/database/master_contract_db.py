@@ -1007,9 +1007,8 @@ def master_contract_download():
     """
     logger.info("Downloading shoonya Master Contract")
 
-    # A Shoonya-only folder: Zebu and TradeSmart are also Noren brokers whose
-    # files have the same names (NSE_symbols.txt, ...), and the cleanup removes
-    # every .txt, so sharing tmp/ would delete or overwrite their files.
+    # A Shoonya-only folder: the cleanup removes every .txt in it, so sharing
+    # tmp/ would delete another download's files.
     output_path = os.path.join("tmp", "shoonya")
     try:
         # Download and process every segment before touching the stored

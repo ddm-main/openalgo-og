@@ -2,7 +2,7 @@
 
 Covers the pure normalization layer of every broker order-update adapter —
 sample payloads are taken from each broker's API documentation
-(broker-api-docs/) — plus the Nubra protobuf wire decoder, the
+(broker-api-docs/) — plus the
 to_openalgo_symbol helper, and the postback normalizers. No sockets are
 opened: normalize() and the maps are exercised directly.
 """
@@ -227,7 +227,7 @@ def test_upstox_ignores_position_updates():
 
 
 # ---------------------------------------------------------------------------
-# AliceBlue / Definedge — Noren om frames (10-webhooks.md / 11-order-update.md)
+# Shoonya: Noren om frames
 # ---------------------------------------------------------------------------
 
 
@@ -269,16 +269,12 @@ def test_noren_connect_frame_carries_accesstoken_not_usertoken():
         assert ":::" not in json.dumps(frame), name
 
 
-def test_noren_ack_subscribes_except_tradesmart():
+def test_noren_ack_subscribes():
     for name, adapter, uid in _noren_adapters():
         ws = _FakeWs()
         adapter._ws = ws
         assert adapter.normalize(json.dumps({"t": "ak", "s": "OK"})) is None, name
-        if name == "tradesmart":
-            # Doc task table: order updates are "automatic", no request frame.
-            assert ws.sent == [], name
-        else:
-            assert ws.sent == [{"t": "o", "actid": uid}], name
+        assert ws.sent == [{"t": "o", "actid": uid}], name
         assert not ws.closed, name
 
 
@@ -302,7 +298,7 @@ def test_noren_ack_without_socket_is_survivable():
 
 def test_noren_ignores_non_order_frames():
     # hk (heartbeat ack), ok/uok (subscribe acks), tf/df (market data) and the
-    # TradeSmart-only am/rm/ms feeds must all produce no order event.
+    # am/rm/ms feeds must all produce no order event.
     for name, adapter, _uid in _noren_adapters():
         for frame in ("hk", "ok", "uok", "tk", "tf", "dk", "df", "am", "rm", "ms"):
             assert adapter.normalize(json.dumps({"t": frame})) is None, (name, frame)

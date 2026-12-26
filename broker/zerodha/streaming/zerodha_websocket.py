@@ -5,7 +5,7 @@ logger = get_logger(__name__)
 """
 Enhanced Zerodha WebSocket client with improved stability for handling 1800+ symbols.
 
-Uses sync websocket-client (same as Flattrade/Angel/Dhan) to avoid asyncio event loop
+Uses sync websocket-client (same as Angel and Dhan) to avoid asyncio event loop
 conflicts with eventlet in gunicorn+eventlet deployments.
 
 Implements:

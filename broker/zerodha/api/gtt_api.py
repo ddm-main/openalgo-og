@@ -65,7 +65,7 @@ def _apply_mpp_if_market(data, last_price):
     """Convert MARKET pricetype → MPP-protected LIMIT.
 
     Kite GTT only accepts ``order_type=LIMIT`` (see Kite Connect v3 GTT docs),
-    so when the user requests MARKET we mirror the flattrade/shoonya pattern:
+    so when the user requests MARKET we mirror the shoonya pattern:
     fetch tick_size, compute a Market-Price-Protection buffer around the
     relevant base price, override the limit fields, and force pricetype=LIMIT.
 

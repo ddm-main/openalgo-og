@@ -1,10 +1,8 @@
 """Broker pacers in brokers_a bound their waits under gthread, and only there.
 
-Six plugins pace their REST calls with a shared, module-level queue: AliceBlue
-(1800 reads per 15 minutes), Flattrade (per-second and per-minute windows for
-data and for orders), Dhan (quotes one a second), Fyers (one clock for every
-call), Angel (quote and history clocks plus a penalty push-out) and Definedge
-(one clock per host, shared with order placement). Each books the next slot
+Three plugins pace their REST calls with a shared, module-level queue: Dhan
+(quotes one a second), Fyers (one clock for every call) and Angel (quote and
+history clocks plus a penalty push-out). Each books the next slot
 and makes the caller sleep until it arrives, however far away that is.
 
 Under eventlet a sleeping caller is a parked greenlet. Under the gthread
@@ -184,19 +182,13 @@ def test_under_gthread_a_near_slot_is_still_just_paced(name, gthread, monkeypatc
     module, call, booked, _far = PACERS[name](monkeypatch)
     _record_sleeps(monkeypatch, module)
     # Undo the preload: the next slot is now at most one interval away.
-    if name == "aliceblue":
-        module.reset()
-    elif name.startswith("flattrade"):
-        call.__self__._reserved.clear()  # the limiter behind the bound acquire()
-    elif name == "dhan":
+    if name == "dhan":
         monkeypatch.setitem(module._last_api_call_time, "quote", time.time())
     elif name == "fyers":
         module.reset()  # the far test's booked slot sits in its category too
         monkeypatch.setattr(module, "_last_call_time", time.time())
     elif name == "angel":
         monkeypatch.setitem(module._last_call_ts, "history", time.time())
-    elif name == "definedge":
-        monkeypatch.setattr(module, "_last_call_time", {"trade": time.time()})
     call()  # does not raise
 
 

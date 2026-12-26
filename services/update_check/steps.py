@@ -1,7 +1,6 @@
-"""How to update this install, step by step, as the upgrade guide gives it.
+"""How to update this install, step by step.
 
-The steps follow the upgrade guide on the documentation site
-(``UPGRADE_GUIDE``), shortened to what each kind of install runs. Each
+Each kind of install gets only the commands it runs. Each
 command stands alone on its line, so it works the same in a Unix shell, in
 Command Prompt and in Windows PowerShell.
 """
@@ -12,8 +11,6 @@ import sys
 from dataclasses import dataclass
 
 from utils.install_kind import InstallKind
-
-UPGRADE_GUIDE = "https://docs.openalgo.in/installation-guidelines/getting-started/upgrade"
 
 
 @dataclass(frozen=True)

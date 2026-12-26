@@ -101,8 +101,6 @@ def test_module_sleep_refuses_a_module_that_does_not_import_time(module_sleep):
 
 
 SHARED_SLEEP_FAKE = re.compile(r"\btime,\s*[\"']sleep[\"']|[\"'](?:[\w.]+\.)?time\.sleep[\"']")
-#: Its process-wide fake goes with the change that open pull request #2895 makes there.
-NOT_YET = {"test_flattrade_issue_1806.py"}
 
 
 def test_no_other_test_fakes_the_shared_sleep():
@@ -110,8 +108,6 @@ def test_no_other_test_fakes_the_shared_sleep():
     found = sorted(
         str(path.relative_to(here.parent))
         for path in here.parent.rglob("test_*.py")
-        if path != here
-        and path.name not in NOT_YET
-        and SHARED_SLEEP_FAKE.search(path.read_text(encoding="utf-8"))
+        if path != here and SHARED_SLEEP_FAKE.search(path.read_text(encoding="utf-8"))
     )
     assert found == [], f"fake sleep with the module_sleep fixture: {found}"

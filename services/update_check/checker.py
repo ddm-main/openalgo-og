@@ -25,7 +25,7 @@ import httpx
 
 from services.update_check import notices
 from services.update_check.release import Release, is_newer, parse_version, release_from_payload
-from services.update_check.steps import INSTALL_LABELS, UPGRADE_GUIDE, steps_for
+from services.update_check.steps import INSTALL_LABELS, steps_for
 from utils.httpx_client import get_httpx_client
 from utils.install_kind import install_kind
 from utils.logging import get_logger
@@ -105,7 +105,6 @@ def _describe(release: Release) -> dict[str, Any]:
         "highlights": list(release.highlights),
         "install": {"kind": kind, "label": INSTALL_LABELS[kind]},
         "steps": [{"text": step.text, "commands": list(step.commands)} for step in steps_for(kind)],
-        "guide_url": UPGRADE_GUIDE,
     }
 
 

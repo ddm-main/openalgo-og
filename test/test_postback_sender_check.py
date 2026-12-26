@@ -5,7 +5,7 @@ session. An accepted postback is published as a live ``OrderUpdateEvent``,
 which the strategy engine applies to its orders by broker order id and which
 can fire an order-placing Flow workflow. The only gate used to be that the
 broker in the URL was the one logged in, and only Zerodha's payload carries a
-signature. For Dhan, Fyers, Upstox, Angel and AliceBlue anybody who could
+signature. For Dhan, Fyers, Upstox and Angel anybody who could
 reach the server could post a fill that never happened.
 
 Those five are refused now, before anything is read; their updates come

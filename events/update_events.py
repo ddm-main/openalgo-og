@@ -23,7 +23,6 @@ class ReleaseAvailableEvent(Event):
         highlights: The first few points of its release notes, as plain text.
         install: How this copy was installed, in the trader's words.
         steps: How to update it, one line per step with its commands.
-        guide: The upgrade guide on the documentation site.
     """
 
     topic: str = RELEASE_TOPIC
@@ -34,4 +33,3 @@ class ReleaseAvailableEvent(Event):
     highlights: tuple[str, ...] = ()
     install: str = ""
     steps: tuple[str, ...] = ()
-    guide: str = ""

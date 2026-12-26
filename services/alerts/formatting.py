@@ -197,8 +197,6 @@ def release_message(release: dict[str, Any]) -> AlertMessage:
         )
     if release.get("url"):
         lines.append(f"Release notes: {release['url']}")
-    if release.get("guide"):
-        lines.append(f"Upgrade guide: {release['guide']}")
     return AlertMessage(title=RELEASE_TITLE, lines=tuple(lines))
 
 

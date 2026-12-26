@@ -53,7 +53,7 @@ TIME = "time"
 _TIME_KEYS = {"time", "timestamp", "date", "datetime", "ts", "day", "month", "period", "quarter"}
 _ISO_DATE = re.compile(r"^\d{4}-\d{2}(?:-\d{2})?(?:[ T]\d{2}:\d{2}(?::\d{2})?.*)?$")
 #: Order and trade books carry the broker's own clock, such as AngelOne's
-#: ``17-Dec-2025 10:54:03`` or Flattrade's ``09:41:01 17-12-2025``, in IST.
+#: ``17-Dec-2025 10:54:03`` or Shoonya's ``09:41:01 17-12-2025``, in IST.
 _BOOK_TIMES = ("%d-%b-%Y %H:%M:%S", "%H:%M:%S %d-%m-%Y", "%d-%m-%Y %H:%M:%S")
 #: A month or a quarter as filings and shareholding patterns name it: ``Mar 2026``.
 _MONTHS = ("%b %Y", "%b-%Y", "%B %Y")

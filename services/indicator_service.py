@@ -31,7 +31,7 @@ logger = get_logger(__name__)
 #
 # Broker data APIs are rate limited far more tightly than a node-graph makes
 # obvious: Dhan allows 5 req/s on history and only 1 req/s on quotes (error
-# 805 on breach), Flattrade 10 req/s, some Zerodha paths 1 req/s, and
+# 805 on breach), some Zerodha paths 1 req/s, and
 # services/history_service.py serializes every broker history call behind a
 # process-wide ~350ms gate. A single strategy asking for RSI + SMA + ATR +
 # previous-day levels on one symbol would otherwise issue four *identical*

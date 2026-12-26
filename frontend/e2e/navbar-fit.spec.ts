@@ -43,7 +43,6 @@ const UPDATE_STATUS = {
       highlights: [],
       install: { kind: 'git', label: 'Git checkout' },
       steps: [],
-      guide_url: 'https://docs.openalgo.in/installation-guidelines/getting-started/upgrade',
     },
   },
 }

@@ -219,7 +219,7 @@ class UpstoxWebSocketClient:
         while self.running:
             if self._dial_current_socket:
                 try:
-                    # Enable keepalive pings (same as Dhan/Flattrade which work reliably).
+                    # Enable keepalive pings (same as Dhan, which works reliably).
                     # websocket-client needs explicit pings to keep the connection alive,
                     # unlike the async websockets library which has internal keepalive.
                     self.ws.run_forever(

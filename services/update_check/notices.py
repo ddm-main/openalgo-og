@@ -23,7 +23,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from events.update_events import ReleaseAvailableEvent
 from services.update_check.release import Release, Version, format_version, parse_version
-from services.update_check.steps import INSTALL_LABELS, UPGRADE_GUIDE, step_lines, steps_for
+from services.update_check.steps import INSTALL_LABELS, step_lines, steps_for
 from utils.db_sessions import session_cleanup
 from utils.event_bus import bus
 from utils.install_kind import REPO_ROOT, install_kind
@@ -46,10 +46,9 @@ def log_once(release: Release, current: str) -> None:
             return
         _logged.add(release.version)
     logger.info(
-        "OpenAlgo %s is available; this install runs %s. How to update: %s",
+        "OpenAlgo %s is available; this install runs %s. The dashboard shows how to update.",
         release.label,
         current,
-        UPGRADE_GUIDE,
     )
 
 
@@ -89,7 +88,6 @@ def announce(release: Release, current: str) -> bool:
             highlights=release.highlights,
             install=INSTALL_LABELS[kind],
             steps=step_lines(steps_for(kind)),
-            guide=UPGRADE_GUIDE,
         )
     )
     return True

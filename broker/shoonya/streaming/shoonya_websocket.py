@@ -155,7 +155,7 @@ class ShoonyaWebSocket:
     PING_TIMEOUT = 10
     HEARTBEAT_JOIN_TIMEOUT = 3
 
-    # Market-data silence watchdog (issue #2075, same defect as Flattrade).
+    # Market-data silence watchdog (issue #2075).
     # A Noren session that keeps answering heartbeats while delivering no
     # ticks is indistinguishable from a healthy one on _last_message_time
     # alone, because every inbound frame stamps it - heartbeat acks included.

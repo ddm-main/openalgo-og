@@ -1,4 +1,4 @@
-# Mapping OpenAlgo API Request https://openalgo.in/docs
+# Mapping OpenAlgo API Request
 # Mapping Shoonya Broking Parameters https://shoonya.com/api-documentation
 
 import math

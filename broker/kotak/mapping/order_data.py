@@ -235,8 +235,7 @@ def transform_tradebook_data(tradebook_data):
             # under one order. Emitted under OpenAlgo's own established key
             # "tradeid" (no underscore) - the documented tradebook contract
             # (docs/prompt/flow-import-format.md) and existing consumers
-            # (services/telegram_bot_service*.py, broker/groww's own
-            # adapter) already expect that exact key.
+            # (services/telegram_bot_service*.py) already expect that exact key.
             "tradeid": trade.get("flId", ""),
             "timestamp": trade.get("exTm", ""),
             "order_tag": trade.get("GuiOrdId", ""),

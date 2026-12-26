@@ -196,7 +196,7 @@ def test_the_same_token_on_two_exchanges_keeps_both_rows(shoonya, monkeypatch):
 
 
 def test_files_stay_out_of_the_shared_tmp_folder(shoonya, tmp_path):
-    """Zebu and TradeSmart write files with the same names into tmp/."""
+    """Another download may write files with the same names into tmp/."""
     (tmp_path / "tmp").mkdir()
     other = tmp_path / "tmp" / "NSE_symbols.txt"
     other.write_text("another broker's file")

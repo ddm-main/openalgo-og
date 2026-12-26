@@ -56,7 +56,6 @@ def alert_for(event: Event) -> AlertRaisedEvent | None:
                 "highlights": list(event.highlights),
                 "install": event.install,
                 "steps": list(event.steps),
-                "guide": event.guide,
             },
             category=category,
             source_topic=event.topic,

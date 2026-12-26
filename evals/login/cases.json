@@ -383,11 +383,7 @@
     "given": {
       "layouts": {
         "dhan": "client_id:::api_key",
-        "flattrade": "client_id:::api_key",
-        "fivepaisa": "User_Key:::User_ID:::client_id",
-        "shoonya": "userid:::client_id",
-        "tradesmart": "userid:::app_key",
-        "zebu": "userid:::client_id"
+        "shoonya": "userid:::client_id"
       },
       "malformed": {
         "no separator": "evalsplainkey",

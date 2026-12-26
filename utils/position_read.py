@@ -100,7 +100,7 @@ MESSAGE_FIELDS = (
 # position book is [], and a flat account's Positions page could not render
 # the error envelope if it were not.
 #
-# The Noren family (Flattrade, Shoonya, Zebu, TradeSmart) answers an empty book
+# Shoonya (a Noren broker) answers an empty book
 # with {"stat": "Not_Ok", "emsg": "no data"}. The others are listed because
 # nothing yet shows which shape their empty book takes, and refusing every
 # entry from a flat account on a guess would be the wrong trade. Remove one

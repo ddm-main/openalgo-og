@@ -181,7 +181,7 @@ def _apply_mpp_if_market(data, last_price):
 
     Angel's GTT rule carries no ordertype: it always fires a LIMIT child order
     built from the rule's ``price``. So when the user asks for MARKET we mirror
-    the zerodha/flattrade pattern: fetch tick_size, compute a Market-Price-
+    the zerodha pattern: fetch tick_size, compute a Market-Price-
     Protection buffer around the relevant base price, override the limit
     fields, and force pricetype=LIMIT.
 

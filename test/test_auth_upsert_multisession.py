@@ -4,7 +4,7 @@ Covers issue #1591: a second device logging in (session resume) re-persists the
 SAME broker token via ``upsert_auth``. That must NOT tear down the shared broker
 WebSocket feed (ZeroMQ cache-invalidation + connection-pool cleanup), otherwise
 the already-connected first device loses its live stream (Shoonya) or the broker
-session is dropped on single-session Noren brokers (Flattrade).
+session is dropped on single-session Noren brokers.
 
 Only a genuine token change (real login, daily token rollover, logout/revoke)
 should trigger the teardown — preserving the #1394/#765/#851 behaviour.
@@ -80,14 +80,14 @@ def test_same_token_resume_preserves_feed(fresh_db, spy_teardown):
 
 def test_changed_token_tears_down(fresh_db, spy_teardown):
     """A genuinely new token (re-login / daily rollover) must tear down."""
-    auth_db.upsert_auth("rajandran", "tok-1", "flattrade")
+    auth_db.upsert_auth("rajandran", "tok-1", "shoonya")
     spy_teardown["publish"].clear()
     spy_teardown["cleanup"].clear()
 
-    auth_db.upsert_auth("rajandran", "tok-2", "flattrade")
+    auth_db.upsert_auth("rajandran", "tok-2", "shoonya")
 
     assert spy_teardown["publish"] == ["rajandran"]
-    assert spy_teardown["cleanup"] == [("rajandran", "flattrade")]
+    assert spy_teardown["cleanup"] == [("rajandran", "shoonya")]
 
 
 def test_changed_feed_token_tears_down(fresh_db, spy_teardown):

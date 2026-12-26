@@ -1,7 +1,4 @@
-"""
-Constants used throughout the application.
-Reference: https://docs.openalgo.in/api-documentation/v1/order-constants
-"""
+"""Constants used throughout the application."""
 
 # Exchange Types
 EXCHANGE_NSE = "NSE"  # NSE Equity

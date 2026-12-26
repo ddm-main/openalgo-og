@@ -2,9 +2,9 @@
 
 On Windows a read on the shared HTTP/2 connection can fail with
 ``httpx.ReadError: [WinError 10035]`` after the broker accepted the order.
-Dhan, Flattrade, Shoonya, 5paisa and Zerodha let that error escape, so the
-service answered "Failed to place order due to internal error"; Fyers, Upstox,
-AliceBlue and Groww caught it and returned an error. Either way the caller
+Dhan, Shoonya and Zerodha let that error escape, so the
+service answered "Failed to place order due to internal error"; Fyers and
+Upstox caught it and returned an error. Either way the caller
 placed the order again and the position doubled.
 """
 
@@ -143,7 +143,7 @@ def _post_order(client):
 
 
 def broker_that_raises(client):
-    """Dhan, Flattrade, Shoonya, 5paisa, Zerodha: the error escapes."""
+    """Dhan, Shoonya, Zerodha: the error escapes."""
 
     def place_order_api(data, auth):
         response = _post_order(client)
@@ -153,7 +153,7 @@ def broker_that_raises(client):
 
 
 def broker_that_catches(client):
-    """Fyers, Upstox, AliceBlue, Groww: the error becomes an error response."""
+    """Fyers, Upstox: the error becomes an error response."""
 
     def place_order_api(data, auth):
         try:

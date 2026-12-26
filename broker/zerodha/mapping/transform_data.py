@@ -1,4 +1,4 @@
-# Mapping OpenAlgo API Request https://openalgo.in/docs
+# Mapping OpenAlgo API Request
 # Mapping Zerodha Broking Parameters https://kite.trade/docs/connect/v3/
 
 from broker.zerodha.mapping.mcx_contract_size import to_kite_quantity

@@ -87,7 +87,7 @@ class DhanWebSocket:
 
     # Heartbeat interval in seconds. Aligned to ping_interval=30 (used in
     # _connect) so we have a single liveness signal cadence rather than two
-    # on staggered schedules (issue #1344). Matches flattrade's pattern.
+    # on staggered schedules (issue #1344).
     HEARTBEAT_INTERVAL = 30
 
     # Exchange code mapping for binary packets

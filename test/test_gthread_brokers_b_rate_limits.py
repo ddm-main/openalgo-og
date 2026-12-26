@@ -1,7 +1,7 @@
 """Broker request pacing: bounded under gthread, unchanged under eventlet and dev.
 
-The Upstox, TradeSmart, IIFL Capital and IndMoney limiters book a future slot
-for every caller and make it sleep until the slot comes round, however far
+The Upstox limiter books a future slot
+for every caller and makes it sleep until the slot comes round, however far
 ahead that is. Upstox's 30-minute window meant a sleep of up to 1800 seconds,
 orders included. Under eventlet that sleep is green and costs time only; under
 the gthread worker it holds one of a fixed number of request threads, and a
@@ -234,6 +234,3 @@ def test_upstox_retry_after_is_honoured_outside_gthread(
 
     assert len(calls) == 1 + upstox_data.MAX_RETRIES
     assert sleeps.calls == [60.0] * upstox_data.MAX_RETRIES
-
-
-# --- TradeSmart ----------------------------------------------------------------

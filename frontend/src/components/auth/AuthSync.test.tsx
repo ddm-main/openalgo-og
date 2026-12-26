@@ -1,6 +1,6 @@
 /**
  * Issue 2417: a broker login that completes inside the app (the TOTP and
- * Samco pages) moves on without a page reload, so AuthSync never ran for it
+ * broker pages) moves on without a page reload, so AuthSync never ran for it
  * and the API key stayed unset; every order ticket's button was disabled
  * until the trader reloaded. syncBrokerSession re-reads the session for them.
  */

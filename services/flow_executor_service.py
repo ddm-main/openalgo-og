@@ -1616,8 +1616,8 @@ class NodeExecutor:
         order. The editor only collects order id, new price and new quantity, so
         the rest used to come from hardcoded defaults -- action "BUY", product
         "MIS", price type "LIMIT", quantity 1 -- and those are sent to the broker
-        verbatim. Brokers that carry them on a modify (Kotak, MStock, Pocketful,
-        Tradejini, Definedge send action; Angel and Compositedge send product)
+        verbatim. Brokers that carry them on a modify (Kotak sends action; Angel sends
+        product)
         would flip a live SELL to BUY or an NRML position to MIS, and a 500-lot
         order silently became 1 lot on brokers that accept the field without
         validating it. Resolving from the order book means an unspecified field

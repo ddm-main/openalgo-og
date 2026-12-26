@@ -1,4 +1,4 @@
-# Mapping OpenAlgo API Request https://openalgo.in/docs
+# Mapping OpenAlgo API Request
 # Mapping Zerodha Margin API https://kite.trade/docs/connect/v3/margins/
 
 from broker.zerodha.mapping.mcx_contract_size import McxQuantityError, to_kite_quantity

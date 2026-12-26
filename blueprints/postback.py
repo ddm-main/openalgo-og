@@ -9,7 +9,7 @@ accepted only when the payload itself proves who sent it:
 - the <broker> in the URL must match the instance's active broker session
   (single-user-per-deployment, per CLAUDE.md).
 
-Dhan, Fyers, Upstox, Angel and AliceBlue postbacks carry nothing of the kind,
+Dhan, Fyers, Upstox and Angel postbacks carry nothing of the kind,
 so they are refused (see VERIFIED_BROKERS). The URL names only the broker,
 which is public, and an accepted postback becomes a live order update that
 the strategy engine applies to its orders and that can fire an order-placing

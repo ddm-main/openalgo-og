@@ -1,7 +1,7 @@
 """
 Isolated, multi-client-safe WebSocket client for Kotak broker, using HSWebSocketLib.
-Inspired by AliceBlue architecture, with per-instance state and thread safety.
-Enhanced with partial update handling like AliceBlue's tick feed processing.
+WebSocket client with per-instance state and thread safety.
+Enhanced with partial update handling.
 
 DEPRECATION WARNING (Kotak Neo Sept 2026 update):
 HSM (HSWebSocketLib) is deprecated by Kotak. No longer used in their own SDK (v3.0.6+).
@@ -85,7 +85,7 @@ class KotakWebSocket:
         self._last_index = {}
         self._pending_msgs = deque()  # queue for messages before connection
 
-        # **CRITICAL FIX**: Add state storage like AliceBlue for partial updates
+        # **CRITICAL FIX**: Add state storage for partial updates
         self._symbol_state = {}  # Store last known complete state for each symbol
 
     def set_callbacks(
@@ -415,7 +415,7 @@ class KotakWebSocket:
 
     def _parse_quote_with_state(self, msg, symbol_key):
         """
-        Parse quote data with AliceBlue-style state merging for partial updates.
+        Parse quote data with state merging for partial updates.
         """
         # Snapshot previous state under lock
         with self._lock:
@@ -425,7 +425,7 @@ class KotakWebSocket:
         is_partial = self._is_partial_update(msg)
 
         if is_partial and prev_state is not None:
-            # This is a partial update - merge with stored state like AliceBlue
+            # This is a partial update - merge with stored state
             logger.debug(f"Partial quote update detected for {symbol_key}")
 
             # Start with the last known complete state
@@ -470,7 +470,7 @@ class KotakWebSocket:
 
     def _parse_depth_with_state(self, msg, symbol_key):
         """
-        Parse depth data with AliceBlue-style state merging for partial updates.
+        Parse depth data with state merging for partial updates.
         FIXED to use actual order counts from Kotak data.
         """
         # Check if this is a partial depth update (pure computation, no lock needed)

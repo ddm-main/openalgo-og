@@ -1282,7 +1282,6 @@ if __name__ == "__main__":
                 _dip = "127.0.0.1"
         _wu = f"http://{_dip}:{port}"
         _wsu = f"ws://{_dip}:{os.getenv('WEBSOCKET_PORT', 8765)}"
-        _du = "https://docs.openalgo.in"
         G, C, M, W, Y, R, BD, DM = (
             "\033[92m",
             "\033[96m",
@@ -1306,7 +1305,6 @@ if __name__ == "__main__":
             f"{W}{BD}Endpoints{R}",
             f"{W}Web App{R}    {C}{_wu}{R}",
             f"{W}WebSocket{R}  {M}{_wsu}{R}",
-            f"{W}Docs{R}       {Y}{_du}{R}",
             f"{W}Status{R}     {G}{BD}Ready{R}",
         ]
         _iw = max(50, max((_vl(s) for s in _samps), default=0))
@@ -1336,7 +1334,6 @@ if __name__ == "__main__":
                     _ml(f"{W}{BD}Endpoints{R}"),
                     _ml(f"{W}Web App{R}    {C}{_wu}{R}"),
                     _ml(f"{W}WebSocket{R}  {M}{_wsu}{R}"),
-                    _ml(f"{W}Docs{R}       {Y}{_du}{R}"),
                     _ml(),
                     _ml(f"{W}Status{R}     {G}{BD}Ready{R}"),
                     _ml(),

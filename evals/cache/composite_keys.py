@@ -2,7 +2,7 @@
 
 An instrument is its exchange and its token, or its exchange and its symbol;
 a position is its symbol, its exchange and its product. A key that drops a
-part lets two entries overwrite each other: AliceBlue's NSE equities vanished
+part lets two entries overwrite each other: one broker's NSE equities vanished
 behind CDS contracts sharing their tokens (#1774), and the P&L tracker merged
 a carried NRML position with an MIS round trip on one contract (#2180).
 """

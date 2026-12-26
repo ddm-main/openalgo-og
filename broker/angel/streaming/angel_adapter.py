@@ -57,7 +57,7 @@ class AngelWebSocketAdapter(BaseBrokerWebSocketAdapter):
         # collapse into a handful of broker-side messages.
         self.subscription_queue: list[dict] = []
         self.batch_timer: threading.Timer | None = None
-        self.batch_delay = 0.5  # seconds — matches zerodha/dhan/flattrade fleet pattern
+        self.batch_delay = 0.5  # seconds — matches the zerodha and dhan adapters
 
         # O(1) reverse index for the hot tick path: (token, exchange_type) -> sub.
         # _on_data fires once per tick; without this it linear-scanned all

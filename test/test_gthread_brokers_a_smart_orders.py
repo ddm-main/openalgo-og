@@ -88,7 +88,7 @@ def _wire(monkeypatch, module, broker: FakeBroker):
     monkeypatch.setattr(module, "place_order_api", broker.place_order_api)
 
     def get_open_position(*args, **kwargs):
-        # The auth token is the last argument everywhere (5paisa passes six).
+        # The auth token is the last argument everywhere.
         auth = kwargs.get("auth", args[-1] if args else None)
         return str(module._get_cached_positions(auth)["qty"])
 
@@ -112,30 +112,20 @@ def _order(position_size=5, quantity=5, action="BUY", symbol="SBIN"):
     }
 
 
-def _shorten_bound(monkeypatch, module, broker_name):
-    if broker_name == "aliceblue":
-        monkeypatch.setattr(module, "SMART_ORDER_LOCK_WAIT_SECONDS", SHORT_BOUND)
-    else:
-        monkeypatch.setattr(module, "_symbol_locks", SymbolLocks(max_wait=SHORT_BOUND, name="test"))
+def _shorten_bound(monkeypatch, module):
+    monkeypatch.setattr(module, "_symbol_locks", SymbolLocks(max_wait=SHORT_BOUND, name="test"))
 
 
 @contextmanager
-def _hold(module, broker_name, symbol, exchange="NSE", product="MIS"):
+def _hold(module, symbol, exchange="NSE", product="MIS"):
     """Hold a symbol lock the way that broker's place_smartorder_api does."""
-    if broker_name == "aliceblue":
-        lock = module._get_symbol_lock(symbol, exchange, product)
-        with lock:
-            yield
-    else:
-        with module._get_symbol_lock(symbol, exchange, product) as acquired:
-            assert acquired
-            yield
+    with module._get_symbol_lock(symbol, exchange, product) as acquired:
+        assert acquired
+        yield
 
 
-def _registry_size(module, broker_name):
+def _registry_size(module):
     gc.collect()
-    if broker_name == "aliceblue":
-        return len(list(module._symbol_locks.keys()))
     return len(module._symbol_locks)
 
 
@@ -227,15 +217,15 @@ def test_a_smart_order_after_a_fill_sizes_itself_against_the_new_book(broker, mo
 
 def test_the_symbol_lock_registry_forgets_idle_symbols(broker):
     name, module = broker
-    before = _registry_size(module, name)
+    before = _registry_size(module)
 
     def worker(index):
         for n in range(125):
-            with _hold(module, name, f"SYM{index}_{n}"):
+            with _hold(module, f"SYM{index}_{n}"):
                 pass
 
     _run_together(8, worker)
-    assert _registry_size(module, name) == before == 0
+    assert _registry_size(module) == before == 0
 
 
 def test_a_held_symbol_lock_is_shared_not_duplicated(broker, not_gthread):
@@ -246,7 +236,7 @@ def test_a_held_symbol_lock_is_shared_not_duplicated(broker, not_gthread):
     order = []
 
     def holder():
-        with _hold(module, name, "RELIANCE"):
+        with _hold(module, "RELIANCE"):
             order.append("holder in")
             inside.set()
             assert release.wait(10)
@@ -254,7 +244,7 @@ def test_a_held_symbol_lock_is_shared_not_duplicated(broker, not_gthread):
 
     def waiter():
         assert inside.wait(10)
-        with _hold(module, name, "RELIANCE"):
+        with _hold(module, "RELIANCE"):
             order.append("waiter in")
 
     threads = [threading.Thread(target=holder), threading.Thread(target=waiter)]
@@ -266,7 +256,7 @@ def test_a_held_symbol_lock_is_shared_not_duplicated(broker, not_gthread):
     for thread in threads:
         thread.join(10)
     assert order == ["holder in", "holder out", "waiter in"]
-    assert _registry_size(module, name) == 0
+    assert _registry_size(module) == 0
 
 
 # --- the bounded wait -----------------------------------------------------------
@@ -274,7 +264,7 @@ def test_a_held_symbol_lock_is_shared_not_duplicated(broker, not_gthread):
 
 def test_under_gthread_a_waiter_gives_up_and_sends_nothing(broker, gthread, monkeypatch):
     name, module = broker
-    _shorten_bound(monkeypatch, module, name)
+    _shorten_bound(monkeypatch, module)
     release = threading.Event()
     fake = FakeBroker(hold=release)
     _wire(monkeypatch, module, fake)
@@ -302,13 +292,13 @@ def test_under_gthread_a_waiter_gives_up_and_sends_nothing(broker, gthread, monk
     }
     assert fake.orders == [("BUY", 5)], "a refused smart order still reached the broker"
     assert first["result"][2] == "1"
-    assert _registry_size(module, name) == 0
+    assert _registry_size(module) == 0
 
 
 def test_outside_gthread_a_waiter_waits_past_the_bound(broker, not_gthread, monkeypatch):
     """Eventlet and the dev server keep the unbounded wait they always had."""
     name, module = broker
-    _shorten_bound(monkeypatch, module, name)
+    _shorten_bound(monkeypatch, module)
     release = threading.Event()
     fake = FakeBroker(hold=release)
     _wire(monkeypatch, module, fake)
@@ -356,13 +346,10 @@ from utils.smart_order_guard import SymbolLocks
 
 assert runtime.worker_class() == "eventlet" and not runtime.gthread_active()
 results = {}
-for name in ("dhan", "aliceblue", "flattrade"):
+for name in ("dhan", "shoonya", "zerodha"):
     module = importlib.import_module(f"broker.{name}.api.order_api")
     # A bound far shorter than the hold: under eventlet it must not apply.
-    if name == "aliceblue":
-        module.SMART_ORDER_LOCK_WAIT_SECONDS = 0.1
-    else:
-        module._symbol_locks = SymbolLocks(max_wait=0.1, name="test")
+    module._symbol_locks = SymbolLocks(max_wait=0.1, name="test")
     book = {"qty": 0}
     orders = []
 

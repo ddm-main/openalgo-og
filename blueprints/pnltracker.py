@@ -25,7 +25,7 @@ def parse_trade_timestamp(timestamp_str, fallback_date=None):
 
     Supported formats:
     - "17-Dec-2025 10:54:03" (AngelOne)
-    - "09:41:01 17-12-2025" (Flattrade)
+    - "09:41:01 17-12-2025" (Shoonya)
     - "10:30:52" (Time only)
     - Unix timestamp (int/float)
     - ISO format strings
@@ -58,7 +58,7 @@ def parse_trade_timestamp(timestamp_str, fallback_date=None):
     # List of formats to try (order matters - more specific first)
     formats = [
         "%d-%b-%Y %H:%M:%S",  # AngelOne: "17-Dec-2025 10:54:03"
-        "%H:%M:%S %d-%m-%Y",  # Flattrade: "09:41:01 17-12-2025"
+        "%H:%M:%S %d-%m-%Y",  # Shoonya: "09:41:01 17-12-2025"
         "%d-%m-%Y %H:%M:%S",  # "17-12-2025 09:41:01"
         "%Y-%m-%d %H:%M:%S",  # ISO-like: "2025-12-17 10:30:00"
         "%Y-%m-%dT%H:%M:%S",  # ISO: "2025-12-17T10:30:00"

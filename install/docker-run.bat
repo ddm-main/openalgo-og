@@ -168,7 +168,6 @@ echo   Next step: once OpenAlgo is running, sign in, open Broker Configuration a
 echo   your broker's keys. The page shows the redirect URL to register in
 echo   your broker's developer console.
 echo.
-echo   Documentation: https://docs.openalgo.in
 echo.
 set /p OPEN_ENV="Open .env in Notepad for review? (y/n): "
 if /i "%OPEN_ENV%"=="y" (
@@ -451,8 +450,6 @@ echo   - Database:   %OPENALGO_DIR%\db\
 echo   - Strategies: %OPENALGO_DIR%\strategies\
 echo   - Logs:       %OPENALGO_DIR%\log\
 echo.
-echo XTS Brokers (require market data credentials):
-echo   fivepaisaxts, compositedge, ibulls, iifl, jainamxts, rmoney, wisdom
 echo.
 goto end
 

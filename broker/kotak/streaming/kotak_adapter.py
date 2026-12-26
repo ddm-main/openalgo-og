@@ -1,5 +1,5 @@
 """
-High-level, AliceBlue-style adapter for Kotak broker WebSocket streaming.
+High-level adapter for Kotak broker WebSocket streaming.
 Each instance is fully isolated and safe for multi-client use.
 """
 
@@ -188,7 +188,7 @@ class KotakWebSocketAdapter(BaseBrokerWebSocketAdapter):
         self._reconnect_attempts = 0
         self._max_reconnect_attempts = 10
 
-        # Cache structures - following AliceBlue pattern exactly
+        # Cache structures
         self._ltp_cache = {}  # {(exchange, symbol): ltp_value}
         self._quote_cache = {}  # {(exchange, symbol): full_quote_dict}
         self._depth_cache = {}  # {(exchange, symbol): depth_dict}
@@ -222,7 +222,7 @@ class KotakWebSocketAdapter(BaseBrokerWebSocketAdapter):
         self._max_batch_size = 100
 
     def initialize(self, broker_name: str, user_id: str, auth_data=None):
-        """Initialize adapter for a specific user/session - following AliceBlue pattern.
+        """Initialize adapter for a specific user/session.
 
         Safe to call again on a live adapter: any existing client is closed
         first. Without that, a re-initialisation would rebind _ws_client and
@@ -263,16 +263,16 @@ class KotakWebSocketAdapter(BaseBrokerWebSocketAdapter):
         self._ws_client = _build_feed_client(self._auth_config, user_id)
         self._max_batch_size = getattr(self._ws_client, "MAX_BATCH_SIZE", 100)
 
-        # Set up internal callbacks - this MUST happen during initialization like AliceBlue
+        # Set up internal callbacks - this MUST happen during initialization
         self._setup_internal_callbacks()
 
         logger.debug(f"Initialized KotakWebSocketAdapter for user {user_id}")
 
     def _setup_internal_callbacks(self):
-        """Setup internal callbacks - following AliceBlue's _on_data_received pattern."""
+        """Setup internal callbacks."""
 
         def on_quote_internal(quote):
-            """Internal callback - mirrors AliceBlue's _on_data_received method."""
+            """Internal callback."""
             try:
                 logger.debug(f"Internal quote callback received: {quote}")
                 self._on_data_received(quote)
@@ -378,7 +378,7 @@ class KotakWebSocketAdapter(BaseBrokerWebSocketAdapter):
             # Work on a copy to avoid mutating the caller's dict
             parsed_data = parsed_data.copy()
 
-            # Extract key identifiers - following AliceBlue pattern
+            # Extract key identifiers
             token = str(parsed_data.get("tk", ""))
             broker_exchange = parsed_data.get("e", "UNKNOWN")
             feed_name = str(parsed_data.get("ts", "") or "")
@@ -417,7 +417,7 @@ class KotakWebSocketAdapter(BaseBrokerWebSocketAdapter):
             has_depth_data = "bids" in parsed_data and "asks" in parsed_data
             has_ltp_data = ltp and float(ltp) > 0
 
-            # Create symbol key - following AliceBlue pattern
+            # Create symbol key
             symbol_key = f"{broker_exchange}|{token}"
 
             # --- Lock section 1: State merging and write-back ---
@@ -470,7 +470,7 @@ class KotakWebSocketAdapter(BaseBrokerWebSocketAdapter):
                 # packet resurrected levels the exchange had already removed,
                 # leaving stale and even crossed prices in the ladder.
 
-                # **CRITICAL FIX FOR PARTIAL UPDATES**: Implement AliceBlue-style state merging
+                # **CRITICAL FIX FOR PARTIAL UPDATES**: Implement state merging
                 if is_partial_update and symbol_key in self._symbol_state:
                     logger.debug(f"Partial update detected for {symbol_key}")
                     merged_data = self._symbol_state[symbol_key].copy()
@@ -852,7 +852,7 @@ class KotakWebSocketAdapter(BaseBrokerWebSocketAdapter):
                     logger.error(f"Batch {verb} failed for sub_type={sub_type}: {e}")
 
     def connect(self):
-        """Connect to WebSocket - following AliceBlue pattern."""
+        """Connect to WebSocket."""
         if not self._ws_client:
             logger.error("WebSocket client not initialized. Call initialize() first.")
             return
@@ -1173,7 +1173,7 @@ class KotakWebSocketAdapter(BaseBrokerWebSocketAdapter):
                 )
 
             if success:
-                # Track subscription - following AliceBlue pattern with detailed tracking
+                # Track subscription with detailed tracking
                 sub_key = f"{exchange}|{symbol}|{mode}"
                 with self._lock:
                     self.subscriptions[sub_key] = {
@@ -1211,7 +1211,7 @@ class KotakWebSocketAdapter(BaseBrokerWebSocketAdapter):
                 self.unsubscribe_depth(exchange, symbol, mode)
                 self.unsubscribe_quote(exchange, symbol, mode)
 
-            # Clean up tracking and cache - following AliceBlue pattern
+            # Clean up tracking and cache
             sub_key = f"{exchange}|{symbol}|{mode}"
             with self._lock:
                 self.subscriptions.pop(sub_key, None)
@@ -1502,7 +1502,7 @@ class KotakWebSocketAdapter(BaseBrokerWebSocketAdapter):
     def get_ltp(self):
         """Return LTP data in the format expected by the WebSocket server."""
         with self._lock:
-            # Create the expected nested format that matches AliceBlue/Angel response
+            # Create the expected nested format that matches the Angel response
             ltp_dict = {}
 
             # Convert cache format to client-expected nested format
@@ -1597,7 +1597,7 @@ class KotakWebSocketAdapter(BaseBrokerWebSocketAdapter):
         on_open=None,
         on_close=None,
     ):
-        """Set additional user callbacks - following AliceBlue pattern."""
+        """Set additional user callbacks."""
         # Internal callbacks are already set up during initialization
         # This method is for additional user callbacks if needed
         logger.debug("set_callbacks called - internal callbacks remain active")

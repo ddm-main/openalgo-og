@@ -33,7 +33,7 @@ from services.update_check.release import (
     parse_version,
     release_from_payload,
 )
-from services.update_check.steps import UPGRADE_GUIDE, step_lines, steps_for
+from services.update_check.steps import step_lines, steps_for
 from utils.install_kind import InstallKind
 
 CURRENT = "2.0.4.2"
@@ -289,7 +289,6 @@ def test_a_newer_release_is_shown_with_the_steps_for_this_install(github):
     assert update["url"] == TAG_PAGE
     assert update["install"] == {"kind": "git", "label": "Git checkout"}
     assert update["steps"][0]["commands"]
-    assert update["guide_url"] == UPGRADE_GUIDE
 
 
 def test_the_running_version_or_an_older_one_shows_nothing(github, isolated):
@@ -599,7 +598,6 @@ def test_the_alert_names_the_release_and_how_to_update(isolated):
     assert event.url == TAG_PAGE
     assert event.install == "Git checkout"
     assert event.steps == step_lines(steps_for("git"))
-    assert event.guide == UPGRADE_GUIDE
 
 
 def test_a_stored_version_that_is_not_this_release_never_blocks_it(isolated):
@@ -703,7 +701,6 @@ def _event() -> ReleaseAvailableEvent:
         highlights=("Run migrate_all.py once.",),
         install="Git checkout",
         steps=step_lines(steps_for("git", "linux")),
-        guide=UPGRADE_GUIDE,
     )
 
 
@@ -741,10 +738,10 @@ def test_the_message_says_what_is_new_and_how_to_update():
     assert message.lines[1] == "What is new:\n- Run migrate_all.py once."
     assert message.lines[2].startswith("How to update (Git checkout):\n1. In the OpenAlgo folder")
     assert "    bash install/update.sh" in message.lines[2]
-    assert message.lines[3:] == (f"Release notes: {TAG_PAGE}", f"Upgrade guide: {UPGRADE_GUIDE}")
+    assert message.lines[3:] == (f"Release notes: {TAG_PAGE}",)
 
 
-def test_the_only_links_in_the_message_are_the_release_page_and_the_guide(isolated):
+def test_the_only_link_in_the_message_is_the_release_page(isolated):
     body = "- Faster: see https://evil.example/notes and www.evil.example\n"
     release = release_from_payload(_payload(body=body))
     assert release is not None
@@ -756,7 +753,7 @@ def test_the_only_links_in_the_message_are_the_release_page_and_the_guide(isolat
     message = build_message(alert.api_type, alert.request_data, alert.response_data)
 
     text = "\n".join(message.lines)
-    assert re.findall(r"(?:https?://|www\.)\S+", text) == [TAG_PAGE, UPGRADE_GUIDE]
+    assert re.findall(r"(?:https?://|www\.)\S+", text) == [TAG_PAGE]
 
 
 def test_telegram_sends_it_escaped_and_without_a_mode_banner(monkeypatch):
@@ -778,7 +775,6 @@ def test_telegram_sends_it_escaped_and_without_a_mode_banner(monkeypatch):
     assert message.startswith(f"*{RELEASE_TITLE}*\n")
     assert "LIVE MODE" not in message
     assert "- Run migrate\\_all.py once." in message, "Telegram Markdown must not read _ as italics"
-    assert "https://docs.openalgo.in/installation-guidelines/getting-started/upgrade" in message
 
 
 def test_whatsapp_sends_it_to_the_paired_owner(monkeypatch):

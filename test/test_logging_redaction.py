@@ -35,9 +35,9 @@ def redact(text: str) -> str:
     [
         # Bearer, including the two composite forms that defeated [\w\-\.]+.
         ("bearer plain", "{'Authorization': 'Bearer " + SECRET + "'}"),
-        # tradejini sends "Bearer <api_key>:<access_token>".
+        # Some brokers send "Bearer <api_key>:<access_token>".
         ("bearer colon composite", "{'Authorization': 'Bearer APIKEY123:" + SECRET + "'}"),
-        # aliceblue sends "Bearer <user_id> <session_id>".
+        # Others send "Bearer <user_id> <session_id>".
         ("bearer space composite", "{'Authorization': 'Bearer USER1234 " + SECRET + "'}"),
         # Cookies are credentials; an auth endpoint's response headers carry them.
         ("set-cookie", "{'set-cookie': 'JSESSIONID=" + SECRET + "; Path=/'}"),

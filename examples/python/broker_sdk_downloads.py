@@ -30,9 +30,7 @@ BROKERS = [
     ("Upstox",       "upstox-python-sdk"),
     ("Fyers",        "fyers-apiv3"),
     ("Dhan",         "dhanhq"),
-    ("Groww",        "growwapi"),
     ("ICICI Breeze", "breeze-connect"),
-    ("5paisa",       "py5paisa"),
     ("OpenAlgo",     "openalgo"),
 ]
 

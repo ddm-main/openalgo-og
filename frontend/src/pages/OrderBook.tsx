@@ -110,7 +110,7 @@ function parseTimestamp(timestamp: string): number {
 
   let date = new Date(timestamp)
 
-  // If invalid, try "HH:MM:SS DD-MM-YYYY" (Flattrade/Shoonya/Zebu/Firstock norentm format)
+  // If invalid, try "HH:MM:SS DD-MM-YYYY" (Shoonya norentm format)
   if (Number.isNaN(date.getTime())) {
     const norentm = timestamp.match(/^(\d{2}:\d{2}:\d{2})\s+(\d{2})-(\d{2})-(\d{4})$/)
     if (norentm) {

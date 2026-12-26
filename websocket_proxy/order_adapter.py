@@ -46,9 +46,9 @@ def to_openalgo_symbol(broker_symbol: str, exchange: str, token=None) -> str:
     """Best-effort mapping of a broker symbol to OpenAlgo symbol format.
 
     Tries the broker instrument token first (get_symbol — the lookup used by
-    token-keyed brokers like Upstox/Dhan/Angel/Nubra), then the broker symbol
-    (get_oa_symbol — used by brsymbol-keyed brokers like Zerodha/Fyers/Noren/
-    Arrow), mirroring each broker's own mapping/order_data.py. Falls back to
+    token-keyed brokers like Upstox/Dhan/Angel), then the broker symbol
+    (get_oa_symbol — used by brsymbol-keyed brokers like Zerodha/Fyers/
+    Shoonya), mirroring each broker's own mapping/order_data.py. Falls back to
     the raw broker symbol when the active master contract has no match (e.g.
     that broker's contract isn't loaded).
     """
@@ -375,9 +375,7 @@ class BaseOrderUpdateAdapter(ABC):
 class PollingOrderUpdateAdapter:
     """
     REST-polling fallback for brokers with no push mechanism (webhook or
-    order-WebSocket) — e.g. Groww, whose public API documents only REST
-    live-data endpoints (see broker-api-docs groww docs; the reverse-
-    engineered NATS feed carries market-data subjects only).
+    order-WebSocket).
 
     Same connect()/disconnect()/connected surface as BaseOrderUpdateAdapter
     so services/order_update_service.py can manage both uniformly. Polls the

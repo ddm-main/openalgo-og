@@ -321,7 +321,7 @@ export function ScalpChart({
         const candles = d.candles || []
         tradingDateRef.current = d.date || null
         if (!candles.length) {
-          // No broker history (e.g. TradeSmart serves none for the CDS segment).
+          // No broker history.
           // Build the chart live from the websocket feed instead of stalling on
           // a permanent "no history" — readyRef lets the tick effect form bars.
           readyRef.current = true

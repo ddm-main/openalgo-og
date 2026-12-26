@@ -241,7 +241,8 @@ class Auth(Base):
     user_id = Column(String(255), nullable=True)  # Add user_id column
     is_revoked = Column(Boolean, default=False)
 
-    # Samco 2FA fields
+    # Unused since the broker that needed them was removed; kept so existing
+    # databases still match the model
     secret_api_key = Column(Text, nullable=True)
     primary_ip = Column(String(45), nullable=True)
     secondary_ip = Column(String(45), nullable=True)
@@ -763,7 +764,7 @@ def safe_decrypt_token(value):
     from before the rotate_pepper.py migration). Returns None for empty input.
 
     This is the read-path helper used by columns that transitioned from
-    plaintext to ciphertext (totp_secret, samco secret_api_key, flow api_key,
+    plaintext to ciphertext (totp_secret, secret_api_key, flow api_key,
     telegram bot token). Callers must pass values encrypted with the same
     Fernet key (i.e. the auth_db one) — telegram_db and settings_db have
     their own derivations and use their own helpers.
@@ -890,7 +891,7 @@ def _store_auth(name, auth_token, broker, feed_token, user_id, revoke):
     # ONE server-side broker WebSocket feed. Tearing that feed down on an unchanged
     # token kills the stream for the already-connected device until it refreshes
     # (Shoonya) and, on Finvasia/Noren brokers that allow a single active session,
-    # drops the broker token entirely (Flattrade). See issue #1591. Fernet ciphertext
+    # drops the broker token entirely. See issue #1591. Fernet ciphertext
     # is non-deterministic, so compare DECRYPTED plaintext, not the encrypted blobs.
     token_changed = True
     if auth_obj is not None:
@@ -1297,7 +1298,7 @@ def get_feed_token_dbquery(name):
 
 
 def get_user_id(name):
-    """Get the stored user_id (DefinEdge uid) for a user"""
+    """Get the stored user_id for a user"""
     try:
         if not name:
             logger.debug("get_user_id called with empty/None name")
@@ -1305,7 +1306,7 @@ def get_user_id(name):
 
         auth_obj = Auth.query.filter_by(name=name).first()
         if auth_obj and not auth_obj.is_revoked:
-            return auth_obj.user_id  # This should return "1272808" for DefinEdge
+            return auth_obj.user_id
         else:
             if name:
                 logger.warning(f"No valid user_id found for name '{name}'.")
