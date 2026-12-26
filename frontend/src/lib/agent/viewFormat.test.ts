@@ -8,8 +8,8 @@ import { createElement } from 'react'
 import { describe, expect, it } from 'vitest'
 import { agentViewLibrary } from '@/components/agent/viz/viewComponents'
 import { columnDecimals, IndianFormat, indianCompact, indianNumber } from './viewFormat'
-import icons from './viewIcons'
 import { VIEW_ICON_NAMES } from './viewIconNames'
+import icons from './viewIcons'
 
 const format = (value: number, kind?: string, decimals?: number, currency?: string) =>
   (IndianFormat.fn as (args: Record<string, unknown>) => string)({

@@ -48,7 +48,14 @@ const {
 
 /** One history row as the platform answers it: seconds, not milliseconds. */
 function row(at: number) {
-  return { timestamp: 1_700_000_000 + at * 60, open: 100, high: 101, low: 99, close: 100, volume: 5 }
+  return {
+    timestamp: 1_700_000_000 + at * 60,
+    open: 100,
+    high: 101,
+    low: 99,
+    close: 100,
+    volume: 5,
+  }
 }
 
 function aRequest(overrides: Record<string, unknown> = {}) {
@@ -257,7 +264,9 @@ describe('a run that works', () => {
 
     const handedBars = backtest.mock.calls[0][1] as { time: number }[]
     expect(handedBars[0].time).toBe(1_700_000_000_000)
-    expect(settingsFor).toHaveBeenCalledWith(expect.objectContaining({ lotSize: 50, tickSize: 0.05 }))
+    expect(settingsFor).toHaveBeenCalledWith(
+      expect.objectContaining({ lotSize: 50, tickSize: 0.05 })
+    )
   })
 
   it('parses the program from canonical text rather than handing over the string', async () => {
@@ -465,19 +474,21 @@ describe('reads the chart bars cannot answer', () => {
     compiles()
     answering([row(0), row(1)])
     ran()
-    load.mockImplementationOnce((_program: unknown, options: { host: { requestBars: (q: unknown) => unknown } }) => {
-      options.host.requestBars({
-        id: 0,
-        read: 'timeframe',
-        instrument: 'AAA',
-        exchange: 'XX',
-        timeframe: '15',
-        interval: '5m',
-        mode: 'confirmed',
-        warmup: null,
-      })
-      return { ok: true }
-    })
+    load.mockImplementationOnce(
+      (_program: unknown, options: { host: { requestBars: (q: unknown) => unknown } }) => {
+        options.host.requestBars({
+          id: 0,
+          read: 'timeframe',
+          instrument: 'AAA',
+          exchange: 'XX',
+          timeframe: '15',
+          interval: '5m',
+          mode: 'confirmed',
+          warmup: null,
+        })
+        return { ok: true }
+      }
+    )
 
     const outcome = await runBacktest(aRequest({ interval: '10m' }))
 
@@ -491,7 +502,9 @@ describe('reads the chart bars cannot answer', () => {
     }
     const served = options.requestBars?.({ instrument: 'AAA', exchange: 'XX', interval: '5m' })
     expect(served?.bars[0].time).toBe(1_700_000_000_000)
-    expect(options.requestBars?.({ instrument: 'AAA', exchange: 'XX', interval: '15' })).toBeUndefined()
+    expect(
+      options.requestBars?.({ instrument: 'AAA', exchange: 'XX', interval: '15' })
+    ).toBeUndefined()
   })
 
   it('fetches a finer read that is its own base, spelled with its unit', async () => {
@@ -502,19 +515,21 @@ describe('reads the chart bars cannot answer', () => {
     compiles()
     answering([row(0), row(1)])
     ran()
-    load.mockImplementationOnce((_program: unknown, options: { host: { requestBars: (q: unknown) => unknown } }) => {
-      options.host.requestBars({
-        id: 0,
-        read: 'timeframe',
-        instrument: 'AAA',
-        exchange: 'XX',
-        timeframe: '15m',
-        interval: '15m',
-        mode: 'confirmed',
-        warmup: null,
-      })
-      return { ok: true }
-    })
+    load.mockImplementationOnce(
+      (_program: unknown, options: { host: { requestBars: (q: unknown) => unknown } }) => {
+        options.host.requestBars({
+          id: 0,
+          read: 'timeframe',
+          instrument: 'AAA',
+          exchange: 'XX',
+          timeframe: '15m',
+          interval: '15m',
+          mode: 'confirmed',
+          warmup: null,
+        })
+        return { ok: true }
+      }
+    )
 
     const outcome = await runBacktest(aRequest({ interval: '1h' }))
 
@@ -529,19 +544,21 @@ describe('reads the chart bars cannot answer', () => {
     compiles()
     answering([row(0), row(1)])
     ran()
-    load.mockImplementationOnce((_program: unknown, options: { host: { requestBars: (q: unknown) => unknown } }) => {
-      options.host.requestBars({
-        id: 0,
-        read: 'timeframe',
-        instrument: 'AAA',
-        exchange: 'XX',
-        timeframe: '1h',
-        interval: '1h',
-        mode: 'confirmed',
-        warmup: null,
-      })
-      return { ok: true }
-    })
+    load.mockImplementationOnce(
+      (_program: unknown, options: { host: { requestBars: (q: unknown) => unknown } }) => {
+        options.host.requestBars({
+          id: 0,
+          read: 'timeframe',
+          instrument: 'AAA',
+          exchange: 'XX',
+          timeframe: '1h',
+          interval: '1h',
+          mode: 'confirmed',
+          warmup: null,
+        })
+        return { ok: true }
+      }
+    )
 
     await runBacktest(aRequest({ interval: '5m' }))
 

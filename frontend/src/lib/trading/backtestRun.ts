@@ -428,7 +428,14 @@ export async function runBacktest(request: BacktestRequest): Promise<BacktestOut
   if (typeof served === 'string') return refused(served)
 
   const folded = await fold(
-    { program, bars, contract: priced, inputs, instrument, ...(served.length > 0 ? { served } : {}) },
+    {
+      program,
+      bars,
+      contract: priced,
+      inputs,
+      instrument,
+      ...(served.length > 0 ? { served } : {}),
+    },
     request.signal
   )
   if (folded === null) return refused('This run was stopped.')
@@ -606,10 +613,7 @@ async function servedFor(
   return served
 }
 
-async function fold(
-  message: BacktestMessage,
-  signal?: AbortSignal
-): Promise<BacktestReply | null> {
+async function fold(message: BacktestMessage, signal?: AbortSignal): Promise<BacktestReply | null> {
   if (workersAvailable()) {
     try {
       return await runOnWorker(message, signal)

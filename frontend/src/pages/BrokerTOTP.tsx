@@ -5,13 +5,7 @@ import { fetchCSRFToken } from '@/api/client'
 import { syncBrokerSession } from '@/components/auth/AuthSync'
 import { BrokerAuthSignOut } from '@/components/auth/BrokerAuthSignOut'
 import { MarkTile, PlateTitle, SignInFrame, SignInSplit } from '@/components/sign-in/SignInFrame'
-import {
-  ACTION,
-  CAPTION,
-  FIELD,
-  FIELD_STACK,
-  FORM_STACK,
-} from '@/components/sign-in/signInStyles'
+import { ACTION, CAPTION, FIELD, FIELD_STACK, FORM_STACK } from '@/components/sign-in/signInStyles'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'

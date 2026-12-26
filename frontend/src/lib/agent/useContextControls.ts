@@ -7,8 +7,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
-  type ChatMessage,
   agentErrorMessage,
+  type ChatMessage,
   compactConversation,
   startFresh,
   undoFreshStart,

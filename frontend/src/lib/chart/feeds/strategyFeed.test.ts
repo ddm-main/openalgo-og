@@ -230,18 +230,24 @@ describe('createStrategyChartFeed', () => {
 
     second.resolve(premium('BANKNIFTY', { series: [] }))
     await b
-    expect(onPayload).toHaveBeenLastCalledWith(expect.objectContaining({ underlying: 'BANKNIFTY' }), {
-      paging: false,
-    })
+    expect(onPayload).toHaveBeenLastCalledWith(
+      expect.objectContaining({ underlying: 'BANKNIFTY' }),
+      {
+        paging: false,
+      }
+    )
 
     first.resolve(premium('NIFTY', { series: [] }))
     await a
     // The engine discards the stale bars on its own, but only after `getBars`
     // has resolved, by which time the payload channel has already fired. The
     // readout must not fall back to the instrument the chart stopped showing.
-    expect(onPayload).toHaveBeenLastCalledWith(expect.objectContaining({ underlying: 'BANKNIFTY' }), {
-      paging: false,
-    })
+    expect(onPayload).toHaveBeenLastCalledWith(
+      expect.objectContaining({ underlying: 'BANKNIFTY' }),
+      {
+        paging: false,
+      }
+    )
     expect(onPayload).not.toHaveBeenCalledWith(
       expect.objectContaining({ underlying: 'NIFTY' }),
       expect.anything()

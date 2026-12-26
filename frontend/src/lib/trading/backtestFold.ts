@@ -101,7 +101,11 @@ export async function foldBacktest(message: BacktestMessage): Promise<BacktestRe
         instrument: message.instrument,
         ...(requestBars === undefined
           ? {}
-          : { requestBars: requestBars as NonNullable<Parameters<typeof engine.backtest>[3]>['requestBars'] }),
+          : {
+              requestBars: requestBars as NonNullable<
+                Parameters<typeof engine.backtest>[3]
+              >['requestBars'],
+            }),
       }
     )
     const ranMs = performance.now() - started

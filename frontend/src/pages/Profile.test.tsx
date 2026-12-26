@@ -3,8 +3,8 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BrokerList } from '@/api/broker-config'
-import { brokerEntry, brokerList, saved } from '@/test/brokerList'
 import { useThemeStore } from '@/stores/themeStore'
+import { brokerEntry, brokerList, saved } from '@/test/brokerList'
 import ProfilePage from './Profile'
 
 /**

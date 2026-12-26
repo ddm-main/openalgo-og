@@ -59,6 +59,7 @@ import {
   Lightbulb,
   List,
   Lock,
+  type LucideIcon,
   MapPin,
   Minus,
   Moon,
@@ -92,7 +93,6 @@ import {
   Wallet,
   X,
   Zap,
-  type LucideIcon,
 } from 'lucide-react'
 import type { ViewIconName } from './viewIconNames'
 
