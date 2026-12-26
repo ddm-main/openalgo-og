@@ -47,6 +47,8 @@ below that point to them have no file here.
   come back as a success with every price zero.
 - **Historify** dates daily, weekly and monthly candles correctly when the computer
   is set to Indian time. They were 5 hours 30 minutes early.
+- **Server settings** on Profile show what you saved after a refresh, not the value from
+  before the restart.
 - Kotak's live feed reconnects without a warning about a missing method.
 
 ### Ten brokers, and no cryptocurrency

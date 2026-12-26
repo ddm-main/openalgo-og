@@ -33,8 +33,20 @@ def get_env_path():
 
 
 def get_env_value(key: str) -> str:
-    """Get a value from the .env file."""
+    """The value this process is running with."""
     return os.getenv(key, "")
+
+
+def _saved_value(key: str) -> str:
+    """The value in the .env file, else the running one.
+
+    A save changes the file and takes effect at the next restart. Showing the
+    running value until then made a saved setting look lost after a refresh.
+    """
+    from dotenv import dotenv_values
+
+    value = dotenv_values(get_env_path()).get(key)
+    return get_env_value(key) if value is None else value
 
 
 def mask_secret(value: str, show_chars: int = 4) -> str:
@@ -93,10 +105,10 @@ def get_credentials():
                 "status": "success",
                 "data": {
                     "valid_brokers": enabled_brokers(),
-                    "ngrok_allow": get_env_value("NGROK_ALLOW").upper() == "TRUE",
-                    "host_server": get_env_value("HOST_SERVER"),
-                    "webhook_url": get_env_value("WEBHOOK_URL"),
-                    "websocket_url": get_env_value("WEBSOCKET_URL"),
+                    "ngrok_allow": _saved_value("NGROK_ALLOW").upper() == "TRUE",
+                    "host_server": _saved_value("HOST_SERVER"),
+                    "webhook_url": _saved_value("WEBHOOK_URL"),
+                    "websocket_url": _saved_value("WEBSOCKET_URL"),
                     "server_status": {
                         "flask": {
                             "host": get_env_value("FLASK_HOST_IP") or "127.0.0.1",
