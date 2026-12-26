@@ -125,6 +125,18 @@ def capture_ratios(returns: pd.Series, benchmark: pd.Series) -> dict[str, float]
     }
 
 
+def max_drawdown(returns: pd.Series) -> float:
+    """The deepest fall from a peak, as a negative fraction; the money put in is the first peak.
+
+    Worked out here because openstatz tells a value curve from returns by its
+    size, and reads the curve of a portfolio that never gained as returns.
+    """
+    if returns.empty:
+        return 0.0
+    curve = (1.0 + returns).cumprod()
+    return float((curve / curve.cummax().clip(lower=1.0) - 1.0).min())
+
+
 def summary(
     returns: pd.Series,
     benchmark: pd.Series | None = None,
@@ -147,7 +159,7 @@ def summary(
         "sharpe": float(st.sharpe(returns, rf=rf)),
         "sortino": float(st.sortino(returns, rf=rf)),
         "calmar": float(st.calmar(returns)),
-        "max_drawdown": float(st.max_drawdown((1.0 + returns).cumprod())),
+        "max_drawdown": max_drawdown(returns),
         "win_rate": float(st.win_rate(returns)),
         "best_day": float(st.best(returns)),
         "worst_day": float(st.worst(returns)),

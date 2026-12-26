@@ -910,8 +910,9 @@ class FundManager:
                 logger.error(f"Symbol {symbol} not found on {exchange}")
                 return None, "Symbol not found"
 
-            # Calculate trade value (quantity × price)
-            trade_value = quantity * price
+            # P&L and charges scale by the contract's value too, so margin must
+            contract_value = Decimal(str(symbol_obj.contract_value or 1))
+            trade_value = quantity * price * contract_value
 
             # Determine leverage based on action, product and symbol type
             leverage = self._get_leverage(exchange, product, symbol, action)

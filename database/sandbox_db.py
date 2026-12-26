@@ -162,7 +162,8 @@ class SandboxPositions(Base):
     exchange = Column(String(20), nullable=False, index=True)
     product = Column(String(20), nullable=False)  # CNC, NRML, MIS
     quantity = Column(Integer, nullable=False)  # Net quantity (can be negative for short)
-    average_price = Column(DECIMAL(10, 2), nullable=False)  # Average entry price
+    # A weighted average rarely ends on a paisa, and P&L multiplies what is lost by the quantity.
+    average_price = Column(DECIMAL(20, 8), nullable=False)
 
     # MTM tracking
     ltp = Column(DECIMAL(10, 2), nullable=True)  # Last traded price
@@ -201,7 +202,7 @@ class SandboxHoldings(Base):
     symbol = Column(String(50), nullable=False, index=True)
     exchange = Column(String(20), nullable=False, index=True)
     quantity = Column(Integer, nullable=False)  # Total holdings quantity
-    average_price = Column(DECIMAL(10, 2), nullable=False)  # Average buy price
+    average_price = Column(DECIMAL(20, 8), nullable=False)  # Average buy price
 
     # MTM tracking
     ltp = Column(DECIMAL(10, 2), nullable=True)  # Last traded price

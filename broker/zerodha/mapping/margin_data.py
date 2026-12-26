@@ -172,6 +172,7 @@ def parse_margin_response(response_data):
         span_margin = 0
         exposure_margin = 0
         margin_benefit = 0
+        initial_margin_required = None
 
         if isinstance(data, dict) and "final" in data:
             # Basket response - use final values which include spread benefit
@@ -197,6 +198,7 @@ def parse_margin_response(response_data):
 
             # Extract initial values (individual position margins)
             initial_total = initial.get("total", 0)
+            initial_margin_required = initial.get("total")
             initial_span = initial.get("span", 0)
             initial_exposure = initial.get("exposure", 0)
             initial_option_premium = initial.get("option_premium", 0)
@@ -292,6 +294,10 @@ def parse_margin_response(response_data):
                 "exposure_margin": exposure_margin,
             },
         }
+
+        # Kite blocks up to this while the orders go in; the final total nets the premium.
+        if initial_margin_required is not None:
+            response_data["data"]["initial_margin_required"] = initial_margin_required
 
         return response_data
 

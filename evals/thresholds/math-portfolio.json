@@ -51,16 +51,5 @@
       "reason": "XIRR is solved numerically; a millionth of a rate is far below the 0.01 percent it is shown to."
     }
   ],
-  "known_failures": [
-    {
-      "id": "portfolio-drawdown-all-loss",
-      "issue": "no issue yet: portfolio/analytics.py:150 (and portfolio/compare.py:79) hand openstatz max_drawdown a price curve that never rises above 1.0, which openstatz reads as returns",
-      "reason": "A portfolio that falls every day reports a max drawdown of 0, not -5.09 percent."
-    },
-    {
-      "id": "portfolio-drawdown-first-day-loss",
-      "issue": "no issue yet: portfolio/analytics.py:150 (and portfolio/compare.py:79) hand openstatz max_drawdown a price curve that never rises above 1.0, which openstatz reads as returns",
-      "reason": "A 5 percent first-day loss never recovered reports a max drawdown of 0, not -5 percent."
-    }
-  ]
+  "known_failures": []
 }

@@ -110,6 +110,7 @@ curl -X POST http://127.0.0.1:5000/api/v1/margin \
 | total_margin_required | number | Total margin required for the basket |
 | span_margin | number | SPAN margin component |
 | exposure_margin | number | Exposure margin component |
+| initial_margin_required | number | Zerodha baskets only: the margin before the premium and hedges are netted, which Zerodha may block while the orders go in |
 | margin_benefit | number | Margin benefit from hedged positions |
 
 ## Notes

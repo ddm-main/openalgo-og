@@ -120,6 +120,10 @@ jobs:
             test/test_market_timings_ist.py \
             test/test_admin_client_error_url.py \
             test/test_backup.py \
+            test/test_migrate_sandbox_average_precision.py \
+            test/test_agent_broker_error_secrets.py \
+            test/test_split_whole_lots.py \
+            test/test_sandbox_average_and_margin.py \
             test/test_intraday_pnl.py \
             test/test_order_status_average_price.py \
             test/test_server_settings_saved.py \

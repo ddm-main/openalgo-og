@@ -41,18 +41,8 @@
   "known_failures": [
     {
       "id": "pnl-sandbox",
-      "issue": "no issue yet: database/sandbox_db.py:165 stores average_price as DECIMAL(10, 2)",
-      "reason": "The weighted average is rounded to the paisa on every add, so open P&L is off by up to half a paisa times the open quantity (0.75 to 2.25 rupees on 4 of 28 sequences)."
-    },
-    {
-      "id": "sandbox-margin-contract-value",
-      "issue": "no issue yet: sandbox/fund_manager.py:914 trade_value = quantity * price with no contract value",
-      "reason": "A future worth 0.01 of its price blocks 100 times the margin its realized P&L and charges are scaled for."
-    },
-    {
-      "id": "margin-initial-and-final",
-      "issue": "#1620: broker/zerodha/mapping/margin_data.py:189 returns final.total only",
-      "reason": "The initial total is logged and dropped, so sizing sees only the premium-netted figure."
+      "issue": "no issue yet: database/sandbox_db.py stores a position's accumulated_realized_pnl as DECIMAL(10, 2)",
+      "reason": "Each part closed is booked to the paisa, so a position closed in several parts can total a paisa away (0.01 rupee on 1 of 28 sequences). The realized totals of the position and the funds row must agree, so both have to widen together."
     }
   ]
 }

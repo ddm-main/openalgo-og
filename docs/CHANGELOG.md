@@ -55,6 +55,21 @@ below that point to them have no file here.
   of its first fill.
 - **Server settings** on Profile show what you saved after a refresh, not the value from
   before the restart.
+- **Split orders send whole lots.** A split size that would send part of a lot is
+  refused before any order goes out, with a size that works. In a multi-leg order
+  one such leg stops every leg, so you are never left with half a strategy. A split
+  futures or options order is also refused when the lot size is not known.
+- **Sandbox average prices keep every decimal**, so the open P&L of a position you
+  added to is no longer off by up to half a paisa a unit. Sandbox margin counts a
+  contract's value, as P&L and charges already did.
+- **Currency prices keep their tick.** A protected market order on a tick below a
+  paisa was rounded to the paisa and could miss the market.
+- **Portfolio drawdown** is right for a portfolio that only fell; it showed 0.
+- **Margin on Zerodha** also gives the margin before the premium is netted
+  (`initial_margin_required`).
+- **A broker error can no longer repeat your API key or session to the AI model.**
+- **Stopping an agent reply** the moment it starts now shows it as stopped, also when
+  another message is waiting.
 - Kotak's live feed reconnects without a warning about a missing method.
 
 ### Ten brokers, and no cryptocurrency
