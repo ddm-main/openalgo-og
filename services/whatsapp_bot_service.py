@@ -463,6 +463,19 @@ class WarsNotInstalled(RuntimeError):
         )
 
 
+#: WhatsApp sends its first QR about a second after it is reached.
+PAIR_ANSWER_TIMEOUT_S = 30.0
+PAIR_NO_ANSWER = (
+    "WhatsApp did not answer, so there is no QR to scan. Check this computer's internet "
+    "connection and that no VPN or firewall blocks WhatsApp, then start pairing again."
+)
+PAIR_FAILED = "Pairing did not finish. Start pairing again. The OpenAlgo log has the details."
+
+
+class PairingNoAnswer(RuntimeError):
+    """WhatsApp sent neither a QR nor a pair code in time."""
+
+
 def _import_wars():
     try:
         import wars  # type: ignore
@@ -741,11 +754,16 @@ class WhatsAppBotService:
             # the whole up-to-300s scan window. (`is_connected()` returns the same
             # `is_logged_in` signal the old `wait_until_ready` blocked on.)
             logger.info("WhatsApp pair: waiting for phone-side scan (up to 300s)")
-            deadline = time.monotonic() + 300
+            started = time.monotonic()
+            deadline = started + 300
             while True:
                 _drain_pair_events()
                 if wa.is_connected():
                     break
+                with self._lock:
+                    answered = self._pair_state["status"] != "starting"
+                if not answered and time.monotonic() - started >= PAIR_ANSWER_TIMEOUT_S:
+                    raise PairingNoAnswer
                 if time.monotonic() >= deadline:
                     raise TimeoutError("Pairing timed out — please try again")
                 time.sleep(0.25)
@@ -762,17 +780,23 @@ class WhatsAppBotService:
                 self._pair_state["status"] = "failed"
                 self._pair_state["error"] = str(e)
             self._emit("whatsapp_pair_status", self.get_pair_state())
+        except PairingNoAnswer:
+            logger.exception("WhatsApp pair: no QR within %ss", PAIR_ANSWER_TIMEOUT_S)
+            with self._lock:
+                self._pair_state["status"] = "failed"
+                self._pair_state["error"] = PAIR_NO_ANSWER
+            self._emit("whatsapp_pair_status", self.get_pair_state())
         except TimeoutError as e:
             logger.warning("WhatsApp pair: wait_until_ready timed out: %s", e)
             with self._lock:
                 self._pair_state["status"] = "failed"
                 self._pair_state["error"] = "Pairing timed out — please try again"
             self._emit("whatsapp_pair_status", self.get_pair_state())
-        except Exception as e:
+        except Exception:
             logger.exception("WhatsApp pair: worker crashed")
             with self._lock:
                 self._pair_state["status"] = "failed"
-                self._pair_state["error"] = str(e)
+                self._pair_state["error"] = PAIR_FAILED
             self._emit("whatsapp_pair_status", self.get_pair_state())
         finally:
             # Cleanup if we didn't reach "paired" state. _finalize_pair owns
