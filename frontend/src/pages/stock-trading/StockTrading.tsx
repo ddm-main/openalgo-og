@@ -131,6 +131,7 @@ function StockTradingDesk({ state }: { state: StockTradingState }) {
     },
     onError: failed('The filters could not be saved. Try again.'),
   })
+  // react-doctor-disable-next-line react-doctor/query-mutation-missing-invalidation -- /api/try only reads NSE figures and stores nothing, so no query goes stale
   const tryFilters = useMutation({
     mutationFn: () => {
       const config = configFrom(draft)
