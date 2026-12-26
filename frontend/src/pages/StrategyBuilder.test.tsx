@@ -353,7 +353,6 @@ describe('StrategyBuilder live request orchestration', () => {
         broker_name: 'test',
         broker_type: 'IN_stock',
         supported_exchanges: ['NCDEX'],
-        leverage_config: false,
       },
       isLoaded: true,
     })
@@ -371,84 +370,6 @@ describe('StrategyBuilder live request orchestration', () => {
     expect(screen.getByRole('combobox', { name: 'Derivative exchange' })).toHaveTextContent('NCDEX')
     await waitFor(() =>
       expect(screen.getByRole('combobox', { name: 'Option expiry' })).toHaveTextContent('13AUG26')
-    )
-  })
-
-  it('does not mount crypto auxiliary requests without a canonical chain reference', async () => {
-    const user = userEvent.setup()
-    const slowChain = deferred<Response>()
-    let slowRequestStarted = false
-    const cryptoChain = (expiry: string) => {
-      const chain = chainFixture('BTC', expiry)
-      chain.underlying_symbol = 'BTCUSDFUT'
-      chain.underlying_exchange = 'CRYPTO'
-      return chain
-    }
-
-    useBrokerStore.setState({
-      capabilities: {
-        broker_name: 'test',
-        broker_type: 'crypto',
-        supported_exchanges: ['CRYPTO'],
-        leverage_config: false,
-      },
-      isLoaded: true,
-    })
-    mocks.getUnderlyings.mockResolvedValue({ status: 'success', underlyings: ['BTC'] })
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
-        const body = JSON.parse(String(init?.body))
-        if (body.expiry_date === '18AUG26') {
-          slowRequestStarted = true
-          return slowChain.promise
-        }
-        return new Response(JSON.stringify(cryptoChain(String(body.expiry_date))), { status: 200 })
-      })
-    )
-
-    renderBuilder()
-    await addOneLeg()
-    await user.click(screen.getByRole('tab', { name: 'Strategy Chart' }))
-    await waitFor(() => expect(mocks.strategyChartProps).not.toHaveLength(0))
-    mocks.strategyChartProps.length = 0
-    mocks.multiStrikeOIProps.length = 0
-
-    await chooseExpiry('18AUG26')
-    await waitFor(() => expect(slowRequestStarted).toBe(true))
-    await user.click(screen.getByRole('tab', { name: 'Multi Strike OI' }))
-
-    expect(
-      mocks.strategyChartProps.some((props) => !props.underlyingSymbol || !props.underlyingExchange)
-    ).toBe(false)
-    expect(
-      mocks.multiStrikeOIProps.some((props) => !props.underlyingSymbol || !props.underlyingExchange)
-    ).toBe(false)
-
-    await act(async () => {
-      slowChain.resolve(
-        new Response(JSON.stringify(cryptoChain('18AUG26')), {
-          status: 200,
-        })
-      )
-    })
-    await waitFor(() =>
-      expect(mocks.multiStrikeOIProps.at(-1)).toEqual(
-        expect.objectContaining({
-          underlyingSymbol: 'BTCUSDFUT',
-          underlyingExchange: 'CRYPTO',
-        })
-      )
-    )
-
-    await user.click(screen.getByRole('tab', { name: 'Strategy Chart' }))
-    await waitFor(() =>
-      expect(mocks.strategyChartProps.at(-1)).toEqual(
-        expect.objectContaining({
-          underlyingSymbol: 'BTCUSDFUT',
-          underlyingExchange: 'CRYPTO',
-        })
-      )
     )
   })
 
@@ -562,7 +483,9 @@ describe('StrategyBuilder live request orchestration', () => {
     expect(screen.getAllByText('₹125.00').length).toBeGreaterThan(0)
     expect(screen.queryByText('₹225.00')).not.toBeInTheDocument()
 
-    await user.click(await screen.findByRole('tab', { name: 'Greeks' }, { timeout: ASYNC_READY_TIMEOUT }))
+    await user.click(
+      await screen.findByRole('tab', { name: 'Greeks' }, { timeout: ASYNC_READY_TIMEOUT })
+    )
     const rows = await screen.findAllByRole('row')
     const row = rows.find((item) => item.textContent?.includes('24600CE'))
     expect(row).toBeDefined()
@@ -926,7 +849,9 @@ describe('StrategyBuilder live request orchestration', () => {
 
     expect(screen.getAllByText('₹125.00').length).toBeGreaterThan(0)
 
-    await user.click(await screen.findByRole('tab', { name: 'Greeks' }, { timeout: ASYNC_READY_TIMEOUT }))
+    await user.click(
+      await screen.findByRole('tab', { name: 'Greeks' }, { timeout: ASYNC_READY_TIMEOUT })
+    )
     const greekRows = await screen.findAllByRole('row')
     const positionRow = greekRows.find((row) => row.textContent?.includes('13AUG26 24600CE'))
     expect(positionRow).toBeDefined()
@@ -1008,7 +933,9 @@ describe('StrategyBuilder live request orchestration', () => {
     expect(screen.getAllByText('18AUG26').length).toBeGreaterThan(0)
     expect(screen.getAllByText('₹225.00').length).toBeGreaterThan(0)
 
-    await user.click(await screen.findByRole('tab', { name: 'Greeks' }, { timeout: ASYNC_READY_TIMEOUT }))
+    await user.click(
+      await screen.findByRole('tab', { name: 'Greeks' }, { timeout: ASYNC_READY_TIMEOUT })
+    )
     const greekRows = await screen.findAllByRole('row')
     const farGreekRow = greekRows.find((row) => row.textContent?.includes('18AUG26 24600CE'))
     expect(farGreekRow).toBeDefined()
@@ -1061,7 +988,9 @@ describe('StrategyBuilder live request orchestration', () => {
         { withGreeks: true }
       )
 
-      await user.click(await screen.findByRole('tab', { name: 'Greeks' }, { timeout: ASYNC_READY_TIMEOUT }))
+      await user.click(
+        await screen.findByRole('tab', { name: 'Greeks' }, { timeout: ASYNC_READY_TIMEOUT })
+      )
       let rows = await screen.findAllByRole('row')
       let farRow = rows.find((row) => row.textContent?.includes('18AUG26 24600CE'))
       const nearRow = rows.find((row) => row.textContent?.includes('13AUG26 24600CE'))
@@ -1168,7 +1097,9 @@ describe('StrategyBuilder live request orchestration', () => {
         expect(screen.getAllByRole('button', { name: 'Remove position' })).toHaveLength(2)
       )
 
-      await user.click(await screen.findByRole('tab', { name: 'Greeks' }, { timeout: ASYNC_READY_TIMEOUT }))
+      await user.click(
+        await screen.findByRole('tab', { name: 'Greeks' }, { timeout: ASYNC_READY_TIMEOUT })
+      )
       let rows = await screen.findAllByRole('row')
       let farRow = rows.find((row) => row.textContent?.includes('18AUG26 24600CE'))
       const initialGreeks = within(farRow as HTMLElement)
@@ -1325,7 +1256,9 @@ describe('StrategyBuilder live request orchestration', () => {
       fireEvent.click(await screen.findByRole('option', { name: 'PE' }))
       await user.click(within(dialog).getByRole('button', { name: 'Modify' }))
 
-      await user.click(await screen.findByRole('tab', { name: 'Greeks' }, { timeout: ASYNC_READY_TIMEOUT }))
+      await user.click(
+        await screen.findByRole('tab', { name: 'Greeks' }, { timeout: ASYNC_READY_TIMEOUT })
+      )
       const rows = await screen.findAllByRole('row')
       const editedRow = rows.find((row) => row.textContent?.includes('18AUG26 24600PE'))
       expect(editedRow).toBeDefined()

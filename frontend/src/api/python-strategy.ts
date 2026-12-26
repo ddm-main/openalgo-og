@@ -59,8 +59,7 @@ export const pythonStrategyApi = {
     file: File,
     schedule: {
       start_time: string
-      /** Null runs a crypto strategy 24/7. */
-      stop_time: string | null
+      stop_time: string
       days: string[]
       exchange?: string
     }
@@ -71,9 +70,7 @@ export const pythonStrategyApi = {
     formData.append('exchange', schedule.exchange || 'NSE')
     // Add schedule fields
     formData.append('schedule_start', schedule.start_time)
-    // Left out for a 24/7 crypto strategy: FormData would send null as the
-    // text "null".
-    if (schedule.stop_time) formData.append('schedule_stop', schedule.stop_time)
+    formData.append('schedule_stop', schedule.stop_time)
     formData.append('schedule_days', JSON.stringify(schedule.days))
 
     const response = await webClient.post<ApiResponse<{ strategy_id: string }>>(

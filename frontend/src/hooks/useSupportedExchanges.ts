@@ -13,7 +13,6 @@ const UNDERLYINGS: Record<string, string[]> = {
   BFO: ['SENSEX', 'BANKEX'],
   MCX: ['GOLDM', 'CRUDEOIL', 'SILVERM', 'NATURALGAS', 'COPPER'],
   CDS: ['USDINR', 'EURINR', 'GBPINR', 'JPYINR'],
-  CRYPTO: ['BTC', 'ETH', 'SOL', 'BNB', 'XRP'],
 }
 
 /** Index exchanges excluded from trading/FNO lists */
@@ -26,10 +25,10 @@ const INDEX_EXCHANGES = new Set([
 ])
 
 /** F&O exchange codes (intersected with each broker's reported capabilities below). */
-const FNO_CODES = new Set(['NFO', 'BFO', 'MCX', 'CDS', 'BCD', 'NCO', 'NCDEX', 'CRYPTO'])
+const FNO_CODES = new Set(['NFO', 'BFO', 'MCX', 'CDS', 'BCD', 'NCO', 'NCDEX'])
 
 /** Fallback exchanges when capabilities haven't loaded yet (backward compatible) */
-const FALLBACK_EXCHANGES = ['NSE', 'BSE', 'NFO', 'BFO', 'CDS', 'MCX', 'CRYPTO']
+const FALLBACK_EXCHANGES = ['NSE', 'BSE', 'NFO', 'BFO', 'CDS', 'MCX']
 
 /**
  * Central hook for broker-aware exchange filtering.
@@ -49,7 +48,6 @@ export function useSupportedExchanges() {
   return useMemo(() => {
     // Use fallback exchanges when capabilities haven't loaded yet (backward compatible)
     const supported = capabilities?.supported_exchanges ?? FALLBACK_EXCHANGES
-    const isCrypto = capabilities?.broker_type === 'crypto'
 
     // All exchanges from plugin.json
     const allExchanges: ExchangeOption[] = supported.map((e) => ({ value: e, label: e }))
@@ -76,16 +74,13 @@ export function useSupportedExchanges() {
     const toolsFnoExchanges: ExchangeOption[] = fnoExchanges.filter(
       (e) => !['CDS', 'BCD', 'NCDEX'].includes(e.value)
     )
-    const strategyBuilderExchanges: ExchangeOption[] = fnoExchanges.filter(
-      (e) => e.value !== 'CDS'
-    )
+    const strategyBuilderExchanges: ExchangeOption[] = fnoExchanges.filter((e) => e.value !== 'CDS')
 
     // Defaults
-    const defaultExchange = tradingExchanges[0]?.value ?? (isCrypto ? 'CRYPTO' : 'NSE')
-    const defaultFnoExchange = fnoExchanges[0]?.value ?? (isCrypto ? 'CRYPTO' : 'NFO')
-    const defaultToolsFnoExchange = toolsFnoExchanges[0]?.value ?? (isCrypto ? 'CRYPTO' : 'NFO')
-    const defaultStrategyBuilderExchange =
-      strategyBuilderExchanges[0]?.value ?? (isCrypto ? 'CRYPTO' : 'NFO')
+    const defaultExchange = tradingExchanges[0]?.value ?? 'NSE'
+    const defaultFnoExchange = fnoExchanges[0]?.value ?? 'NFO'
+    const defaultToolsFnoExchange = toolsFnoExchanges[0]?.value ?? 'NFO'
+    const defaultStrategyBuilderExchange = strategyBuilderExchanges[0]?.value ?? 'NFO'
 
     // Underlyings filtered to only supported FNO exchanges
     const defaultUnderlyings: Record<string, string[]> = {}
@@ -119,8 +114,6 @@ export function useSupportedExchanges() {
       defaultStrategyBuilderExchange,
       /** Underlyings map filtered to supported F&O exchanges */
       defaultUnderlyings,
-      /** Quick check: is this a crypto broker? */
-      isCrypto,
     }
   }, [capabilities])
 }

@@ -19,7 +19,6 @@ export const EXCHANGES = [
   { value: 'BSE_INDEX', label: 'BSE_INDEX' },
   { value: 'MCX_INDEX', label: 'MCX_INDEX' },
   { value: 'GLOBAL_INDEX', label: 'GLOBAL_INDEX' },
-  { value: 'CRYPTO', label: 'CRYPTO' },
 ] as const
 
 export const INDEX_EXCHANGES = [

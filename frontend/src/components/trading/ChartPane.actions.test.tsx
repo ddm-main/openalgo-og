@@ -413,25 +413,23 @@ describe('study rows and Alerts in the chart menu', () => {
 /**
  * The toolbar's quantity box counts lots wherever the instrument trades in
  * them, because the order multiplies the box by the lot size. Its word, which
- * is also the box's accessible name, has to say so on every exchange: a coin
- * word over a box of 0.001-coin lots would read 1 as one whole coin.
+ * is also the box's accessible name, has to say so on every exchange.
  */
 describe("the toolbar's quantity word", () => {
-  it('says Lots on a crypto contract with a fractional lot, never the coin', async () => {
+  it('says Lots on a commodity contract', async () => {
     const { view, owner } = await mount(null)
     act(() =>
       owner.options.callbacks.onSymbolLoaded({
         ...NIFTY_FUT,
-        symbol: 'BTCUSDT',
-        exchange: 'CRYPTO',
-        name: 'BTC',
-        lotsize: 0.001,
+        symbol: 'CRUDEOILM19AUG26FUT',
+        exchange: 'MCX',
+        name: 'CRUDEOILM',
+        lotsize: 10,
         productOptions: [],
         product: 'NRML',
       })
     )
     expect(view.getByRole('spinbutton', { name: 'Lots' })).toBeInTheDocument()
-    expect(view.queryByText('BTC', { selector: 'label' })).toBeNull()
   })
 
   it('says Qty where the box counts units', async () => {

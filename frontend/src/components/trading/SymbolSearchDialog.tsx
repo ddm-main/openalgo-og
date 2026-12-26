@@ -87,7 +87,7 @@ function isExpression(text: string): boolean {
  * per chart pane, so it works unchanged in every grid layout.
  */
 
-type Category = 'Index' | 'Cash' | 'F&O' | 'Currency' | 'Commodity' | 'Crypto'
+type Category = 'Index' | 'Cash' | 'F&O' | 'Currency' | 'Commodity'
 type Chip = 'ALL' | Category
 
 /** Map an OpenAlgo exchange code to its trading segment (chip). Any exchange
@@ -103,10 +103,9 @@ const EXCHANGE_CATEGORY: Record<string, Category> = {
   MCX: 'Commodity',
   NCDEX: 'Commodity',
   NCO: 'Commodity',
-  CRYPTO: 'Crypto',
 }
 
-const CHIP_ORDER: Category[] = ['Index', 'Cash', 'F&O', 'Currency', 'Commodity', 'Crypto']
+const CHIP_ORDER: Category[] = ['Index', 'Cash', 'F&O', 'Currency', 'Commodity']
 
 /**
  * A row that is what the whole box says, rather than a match for part of it.
@@ -137,7 +136,6 @@ const CATEGORY_RANK: Record<Category, number> = {
   'F&O': 2,
   Currency: 3,
   Commodity: 4,
-  Crypto: 5,
 }
 
 /**
@@ -163,7 +161,6 @@ const EXCHANGE_RANK: Record<string, number> = {
   MCX: 0,
   NCDEX: 1,
   NCO: 2,
-  CRYPTO: 0,
 }
 
 /** 0 = exact symbol match, 1 = prefix, 2 = substring, 3 = matched on name only. */
@@ -207,12 +204,9 @@ const MAX_ROWS = 150
 
 /**
  * The segments whose symbols carry a CE, PE or FUT suffix in OpenAlgo
- * symbology. Crypto reuses the Indian future and option forms
- * (`BTC28FEB2562000CE`, perpetual `BTCUSDFUT`), and its spot pairs end in the
- * quote currency, so the suffix is as safe there as on F&O. Cash symbols are
- * plain names, and a name such as ACE or BAJFINANCE ends in CE by chance.
+ * symbology. Cash symbols are plain names, and a name such as ACE or BAJFINANCE ends in CE by chance.
  */
-const SUFFIXED_SEGMENTS: ReadonlySet<Category> = new Set(['F&O', 'Currency', 'Commodity', 'Crypto'])
+const SUFFIXED_SEGMENTS: ReadonlySet<Category> = new Set(['F&O', 'Currency', 'Commodity'])
 
 /** Short instrument-type badge (INDEX / FUT / CE / PE / EQ). */
 function typeBadge(row: SearchRow): string {

@@ -96,7 +96,7 @@ export default function Playground() {
   // Theme store
   const { mode, appMode, toggleMode, toggleAppMode, isTogglingMode } = useThemeStore()
   const { user, logout } = useAuthStore()
-  // Filtered by broker capabilities (hides crypto-only Leverage on Indian brokers, issue #1480)
+  // Filtered by broker capabilities
   const profileMenuItems = useProfileMenuItems()
 
   const handleLogout = async () => {

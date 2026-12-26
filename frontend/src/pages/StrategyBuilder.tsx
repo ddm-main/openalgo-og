@@ -1301,9 +1301,6 @@ export default function StrategyBuilder() {
 
   // F&O exchange for all leg symbols (used for WebSocket subscription).
   const fnoExchange = useMemo(() => optionExchangeFor(selectedExchange), [selectedExchange])
-  const auxiliaryReferenceReady =
-    selectedExchange !== 'CRYPTO' ||
-    Boolean(activeChain?.underlying_symbol && activeChain?.underlying_exchange)
 
   // Chain-derived fallback prices (used until the first WS tick arrives).
   // PnLTab itself handles real-time streaming internally to scope tick-
@@ -1905,36 +1902,24 @@ export default function StrategyBuilder() {
               />
             </TabsContent>
             <TabsContent value="strategychart" className="min-w-0 lg:min-h-0 lg:overflow-y-auto">
-              {auxiliaryReferenceReady ? (
-                <StrategyChartTab
-                  underlying={selectedUnderlying}
-                  exchange={selectedExchange}
-                  underlyingSymbol={activeChain?.underlying_symbol}
-                  underlyingExchange={activeChain?.underlying_exchange}
-                  legs={legs}
-                  optionExchange={fnoExchange}
-                />
-              ) : (
-                <div className="px-4 py-10 text-center text-sm text-text-2">
-                  Resolving the underlying market-data reference...
-                </div>
-              )}
+              <StrategyChartTab
+                underlying={selectedUnderlying}
+                exchange={selectedExchange}
+                underlyingSymbol={activeChain?.underlying_symbol}
+                underlyingExchange={activeChain?.underlying_exchange}
+                legs={legs}
+                optionExchange={fnoExchange}
+              />
             </TabsContent>
             <TabsContent value="multistrikeoi" className="min-w-0 lg:min-h-0 lg:overflow-y-auto">
-              {auxiliaryReferenceReady ? (
-                <MultiStrikeOITab
-                  underlying={selectedUnderlying}
-                  exchange={selectedExchange}
-                  underlyingSymbol={activeChain?.underlying_symbol}
-                  underlyingExchange={activeChain?.underlying_exchange}
-                  legs={legs}
-                  optionExchange={fnoExchange}
-                />
-              ) : (
-                <div className="px-4 py-10 text-center text-sm text-text-2">
-                  Resolving the underlying market-data reference...
-                </div>
-              )}
+              <MultiStrikeOITab
+                underlying={selectedUnderlying}
+                exchange={selectedExchange}
+                underlyingSymbol={activeChain?.underlying_symbol}
+                underlyingExchange={activeChain?.underlying_exchange}
+                legs={legs}
+                optionExchange={fnoExchange}
+              />
             </TabsContent>
           </Tabs>
         }

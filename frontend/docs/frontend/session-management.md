@@ -102,7 +102,7 @@ Logout from **any device** triggers a global logout:
 - `is_session_valid()` checks if current time has passed the daily expiry (3 AM IST)
 - On expiry: `revoke_user_tokens()` revokes the DB token and clears all active sessions
 - Next login requires fresh broker OAuth (correct for Indian brokers with daily token validity)
-- Crypto brokers can disable expiry via `DISABLE_SESSION_EXPIRY=true`
+- `DISABLE_SESSION_EXPIRY=true` turns the daily expiry off
 
 ## Frontend Integration
 
@@ -147,5 +147,5 @@ Logout from **any device** triggers a global logout:
 | Environment Variable | Default | Description |
 |---|---|---|
 | `SESSION_EXPIRY_TIME` | `03:00` | Daily session expiry time (HH:MM, IST) |
-| `DISABLE_SESSION_EXPIRY` | `false` | Set to `true` for crypto brokers (24/7) |
+| `DISABLE_SESSION_EXPIRY` | `false` | Set to `true` to turn the daily expiry off |
 | `APP_KEY` | (required) | Flask secret key for signing session cookies |

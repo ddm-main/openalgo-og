@@ -42,7 +42,7 @@ describe('broker custom timeframes', () => {
     )
     const result = await service.feed.getBars({
       symbol: 'TEST',
-      exchange: 'CRYPTO',
+      exchange: 'NSE',
       interval: 'M',
       from,
       to: from + 31 * 86400,

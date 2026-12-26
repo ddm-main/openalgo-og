@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { renderWithQuery } from '@/test/queryRender'
-import { breakdown, chargeSettings, costReport, cryptoSettings } from '@/test/sandboxChargesFixture'
+import { breakdown, chargeSettings, costReport } from '@/test/sandboxChargesFixture'
 import { fireEvent, screen, userEvent, waitFor, within } from '@/test/test-utils'
 import SandboxCommissions from './SandboxCommissions'
 
@@ -58,9 +58,6 @@ describe('SandboxCommissions', () => {
       /20\.00 per executed order or 0\.1% of the trade value, whichever is lower$/
     )
     expect(screen.getByTestId('plan-fno_options')).toHaveTextContent(/20\.00 per executed order$/)
-    // An Indian broker's plan has no crypto rows in it.
-    expect(screen.queryByTestId('plan-crypto_futures')).not.toBeInTheDocument()
-    expect(screen.queryByText(/crypto/i)).not.toBeInTheDocument()
     // Nothing to save until something changes.
     expect(screen.getByRole('button', { name: /Save charges/ })).toBeDisabled()
     expect(screen.getByRole('switch', { name: 'Charge sandbox trades' })).toBeChecked()
@@ -80,37 +77,6 @@ describe('SandboxCommissions', () => {
     expect(
       screen.getByText(/STT and stamp duty are rounded to the nearest rupee, as on a contract note/)
     ).toBeInTheDocument()
-  })
-
-  it('shows a trader on a crypto venue the venue fee and nothing of the Indian plan', async () => {
-    api.settings.mockResolvedValue(cryptoSettings())
-    open()
-
-    expect(await screen.findByTestId('plan-crypto_futures')).toHaveTextContent('No fee')
-    expect(screen.getByTestId('plan-crypto_options')).toHaveTextContent('No fee')
-    for (const key of ['equity_delivery', 'equity_intraday', 'fno_options', 'commodity_futures']) {
-      expect(screen.queryByTestId(`plan-${key}`)).not.toBeInTheDocument()
-    }
-    // Its own words: a fee, not a brokerage plan.
-    expect(screen.getByRole('tab', { name: /Venue Fee/ })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: /Fee Calculator/ })).toHaveAttribute(
-      'href',
-      '/sandbox/calculator'
-    )
-    expect(screen.getByText(/pays the venue fee entered below/)).toBeInTheDocument()
-    expect(screen.getByText('Nothing is added to the fee')).toBeInTheDocument()
-    // None of the Indian schedule, and none of its caveats.
-    for (const text of [
-      'Statutory charges',
-      'STT / CTT',
-      'Stamp duty',
-      'SEBI charges',
-      /Depository/,
-      /Brokerage/,
-    ]) {
-      expect(screen.queryByText(text)).not.toBeInTheDocument()
-    }
-    expect(screen.getByText(/One fee applies to every executed order/)).toBeInTheDocument()
   })
 
   it('rewords the plan as it is typed and marks it as not saved', async () => {
@@ -144,10 +110,8 @@ describe('SandboxCommissions', () => {
     await waitFor(() => expect(api.save).toHaveBeenCalledTimes(1))
     const sent = api.save.mock.calls[0][0]
     expect(sent.enabled).toBe(true)
-    // The eight segments this browser is shown. The crypto plan is not sent,
-    // so saving here cannot change a plan the trader never saw.
+    // Every segment the page shows is sent.
     expect(Object.keys(sent.segments)).toHaveLength(8)
-    expect(Object.keys(sent.segments).filter((key) => key.startsWith('crypto'))).toEqual([])
     expect(sent.segments.equity_delivery).toEqual({ flat: '0', percent: '0.5' })
     expect(sent.segments.fno_options).toEqual({ flat: '20', percent: '0' })
     await waitFor(() =>
@@ -283,49 +247,6 @@ describe('SandboxCommissions', () => {
       expect(rows[1]).toHaveTextContent('BUY')
       expect(rows[1]).toHaveTextContent('172.28')
       expect(screen.getByRole('button', { name: /Export CSV/ })).toBeEnabled()
-    })
-
-    it('shows a crypto venue its fees alone, with no columns from the Indian schedule', async () => {
-      api.settings.mockResolvedValue(cryptoSettings())
-      const fee = breakdown({ brokerage: 30.25, total_charges: 30.25 })
-      const totals = { trades: 1, turnover: 60500, ...fee }
-      api.report.mockResolvedValue(
-        costReport({
-          totals,
-          by_segment: [{ ...totals, segment: 'crypto_futures', label: 'Crypto Futures and Spot' }],
-          by_day: [{ ...totals, date: '2026-11-23' }],
-          trades: [
-            {
-              ...fee,
-              tradeid: 'TRADE-9',
-              orderid: '9',
-              timestamp: '2026-11-23 10:05:00',
-              symbol: 'CHGTESTUSDFUT',
-              exchange: 'CRYPTO',
-              product: 'NRML',
-              action: 'SELL',
-              quantity: 1,
-              price: 60500,
-              turnover: 60500,
-              segment: 'crypto_futures',
-              segment_label: 'Crypto Futures and Spot',
-              strategy: '',
-            },
-          ],
-          trades_listed: 1,
-          trades_total: 1,
-        })
-      )
-      open('/sandbox/commissions?tab=report')
-
-      const total = (await screen.findByText('Total fees')).parentElement as HTMLElement
-      expect(total).toHaveTextContent('30.25')
-      expect(screen.getAllByRole('columnheader', { name: 'Fee' })).toHaveLength(3)
-      for (const header of ['STT / CTT', 'Exchange', 'SEBI', 'Stamp duty', 'GST', 'Brokerage']) {
-        expect(screen.queryByRole('columnheader', { name: header })).not.toBeInTheDocument()
-      }
-      expect(screen.queryByText('Statutory charges')).not.toBeInTheDocument()
-      expect(screen.getByText('CHGTESTUSDFUT').closest('tr')).toHaveTextContent('30.25')
     })
 
     it('reads the report again for the dates chosen', async () => {

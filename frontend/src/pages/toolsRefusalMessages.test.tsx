@@ -56,7 +56,6 @@ vi.mock('@/hooks/useSupportedExchanges', () => {
     fnoExchanges: exchanges,
     defaultFnoExchange: 'NFO',
     defaultUnderlyings: { NFO: ['NIFTY'] },
-    isCrypto: false,
   }
   return { useSupportedExchanges: () => value }
 })

@@ -126,7 +126,7 @@ export default function Token() {
   // from 768 and under every field on a phone, and it is mounted where it is
   // drawn so Tab follows the screen.
   const phone = useMediaQuery(PHONE_QUERY)
-  const { allExchanges, fnoExchanges, isCrypto } = useSupportedExchanges()
+  const { allExchanges, fnoExchanges } = useSupportedExchanges()
   const navigate = useNavigate()
   const [symbol, setSymbol] = useState('')
   const [exchanges, setExchanges] = useState<string[]>([])
@@ -547,7 +547,7 @@ export default function Token() {
             <Input
               id="symbol"
               type="text"
-              placeholder={isCrypto ? 'e.g., BTC, BTCUSDFUT, ETH' : 'e.g., nifty, RELIANCE, 2885'}
+              placeholder={'e.g., nifty, RELIANCE, 2885'}
               value={symbol}
               onChange={(e) => {
                 setSymbol(e.target.value)
@@ -845,45 +845,26 @@ export default function Token() {
             Search Tips
           </PanelHeader>
           <div className="space-y-4 p-3 xl:p-4">
-            {isCrypto ? (
-              <>
-                <div>
-                  <div className="mb-1 text-sm leading-5 font-semibold">Crypto Search:</div>
-                  <ul>
-                    <TipRow label="Perpetual Futures:">BTCUSDFUT, ETHUSDFUT</TipRow>
-                    <TipRow label="Spot:">BTCINR, ETHINR</TipRow>
-                    <TipRow label="Options:">BTC 80000 CE, ETH 2000 PE</TipRow>
-                  </ul>
-                </div>
-                <div className="text-xs leading-4 text-text-2">
-                  <strong className="font-semibold text-foreground">Tip:</strong> Use F&O filters to
-                  narrow by underlying, expiry, and strike price
-                </div>
-              </>
-            ) : (
-              <>
-                <div>
-                  <div className="mb-1 text-sm leading-5 font-semibold">Stock Search:</div>
-                  <ul>
-                    <TipRow label="By symbol:">RELIANCE, INFY</TipRow>
-                    <TipRow label="By company name:">Reliance Industries</TipRow>
-                    <TipRow label="By token number:">2885</TipRow>
-                  </ul>
-                </div>
-                <div>
-                  <div className="mb-1 text-sm leading-5 font-semibold">Futures & Options:</div>
-                  <ul>
-                    <TipRow label="Futures:">nifty oct fut, banknifty dec fut</TipRow>
-                    <TipRow label="Call Options:">nifty 25000 ce</TipRow>
-                    <TipRow label="Put Options:">nifty 24000 pe</TipRow>
-                  </ul>
-                </div>
-                <div className="text-xs leading-4 text-text-2">
-                  <strong className="font-semibold text-foreground">Tip:</strong> Select the
-                  appropriate exchange (NFO for F&O, NSE for stocks) for accurate results
-                </div>
-              </>
-            )}
+            <div>
+              <div className="mb-1 text-sm leading-5 font-semibold">Stock Search:</div>
+              <ul>
+                <TipRow label="By symbol:">RELIANCE, INFY</TipRow>
+                <TipRow label="By company name:">Reliance Industries</TipRow>
+                <TipRow label="By token number:">2885</TipRow>
+              </ul>
+            </div>
+            <div>
+              <div className="mb-1 text-sm leading-5 font-semibold">Futures & Options:</div>
+              <ul>
+                <TipRow label="Futures:">nifty oct fut, banknifty dec fut</TipRow>
+                <TipRow label="Call Options:">nifty 25000 ce</TipRow>
+                <TipRow label="Put Options:">nifty 24000 pe</TipRow>
+              </ul>
+            </div>
+            <div className="text-xs leading-4 text-text-2">
+              <strong className="font-semibold text-foreground">Tip:</strong> Select the appropriate
+              exchange (NFO for F&O, NSE for stocks) for accurate results
+            </div>
           </div>
         </section>
       </div>

@@ -14,7 +14,6 @@ describe('useSupportedExchanges derivative coverage', () => {
         broker_name: 'test',
         broker_type: 'IN_stock',
         supported_exchanges: ['NSE', 'NFO', 'CDS', 'BCD', 'NCDEX'],
-        leverage_config: false,
       },
       isLoaded: true,
     })
@@ -35,7 +34,6 @@ describe('useSupportedExchanges derivative coverage', () => {
         broker_name: 'test',
         broker_type: 'IN_stock',
         supported_exchanges: ['NSE', 'NFO', 'BCD'],
-        leverage_config: false,
       },
       isLoaded: true,
     })

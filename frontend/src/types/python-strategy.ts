@@ -51,8 +51,7 @@ export interface EnvironmentVariables {
 
 export interface ScheduleConfig {
   start_time: string
-  /** Null for a crypto strategy that runs 24/7 and is never stopped. */
-  stop_time: string | null
+  stop_time: string
   days: string[]
   exchange?: string
 }
@@ -66,15 +65,14 @@ export interface ScheduleConfig {
 export interface StrategyExchange {
   value: string
   label: string
-  /** Descriptive segment name, e.g. 'NSE F&O'. Null for CRYPTO. */
+  /** Descriptive segment name, e.g. 'NSE F&O'. */
   description: string | null
-  /** Session open as HH:MM IST. Null for 24/7 exchanges. */
+  /** Session open as HH:MM IST. Null until the list loads. */
   start_time: string | null
-  /** Session close as HH:MM IST. Null for 24/7 exchanges. */
+  /** Session close as HH:MM IST. Null until the list loads. */
   end_time: string | null
-  /** Human-readable window, e.g. '09:15-15:40' or '24/7'. */
+  /** Human-readable window, e.g. '09:15-15:40'. */
   window: string | null
-  is_24x7: boolean
 }
 
 /** The exchanges the broker trades, and the one a new strategy starts on. */
@@ -95,16 +93,12 @@ export const FALLBACK_STRATEGY_EXCHANGES: StrategyExchange[] = [
   { value: 'BCD', label: 'BCD — BSE Currency', description: 'BSE Currency' },
   { value: 'MCX', label: 'MCX — Commodity', description: 'Commodity' },
   { value: 'NCO', label: 'NCO — NSE Commodity', description: 'NSE Commodity' },
-  { value: 'CRYPTO', label: 'CRYPTO — 24/7', description: null },
 ].map((e) => ({
   ...e,
   start_time: null,
   end_time: null,
-  window: e.value === 'CRYPTO' ? '24/7' : null,
-  is_24x7: e.value === 'CRYPTO',
+  window: null,
 }))
-
-export const CRYPTO_EXCHANGE_VALUE = 'CRYPTO'
 
 export interface MasterContractStatus {
   ready: boolean

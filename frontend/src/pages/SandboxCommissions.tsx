@@ -18,7 +18,7 @@ import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useMediaQuery } from '@/hooks/useMediaQuery'
 import { PHONE_QUERY } from '@/lib/breakpoints'
-import { CHARGE_WORDS, moneyOf } from '@/lib/sandboxCharges'
+import { moneyOf } from '@/lib/sandboxCharges'
 import { cn, makeFormatCurrency } from '@/lib/utils'
 import { useAuthStore } from '@/stores/authStore'
 import { showToast } from '@/utils/toast'
@@ -121,8 +121,6 @@ export default function SandboxCommissions() {
   }
 
   const saved = settings.data
-  const crypto = saved.market === 'crypto'
-  const words = CHARGE_WORDS[saved.market]
   const dirty =
     enabled !== saved.enabled ||
     saved.segments.some((segment) => {
@@ -146,22 +144,20 @@ export default function SandboxCommissions() {
         <SandboxBand>
           <TabsList className={cn(SEGMENTED_LIST, 'order-2 md:order-1 md:h-8')}>
             <TabsTrigger value="plan" className={SEGMENTED_TRIGGER}>
-              {words.plan}
+              Brokerage Plan
             </TabsTrigger>
             <TabsTrigger value="report" className={SEGMENTED_TRIGGER}>
               Transaction Costs
             </TabsTrigger>
           </TabsList>
           <p className="text-text-2 order-1 min-w-0 basis-full text-sm leading-5 md:order-3 xl:order-2 xl:flex-1 xl:basis-0">
-            {crypto
-              ? 'The venue fee on every sandbox trade, and what it has cost so far'
-              : 'Brokerage and statutory charges on every sandbox trade, and what they have cost so far'}
+            Brokerage and statutory charges on every sandbox trade, and what they have cost so far
           </p>
           {!phone && (
             <Button asChild variant="outline" className="order-2 ml-auto md:h-9 xl:order-3 xl:h-8">
               <Link to="/sandbox/calculator">
                 <Calculator />
-                {words.calculator}
+                Brokerage Calculator
               </Link>
             </Button>
           )}
@@ -187,7 +183,7 @@ export default function SandboxCommissions() {
         </TabsContent>
 
         <TabsContent value="report">
-          <ReportTab money={money} market={saved.market} phone={phone} />
+          <ReportTab money={money} phone={phone} />
         </TabsContent>
       </Tabs>
     </div>

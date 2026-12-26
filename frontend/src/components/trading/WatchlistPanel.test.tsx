@@ -304,11 +304,11 @@ describe('WatchlistPanel', () => {
     // is real, so the percent and the direction stand, but the price move
     // rounds to nothing and must not read "+0.00".
     api.list.mockResolvedValue([
-      { ...LIST, items: [{ id: 13, symbol: 'DOGEUSD', exchange: 'CRYPTO', position: 0 }] },
+      { ...LIST, items: [{ id: 13, symbol: 'PENNYTEST', exchange: 'NSE', position: 0 }] },
     ])
     liveData = {
-      items: [{ symbol: 'DOGEUSD', exchange: 'CRYPTO', ltp: 0.4321 }],
-      quotes: new Map([['CRYPTO:DOGEUSD', { ltp: 0.4321, prev_close: 0.43 }]]),
+      items: [{ symbol: 'PENNYTEST', exchange: 'NSE', ltp: 0.4321 }],
+      quotes: new Map([['NSE:PENNYTEST', { ltp: 0.4321, prev_close: 0.43 }]]),
     }
     renderPanel()
 

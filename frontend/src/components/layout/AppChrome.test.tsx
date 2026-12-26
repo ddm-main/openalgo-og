@@ -37,11 +37,9 @@ function appInfoRequests(fetchMock: ReturnType<typeof stubServer>) {
   return fetchMock.mock.calls.filter(([input]) => String(input) === '/auth/app-info')
 }
 
-type Capabilities = { broker_type: 'IN_stock' | 'crypto'; leverage_config: boolean }
-
-function setBroker({ broker_type, leverage_config }: Capabilities) {
+function setBroker() {
   useBrokerStore.setState({
-    capabilities: { broker_name: 'fixture', broker_type, supported_exchanges: [], leverage_config },
+    capabilities: { broker_name: 'fixture', broker_type: 'IN_stock', supported_exchanges: [] },
     isLoaded: true,
   })
 }
@@ -74,7 +72,7 @@ beforeEach(() => {
     user: { username: 'trader', broker: 'zerodha', isLoggedIn: true, loginTime: null },
   })
   useSessionStore.setState({ activeSessionCount: 3 })
-  setBroker({ broker_type: 'IN_stock', leverage_config: true })
+  setBroker()
 })
 
 afterEach(() => {
@@ -133,8 +131,8 @@ describe('AppChrome side rail', () => {
     )
   })
 
-  it('shows Holdings and omits crypto leverage', () => {
-    setBroker({ broker_type: 'IN_stock', leverage_config: false })
+  it('shows Holdings and has no Leverage page', () => {
+    setBroker()
     renderChrome('/dashboard')
 
     expect(within(rail()).queryByRole('link', { name: 'Leverage' })).not.toBeInTheDocument()

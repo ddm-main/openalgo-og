@@ -63,10 +63,10 @@ describe('fmtShownPrice', () => {
     ['CDS', 84.1225, '84.1225'],
     ['CDS', 0.1475, '0.1475'],
     ['BCD', 0.0025, '0.0025'],
-    ['CRYPTO', 9876543.5, '98,76,543.50'],
-    ['CRYPTO', 0.1475, '0.1475'],
-    ['CRYPTO', 0.00001234, '0.00001234'],
-    ['CRYPTO', 0, '0.00'],
+    ['GLOBAL_INDEX', 9876543.5, '98,76,543.50'],
+    ['GLOBAL_INDEX', 0.1475, '0.1475'],
+    ['GLOBAL_INDEX', 0.00001234, '0.00001234'],
+    ['GLOBAL_INDEX', 0, '0.00'],
   ])('keeps the figures of a %s price of %s: %s', (exchange, price, shown) => {
     expect(fmtShownPrice(price, quoteTick(exchange), price)).toBe(shown)
   })
@@ -81,12 +81,12 @@ describe('fmtShownPrice', () => {
   it('reads a price left long by float arithmetic as the price it is', () => {
     expect(shownDecimals(undefined, 24400.15 + 1e-11)).toBe(2)
     expect(shownDecimals(undefined, 0.1 + 0.2)).toBe(4)
-    expect(fmtShownPrice(0.1 + 0.2, quoteTick('CRYPTO'), 0.1 + 0.2)).toBe('0.3000')
+    expect(fmtShownPrice(0.1 + 0.2, quoteTick('GLOBAL_INDEX'), 0.1 + 0.2)).toBe('0.3000')
   })
 
-  it('gives a crypto price of one or more the decimals it is written with, at least two', () => {
+  it('gives a price of one or more on an exchange with no fixed tick the decimals it is written with, at least two', () => {
     expect(fmtShownPrice(2.1234, undefined, 2.1234)).toBe('2.1234')
-    expect(fmtShownPrice(2.1235, quoteTick('CRYPTO'), 2.1234)).toBe('2.1235')
+    expect(fmtShownPrice(2.1235, quoteTick('GLOBAL_INDEX'), 2.1234)).toBe('2.1235')
     expect(fmtShownPrice(98765.4321, undefined, 98765.4321)).toBe('98,765.4321')
     expect(fmtShownPrice(61234, undefined, 61234)).toBe('61,234.00')
     expect(shownDecimals(undefined, 1.23456789123)).toBe(8)

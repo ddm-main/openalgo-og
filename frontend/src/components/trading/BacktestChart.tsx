@@ -43,7 +43,7 @@ interface Props {
   points: readonly CurvePoint[]
   /** Equity by default. */
   show?: CurveKind
-  /** The run's currency, so the axis reads in rupees (or dollars for crypto). */
+  /** The run's currency, so the axis reads in rupees or its own currency. */
   currency?: string
   /** The run's zone, so the time axis reads in the instrument's own hours. */
   timeZone?: string

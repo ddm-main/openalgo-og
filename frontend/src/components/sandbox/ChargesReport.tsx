@@ -3,7 +3,6 @@ import { CircleAlert, Download, Loader2, Receipt } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
 import {
   type ChargeBreakdown,
-  type ChargeMarket,
   type CostReport,
   chargesErrorMessage,
   costReportExportUrl,
@@ -24,7 +23,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
-import { type ChargeLine, chargeLinesFor, type Money } from '@/lib/sandboxCharges'
+import { CHARGE_LINES, type ChargeLine, type Money } from '@/lib/sandboxCharges'
 import { cn } from '@/lib/utils'
 import { FigureCell } from './PnLSummary'
 import { SandboxPanelHead } from './SandboxParts'
@@ -83,16 +82,13 @@ function ListRow({
 
 export function ReportTab({
   money,
-  market,
   phone,
 }: {
   money: Money
-  market: ChargeMarket
   /** A phone lists the buckets and trades as rows in place of tables. */
   phone: boolean
 }) {
-  const crypto = market === 'crypto'
-  const lines = chargeLinesFor(market)
+  const lines = CHARGE_LINES
   const [typed, setTyped] = useState(defaultRange)
   const [range, setRange] = useState(typed)
   const report = useQuery({
@@ -214,51 +210,42 @@ export function ReportTab({
           <div className={cn('overflow-hidden border-b', RULE)}>
             {/* Indian: one, two and two on a phone; three over two on a tablet (a six-track
                 grid, so the second row's two cells share it evenly); five across from 1280. */}
-            <div
-              className={cn(
-                '-mr-px -mb-px grid grid-cols-2',
-                crypto ? 'md:grid-cols-3' : 'md:grid-cols-6 xl:grid-cols-5'
-              )}
-            >
+            <div className={cn('-mr-px -mb-px grid grid-cols-2', 'md:grid-cols-6 xl:grid-cols-5')}>
               <FigureCell
-                label={crypto ? 'Total fees' : 'Total charges'}
+                label={'Total charges'}
                 text={money(data.totals.total_charges)}
                 caption={share}
                 size="xl"
-                className={cn('col-span-2', crypto ? 'md:col-span-1' : 'xl:col-span-1')}
+                className={cn('col-span-2', 'xl:col-span-1')}
               />
-              {!crypto && (
-                <FigureCell
-                  label="Brokerage"
-                  text={money(data.totals.brokerage)}
-                  size="lg"
-                  className="md:col-span-2 xl:col-span-1"
-                />
-              )}
-              {!crypto && (
-                <FigureCell
-                  label="Statutory charges"
-                  text={money(statutory)}
-                  size="lg"
-                  className="md:col-span-2 xl:col-span-1"
-                />
-              )}
+              <FigureCell
+                label="Brokerage"
+                text={money(data.totals.brokerage)}
+                size="lg"
+                className="md:col-span-2 xl:col-span-1"
+              />
+              <FigureCell
+                label="Statutory charges"
+                text={money(statutory)}
+                size="lg"
+                className="md:col-span-2 xl:col-span-1"
+              />
               <FigureCell
                 label="Turnover"
                 text={money(data.totals.turnover)}
                 size="lg"
-                className={cn(!crypto && 'md:col-span-3 xl:col-span-1')}
+                className={cn('md:col-span-3 xl:col-span-1')}
               />
               <FigureCell
                 label="Trades"
                 text={String(data.totals.trades)}
                 size="lg"
-                className={cn(!crypto && 'md:col-span-3 xl:col-span-1')}
+                className={cn('md:col-span-3 xl:col-span-1')}
               />
             </div>
           </div>
 
-          <div className={cn('grid', crypto && 'xl:grid-cols-2')}>
+          <div className={cn('grid')}>
             <div className="min-w-0">
               <SandboxPanelHead title="By segment" />
               <CostTable
@@ -270,7 +257,7 @@ export function ReportTab({
                 phone={phone}
               />
             </div>
-            <div className={cn('min-w-0', crypto && 'xl:border-l', RULE)}>
+            <div className={cn('min-w-0', RULE)}>
               <SandboxPanelHead title="By day" />
               <CostTable
                 first="Date"
@@ -396,7 +383,7 @@ function CostTable({
   first: string
   rows: CostRow[]
   totals: ChargeBreakdown & { trades: number; turnover: number }
-  /** The lines of the market the account is on. */
+  /** The lines a trade's charges are broken into. */
   lines: ChargeLine[]
   money: Money
   phone: boolean

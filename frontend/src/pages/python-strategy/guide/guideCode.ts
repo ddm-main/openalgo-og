@@ -15,7 +15,7 @@ Run standalone:
 Run via OpenAlgo's /python strategy runner:
     OPENALGO_API_KEY            : injected per-strategy (PR #1247).
     OPENALGO_STRATEGY_EXCHANGE  : set from the strategy's \`exchange\` config
-                                  (NSE / BSE / NFO / BFO / MCX / BCD / CDS / CRYPTO).
+                                  (NSE / BSE / NFO / BFO / MCX / BCD / CDS).
                                   Drives both this script's trading exchange and
                                   the host's calendar/holiday gating, so the two
                                   always agree.

@@ -859,8 +859,18 @@ describe('collapseToUnderlyings', () => {
     // "RELIANCE INDUSTRIES LTD" in the picker and stored it as the underlying.
     const results = collapseToUnderlyings(
       [
-        { symbol: 'RELIANCE', name: 'RELIANCE INDUSTRIES LTD', exchange: 'NSE', instrumenttype: 'EQ' },
-        { symbol: 'RELINFRA', name: 'RELIANCE INFRASTRUCTU LTD', exchange: 'NSE', instrumenttype: 'EQ' },
+        {
+          symbol: 'RELIANCE',
+          name: 'RELIANCE INDUSTRIES LTD',
+          exchange: 'NSE',
+          instrumenttype: 'EQ',
+        },
+        {
+          symbol: 'RELINFRA',
+          name: 'RELIANCE INFRASTRUCTU LTD',
+          exchange: 'NSE',
+          instrumenttype: 'EQ',
+        },
       ],
       'RELIANCE'
     )
@@ -1237,7 +1247,7 @@ describe('quantity mode defaults', () => {
   })
 
   it('classifies exchanges the way the validator does', () => {
-    for (const venue of ['NFO', 'BFO', 'MCX', 'CDS', 'NCO', 'BCD', 'NCDEX', 'CRYPTO']) {
+    for (const venue of ['NFO', 'BFO', 'MCX', 'CDS', 'NCO', 'BCD', 'NCDEX']) {
       expect(isDerivativeExchange(venue)).toBe(true)
     }
     for (const venue of ['NSE', 'BSE', 'NSE_INDEX', '', null, undefined]) {

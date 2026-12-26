@@ -706,16 +706,7 @@ export function batchQuantityLabelFor(segment: Segment): string {
  * `services/strategy_module/symbol_resolver.py`, which is what the validator
  * checks the leg's exchange against.
  */
-export const DERIVATIVE_EXCHANGES = new Set([
-  'NFO',
-  'BFO',
-  'MCX',
-  'CDS',
-  'NCO',
-  'BCD',
-  'NCDEX',
-  'CRYPTO',
-])
+export const DERIVATIVE_EXCHANGES = new Set(['NFO', 'BFO', 'MCX', 'CDS', 'NCO', 'BCD', 'NCDEX'])
 
 /** Whether an exchange has a lot size to multiply by. */
 export function isDerivativeExchange(exchange: string | null | undefined): boolean {

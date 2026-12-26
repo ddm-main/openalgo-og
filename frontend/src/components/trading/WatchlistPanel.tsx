@@ -40,7 +40,6 @@ import { useMarketStatus } from '@/hooks/useMarketStatus'
 import { MICRO, RULE_LINE as RULE } from '@/lib/classes'
 import { ChromeIcon } from '@/lib/trading/glyphs'
 import { needsPreviousClose, previousClose } from '@/lib/trading/previousClose'
-import { quotedInDollars } from '@/lib/trading/quoteCurrency'
 import type { SearchRow } from '@/lib/trading/terminal'
 import { cn } from '@/lib/utils'
 import { showToast } from '@/utils/toast'
@@ -105,7 +104,6 @@ interface Quote {
   /** How many decimals this instrument's prices are quoted in. */
   decimals: number
   /** How its figures are grouped: lakhs and crores, or thousands. */
-  grouping: Grouping
   volume?: number
   high?: number
   low?: number
@@ -143,14 +141,14 @@ const COLUMNS: readonly Column[] = [
     id: 'last',
     label: 'Last',
     width: PRICE_WIDTH,
-    get: (q: Quote) => fmt(q.ltp, q.decimals, q.grouping),
+    get: (q: Quote) => fmt(q.ltp, q.decimals),
   },
   {
     id: 'change',
     label: 'Chg',
     width: 62,
     tone: true,
-    get: (q: Quote) => (q.change == null ? '--' : signed(q.change, q.decimals, q.grouping)),
+    get: (q: Quote) => (q.change == null ? '--' : signed(q.change, q.decimals)),
   },
   {
     id: 'changePercent',
@@ -158,43 +156,36 @@ const COLUMNS: readonly Column[] = [
     width: 58,
     tone: true,
     // Two decimals whatever the instrument: a percentage is not a price.
-    get: (q: Quote) =>
-      q.changePercent == null ? '--' : `${signed(q.changePercent, 2, q.grouping)}%`,
+    get: (q: Quote) => (q.changePercent == null ? '--' : `${signed(q.changePercent, 2)}%`),
   },
-  { id: 'volume', label: 'Vol', width: 58, get: (q: Quote) => compact(q.volume, q.grouping) },
+  { id: 'volume', label: 'Vol', width: 58, get: (q: Quote) => compact(q.volume) },
   {
     id: 'high',
     label: 'High',
     width: PRICE_WIDTH,
-    get: (q: Quote) => (q.high ? fmt(q.high, q.decimals, q.grouping) : '--'),
+    get: (q: Quote) => (q.high ? fmt(q.high, q.decimals) : '--'),
   },
   {
     id: 'low',
     label: 'Low',
     width: PRICE_WIDTH,
-    get: (q: Quote) => (q.low ? fmt(q.low, q.decimals, q.grouping) : '--'),
+    get: (q: Quote) => (q.low ? fmt(q.low, q.decimals) : '--'),
   },
   {
     id: 'open',
     label: 'Open',
     width: PRICE_WIDTH,
-    get: (q: Quote) => (q.open ? fmt(q.open, q.decimals, q.grouping) : '--'),
+    get: (q: Quote) => (q.open ? fmt(q.open, q.decimals) : '--'),
   },
 ] as const
 type ColumnId = string
 
 /**
- * Lakhs and crores, or on a dollar market thousands, millions and billions:
+ * Lakhs and crores:
  * raw volume does not fit a 58px column.
  */
-function compact(value: number | undefined, grouping: Grouping = 'en-IN'): string {
+function compact(value: number | undefined): string {
   if (typeof value !== 'number' || !Number.isFinite(value) || value === 0) return '--'
-  if (grouping === 'en-US') {
-    if (value >= 1e9) return `${(value / 1e9).toFixed(2)}B`
-    if (value >= 1e6) return `${(value / 1e6).toFixed(2)}M`
-    if (value >= 1e3) return `${(value / 1e3).toFixed(1)}K`
-    return String(Math.round(value))
-  }
   if (value >= 1e7) return `${(value / 1e7).toFixed(2)}Cr`
   if (value >= 1e5) return `${(value / 1e5).toFixed(2)}L`
   if (value >= 1e3) return `${(value / 1e3).toFixed(1)}K`
@@ -262,18 +253,6 @@ function readDisplay(): Display {
   }
 }
 
-/** The two ways a figure is grouped: Indian lakhs and crores, or thousands. */
-type Grouping = 'en-IN' | 'en-US'
-
-/**
- * How an instrument's figures are grouped. Crypto is quoted in dollars and
- * grouped in thousands, except a rupee pair, which a trader reads in lakhs
- * like every other rupee figure.
- */
-function groupingFor(exchange: string, symbol: string): Grouping {
-  return quotedInDollars(exchange, symbol) ? 'en-US' : 'en-IN'
-}
-
 /** Exchanges whose contracts are quoted to four decimals. */
 const FOUR_DECIMAL_EXCHANGES = new Set(['CDS', 'BCD'])
 
@@ -324,9 +303,9 @@ function moveFrom(prevClose: number, ltp: number): number {
  * minimum is ever left above the maximum, which is a throw inside render, and
  * the app's root error boundary turns that into a blank page.
  */
-function fmt(value: number, decimals = 2, grouping: Grouping = 'en-IN'): string {
+function fmt(value: number, decimals = 2): string {
   if (!Number.isFinite(value)) return '--'
-  return value.toLocaleString(grouping, {
+  return value.toLocaleString('en-IN', {
     minimumFractionDigits: decimals,
     maximumFractionDigits: decimals,
   })
@@ -337,8 +316,8 @@ function fmt(value: number, decimals = 2, grouping: Grouping = 'en-IN'): string 
  * colour is never the only cue, and never for no move at all: a zero is not a
  * gain, and "+0.00" in green said it was.
  */
-function signed(value: number, decimals: number, grouping: Grouping = 'en-IN'): string {
-  const size = fmt(Math.abs(value), decimals, grouping)
+function signed(value: number, decimals: number): string {
+  const size = fmt(Math.abs(value), decimals)
   return value > 0 ? `+${size}` : value < 0 ? `-${size}` : size
 }
 
@@ -552,7 +531,6 @@ export function WatchlistPanel({ apiKey, onPick, search, activeSymbol }: Props) 
         change: move == null ? null : roundTo(move, decimals),
         changePercent: move == null ? null : (move / (prevClose as number)) * 100,
         decimals,
-        grouping: groupingFor(row.exchange, row.symbol),
         volume: snapshot?.volume,
         high: snapshot?.high,
         low: snapshot?.low,

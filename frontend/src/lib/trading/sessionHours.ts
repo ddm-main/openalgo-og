@@ -28,8 +28,6 @@ const DAY_MS = 86_400_000
 const TIMEOUT_MS = 8_000
 /** A failed fetch is tried again no sooner than this, so a broken endpoint costs one request per chart build at most every few minutes. */
 const RETRY_AFTER_MS = 5 * 60_000
-/** Exchanges that trade round the clock, every day, with no holidays. */
-const ROUND_THE_CLOCK = new Set(['CRYPTO'])
 /**
  * Minutes of pre-open before the regular open. The backend keeps the regular
  * hours only, and the cash market's pre-open (09:00 to 09:15, orders until
@@ -98,30 +96,27 @@ export function calendarSpec(
   const end = Number(row.end_offset)
   if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end > DAY_MS || end <= start)
     return null
-  const allDay = ROUND_THE_CLOCK.has(code)
   // 00:00 to 23:59:59 is how the backend writes a day without a close.
   const window =
     start === 0 && end >= DAY_MS - 60_000
       ? '0000-0000'
       : `${hhmm(Math.floor(start / 60_000))}-${hhmm(Math.floor(end / 60_000))}`
   const exceptions: Record<string, string[]> = {}
-  if (!allDay) {
-    for (const h of holidays) {
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(h.date) || h.holiday_type === 'SETTLEMENT_HOLIDAY') continue
-      const open = (h.open_exchanges ?? [])
-        .filter((o) => o.exchange === code)
-        .map((o) => sessionWindow(o.start_time, o.end_time, h.date))
-        .filter((w): w is string => w !== null)
-      // A special session lists the exchanges that open; the others stay
-      // shut that day, as the backend's own timings answer it.
-      if (open.length) exceptions[h.date] = open
-      else if (h.closed_exchanges?.includes(code) || h.holiday_type === 'SPECIAL_SESSION')
-        exceptions[h.date] = []
-    }
+  for (const h of holidays) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(h.date) || h.holiday_type === 'SETTLEMENT_HOLIDAY') continue
+    const open = (h.open_exchanges ?? [])
+      .filter((o) => o.exchange === code)
+      .map((o) => sessionWindow(o.start_time, o.end_time, h.date))
+      .filter((w): w is string => w !== null)
+    // A special session lists the exchanges that open; the others stay
+    // shut that day, as the backend's own timings answer it.
+    if (open.length) exceptions[h.date] = open
+    else if (h.closed_exchanges?.includes(code) || h.holiday_type === 'SPECIAL_SESSION')
+      exceptions[h.date] = []
   }
   return {
-    timezone: allDay ? 'UTC' : ZONE,
-    sessions: [allDay ? window : `${window}:23456`],
+    timezone: ZONE,
+    sessions: [`${window}:23456`],
     exceptions,
     ...(PRE_OPEN_MINUTES[code] ? { preMarketMinutes: PRE_OPEN_MINUTES[code] } : {}),
   }

@@ -23,7 +23,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
-import { CHARGE_WORDS, describePlan, isAmount, type Money } from '@/lib/sandboxCharges'
+import { describePlan, isAmount, type Money } from '@/lib/sandboxCharges'
 import { cn } from '@/lib/utils'
 import { type Draft, sameAmount } from './planDraft'
 import { SandboxPanelHead } from './SandboxParts'
@@ -88,8 +88,6 @@ export function PlanTab({
   onReset,
 }: PlanTabProps) {
   const [confirmReset, setConfirmReset] = useState(false)
-  const crypto = saved.market === 'crypto'
-  const none = CHARGE_WORDS[saved.market].none
   const groups = useMemo(() => {
     const order: string[] = []
     const byGroup: Record<string, ChargeSegment[]> = {}
@@ -150,7 +148,7 @@ export function PlanTab({
     return (
       <>
         <span data-testid={`plan-${segment.key}`} className={cn(invalid && 'text-loss')}>
-          {describePlan(typed.flat, typed.percent, money, none)}
+          {describePlan(typed.flat, typed.percent, money)}
         </span>
         {changed && (
           <Badge variant="warning" className="ml-2 align-middle">
@@ -183,9 +181,7 @@ export function PlanTab({
           <p className="text-text-2 text-sm leading-5">
             {!enabled
               ? 'Sandbox trades cost nothing. Results will look better than the same trades would in a live account.'
-              : crypto
-                ? 'Every sandbox trade pays the venue fee entered below. It is taken from the available balance when the order fills.'
-                : 'Every sandbox trade pays brokerage and statutory charges. They are taken from the available balance when the order fills.'}
+              : 'Every sandbox trade pays brokerage and statutory charges. They are taken from the available balance when the order fills.'}
           </p>
         </div>
         {/* Level with the label's first line. The switch draws 16 x 28; its own ::after takes
@@ -202,11 +198,11 @@ export function PlanTab({
       </div>
 
       <div className={cn(!enabled && 'opacity-60')}>
-        <SandboxPanelHead title={crypto ? 'Venue fee' : 'Brokerage plan'} />
+        <SandboxPanelHead title={'Brokerage plan'} />
         <p className={cn('text-text-2 max-w-[60rem] py-3 text-sm leading-5', INSET)}>
-          {crypto
-            ? 'Enter the fee your venue charges on each order. When both an amount and a percentage are set, the lower of the two is charged on each executed order. Set either to 0 to leave it out. Until a fee is entered, trades cost nothing here.'
-            : 'Enter what your broker charges in each segment. When both an amount and a percentage are set, the lower of the two is charged on each executed order. Set either to 0 to leave it out.'}
+          Enter what your broker charges in each segment. When both an amount and a percentage are
+          set, the lower of the two is charged on each executed order. Set either to 0 to leave it
+          out.
         </p>
 
         {phone ? (
@@ -308,28 +304,16 @@ export function PlanTab({
         </div>
       </div>
 
-      {crypto ? (
-        <div className={cn(!enabled && 'opacity-60')}>
-          <SandboxPanelHead title="Nothing is added to the fee" />
-          <p className={cn('text-text-2 border-b py-3 text-sm leading-5', RULE, INSET)}>
-            A crypto trade is charged the fee above and nothing else. If your venue adds a tax or a
-            levy to its fee, include it in the fee you enter.
-          </p>
-        </div>
-      ) : (
-        <StatutoryCard saved={saved} enabled={enabled} phone={phone} />
-      )}
+      <StatutoryCard saved={saved} enabled={enabled} phone={phone} />
 
       <div>
         <SandboxPanelHead title="What the sandbox does not charge" />
         <div className={cn('flex flex-col gap-3 py-3', INSET)}>
           <p className="text-sm leading-5">
-            {crypto
-              ? 'A live account can cost more than the sandbox in these cases.'
-              : 'A live account will cost a little more than the sandbox in these cases.'}
+            A live account will cost a little more than the sandbox in these cases.
           </p>
           <ul className="text-text-2 flex list-disc flex-col gap-2 pl-5 text-sm leading-5">
-            {(crypto ? NOT_CHARGED_CRYPTO : NOT_CHARGED_INDIAN).map((line) => (
+            {NOT_CHARGED.map((line) => (
               <li key={line}>{line}</li>
             ))}
           </ul>
@@ -341,9 +325,8 @@ export function PlanTab({
           <DialogHeader>
             <DialogTitle>Reset charges to the defaults?</DialogTitle>
             <DialogDescription>
-              {crypto
-                ? 'The fee goes back to the default, which is no fee, and charges are switched on. Your trades, positions, funds and the charges already paid are not changed.'
-                : 'The brokerage plan goes back to the default for every segment and charges are switched on. Your trades, positions, funds and the charges already paid are not changed.'}
+              The brokerage plan goes back to the default for every segment and charges are switched
+              on. Your trades, positions, funds and the charges already paid are not changed.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
@@ -369,20 +352,13 @@ export function PlanTab({
   )
 }
 
-/** What a live Indian account pays that the sandbox leaves out. */
-const NOT_CHARGED_INDIAN = [
+/** What a live account pays that the sandbox leaves out. */
+const NOT_CHARGED = [
   'Depository (DP) charges when delivery shares are sold.',
   'STT on an option that is held to expiry and exercised. A position settled at expiry is closed without an order and pays no charges.',
   'A delivery buy and sell on the same day pays delivery rates on both. A broker bills that pair at intraday rates.',
   'Agricultural commodities and NCDEX contracts use the MCX rates for other commodities.',
   "STT and stamp duty are rounded to the nearest rupee on each trade. A contract note rounds them once on the day's total, so a day of many small trades can differ from it by a rupee or two.",
-]
-
-/** What a live crypto account pays that the sandbox leaves out. */
-const NOT_CHARGED_CRYPTO = [
-  "Anything at all, until you enter your venue's fee above. That fee is charged as entered, with nothing added to it.",
-  'A different fee for an order that adds to the book and one that takes from it. One fee applies to every executed order.',
-  'Any tax or levy your venue adds to its fee, unless you include it in the fee you enter.',
 ]
 
 function StatutoryCard({

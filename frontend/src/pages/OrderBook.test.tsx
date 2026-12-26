@@ -37,9 +37,6 @@ vi.mock('@/stores/authStore', () => ({
 
 vi.mock('@/stores/themeStore', () => ({ onModeChange: () => () => {} }))
 vi.mock('@/hooks/useOrderEventRefresh', () => ({ useOrderEventRefresh: () => {} }))
-vi.mock('@/hooks/useSupportedExchanges', () => ({
-  useSupportedExchanges: () => ({ isCrypto: false }),
-}))
 vi.mock('@/components/trading/GttTab', () => ({ default: () => null }))
 vi.mock('@/utils/toast', () => ({
   showToast: { error: vi.fn(), success: vi.fn(), info: vi.fn() },

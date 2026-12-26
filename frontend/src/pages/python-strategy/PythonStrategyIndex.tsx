@@ -41,7 +41,7 @@ import { useMediaQuery } from '@/hooks/useMediaQuery'
 import { XL_UP_QUERY } from '@/lib/breakpoints'
 import { cn } from '@/lib/utils'
 import type { MasterContractStatus, PythonStrategy } from '@/types/python-strategy'
-import { CRYPTO_EXCHANGE_VALUE, SCHEDULE_DAYS, STATUS_LABELS } from '@/types/python-strategy'
+import { SCHEDULE_DAYS, STATUS_LABELS } from '@/types/python-strategy'
 import { showToast } from '@/utils/toast'
 import { PyBand } from './parts/PyBand'
 import { StrategyStatusPill } from './parts/StrategyStatusPill'
@@ -72,15 +72,12 @@ const ROW_RUN_BUTTON = cn(ROW_BUTTON, 'min-w-24 max-md:flex-1 xl:w-20 xl:min-w-0
 const ROW_ICON_BUTTON = 'size-11 md:size-9 xl:size-6'
 
 /**
- * The schedule as a trader reads it. A strategy saved with no stop time is a
- * crypto strategy running around the clock; filling in a stop time it does
- * not have would say it stops when it never does.
+ * The schedule as a trader reads it. A strategy saved with no stop time says
+ * so; filling one in would say it stops when it never does.
  */
 function scheduleWindow(strategy: PythonStrategy): string {
   const start = strategy.schedule_start_time || '09:00'
   if (strategy.schedule_stop_time) return `${start} - ${strategy.schedule_stop_time}`
-  const everyDay = new Set(strategy.schedule_days ?? []).size === 7
-  if (strategy.exchange === CRYPTO_EXCHANGE_VALUE && everyDay && start === '00:00') return '24/7'
   return `From ${start}, no stop time`
 }
 

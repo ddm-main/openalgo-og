@@ -310,7 +310,7 @@ function SymbolSuggestions({
 export default function Historify() {
   const { appMode, toggleAppMode, mode, toggleMode, isTogglingMode } = useThemeStore()
   const { user, logout } = useAuthStore()
-  // Filtered by broker capabilities (hides crypto-only Leverage on Indian brokers, issue #1480)
+  // Filtered by broker capabilities
   const profileMenuItems = useProfileMenuItems()
   const navigate = useNavigate()
   const [showLogoutDialog, setShowLogoutDialog] = useState(false)
@@ -340,7 +340,6 @@ export default function Historify() {
     'NSE_INDEX',
     'BSE_INDEX',
     'GLOBAL_INDEX',
-    'CRYPTO',
   ])
   const [stats, setStats] = useState<Stats>({
     database_size_mb: 0,

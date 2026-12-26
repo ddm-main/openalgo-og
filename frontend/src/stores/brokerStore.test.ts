@@ -10,7 +10,6 @@ const capabilities = {
   broker_name: 'fixture',
   broker_type: 'IN_stock',
   supported_exchanges: ['NSE'],
-  leverage_config: false,
 }
 
 afterEach(() => {

@@ -20,7 +20,6 @@ const TIMINGS: TimingRow[] = [
   { exchange: 'NSE', start_offset: 33_300_000, end_offset: 55_800_000 },
   { exchange: 'BSE', start_offset: 33_300_000, end_offset: 55_800_000 },
   { exchange: 'MCX', start_offset: 32_400_000, end_offset: 86_100_000 },
-  { exchange: 'CRYPTO', start_offset: 0, end_offset: 86_399_000 },
 ]
 const CASH = ['NSE', 'BSE', 'NFO', 'BFO', 'CDS', 'BCD']
 const HOLIDAYS: HolidayRow[] = [
@@ -87,14 +86,6 @@ describe('calendarSpec', () => {
     })
   })
 
-  it('reads crypto as UTC round the clock with no holidays', () => {
-    expect(calendarSpec('CRYPTO', TIMINGS, HOLIDAYS)).toEqual({
-      timezone: 'UTC',
-      sessions: ['0000-0000'],
-      exceptions: {},
-    })
-  })
-
   it('has no calendar for an exchange the backend keeps no hours for, or for bad rows', () => {
     expect(calendarSpec('NCDEX', TIMINGS, HOLIDAYS)).toBeNull()
     expect(
@@ -112,8 +103,6 @@ describe('calendarSpec', () => {
     const mcx = new SessionCalendar(calendarSpec('MCX', TIMINGS, HOLIDAYS))
     expect(mcx.phaseAt(secs(ist('2026-10-20', 18, 0)))).toBe('regular')
     expect(mcx.phaseAt(secs(ist('2026-11-09', 0, 10)))).toBe('regular')
-    const crypto = new SessionCalendar(calendarSpec('CRYPTO', TIMINGS, HOLIDAYS))
-    expect(crypto.phaseAt(secs(ist('2026-10-04', 3, 0)))).toBe('regular')
   })
 })
 

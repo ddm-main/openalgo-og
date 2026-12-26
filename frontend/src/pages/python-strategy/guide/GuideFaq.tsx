@@ -53,7 +53,7 @@ export function GuideFaq({ className }: { className?: string }) {
               <p className="font-medium">Schedule Configuration:</p>
               <ul className="list-disc list-inside space-y-1 ml-2">
                 <li>
-                  <strong>Exchange:</strong> Drives the holiday calendar (NSE / MCX / CRYPTO / etc.)
+                  <strong>Exchange:</strong> Drives the holiday calendar (NSE / MCX / etc.)
                 </li>
                 <li>
                   <strong>Start Time:</strong> When the strategy auto-starts (IST, 24-hour format)
@@ -73,7 +73,6 @@ export function GuideFaq({ className }: { className?: string }) {
               <ul className="list-disc list-inside space-y-1 ml-2">
                 <li>NSE EMA strategy: 09:15&ndash;15:30, Mon&ndash;Fri</li>
                 <li>MCX evening strategy: 17:00&ndash;23:55, Mon&ndash;Fri</li>
-                <li>CRYPTO arb: 00:00&ndash;23:59, all 7 days</li>
               </ul>
             </div>
 
@@ -84,7 +83,7 @@ export function GuideFaq({ className }: { className?: string }) {
                 The host checks each strategy's exchange calendar before starting it. An NSE
                 strategy won't start on NSE holidays, even if scheduled. Weekend strategies are
                 blocked unless the calendar has a SPECIAL_SESSION row for that exchange on that
-                date, or the exchange is CRYPTO (always open).
+                date.
               </AlertDescription>
             </Alert>
           </AccordionContent>
@@ -366,8 +365,8 @@ export function GuideFaq({ className }: { className?: string }) {
               <li>No strategy is force-restarted or force-stopped by the upgrade</li>
               <li>Legacy strategies keep running gated on NSE</li>
               <li>
-                Strategies that trade MCX/CRYPTO need a <strong>one-time UI edit</strong>: Schedule
-                &rarr; pick the correct exchange &rarr; Save
+                Strategies that trade MCX need a <strong>one-time UI edit</strong>: Schedule &rarr;
+                pick the correct exchange &rarr; Save
               </li>
               <li>
                 <code>manually_stopped</code> strategies stay manually stopped

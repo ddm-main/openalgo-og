@@ -1687,7 +1687,7 @@ export function useUnderlyingSearch(
  * CRUDEOIL25SEP6000CE - so the row's `name` is the underlying root behind
  * them. Mirrors DERIVATIVE_EXCHANGES in services/strategy_module/symbol_resolver.py.
  */
-const CONTRACT_EXCHANGES = new Set(['NFO', 'BFO', 'MCX', 'CDS', 'NCO', 'BCD', 'NCDEX', 'CRYPTO'])
+const CONTRACT_EXCHANGES = new Set(['NFO', 'BFO', 'MCX', 'CDS', 'NCO', 'BCD', 'NCDEX'])
 
 /**
  * The underlying a search row names.

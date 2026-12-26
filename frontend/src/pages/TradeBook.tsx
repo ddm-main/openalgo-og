@@ -50,7 +50,6 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { useOrderEventRefresh } from '@/hooks/useOrderEventRefresh'
-import { useSupportedExchanges } from '@/hooks/useSupportedExchanges'
 import { keyedRows } from '@/lib/rowKeys'
 import { cn, makeFormatCurrency, sanitizeCSV } from '@/lib/utils'
 import { useAuthStore } from '@/stores/authStore'
@@ -125,7 +124,6 @@ const ROW = cn(REFLOW_ROW, 'max-md:before:order-[4] max-md:after:order-[9]')
 
 export default function TradeBook() {
   const { apiKey, user } = useAuthStore()
-  const { isCrypto } = useSupportedExchanges()
   const formatCurrency = useMemo(() => makeFormatCurrency(user?.broker), [user?.broker])
   const [trades, setTrades] = useState<Trade[]>([])
   const [isLoading, setIsLoading] = useState(true)
@@ -253,7 +251,7 @@ export default function TradeBook() {
       const headers = [
         'Symbol',
         'Exchange',
-        ...(isCrypto ? [] : ['Product']),
+        'Product',
         'Action',
         'Qty',
         'Price',
@@ -264,7 +262,7 @@ export default function TradeBook() {
       const rows = sortedAndFilteredTrades.map((t) => [
         sanitizeCSV(t.symbol),
         sanitizeCSV(t.exchange),
-        ...(isCrypto ? [] : [sanitizeCSV(t.product)]),
+        sanitizeCSV(t.product),
         sanitizeCSV(t.action),
         sanitizeCSV(t.quantity),
         sanitizeCSV(t.average_price),
@@ -304,7 +302,7 @@ export default function TradeBook() {
   )
 
   const hasRows = !isLoading && !error && sortedAndFilteredTrades.length > 0
-  const columnCount = isCrypto ? 8 : 9
+  const columnCount = 9
   const sortProps = (key: SortKey) => ({
     active: sortConfig.key === key,
     direction: sortConfig.direction,
@@ -344,12 +342,7 @@ export default function TradeBook() {
             <DialogContent className="sm:max-w-[448px]">
               <DialogHeader>
                 <DialogTitle>Trade Filters</DialogTitle>
-                <DialogDescription>
-                  {/* Crypto has no product to filter by. */}
-                  {isCrypto
-                    ? 'Filter trades by action or exchange'
-                    : 'Filter trades by action, exchange, or product'}
-                </DialogDescription>
+                <DialogDescription>Filter trades by action, exchange, or product</DialogDescription>
               </DialogHeader>
 
               <div className="space-y-5">
@@ -376,16 +369,14 @@ export default function TradeBook() {
                 </div>
 
                 {/* Product */}
-                {!isCrypto && (
-                  <div className="space-y-2">
-                    <Label className={FILTER_GROUP_LABEL}>Product</Label>
-                    <div className="flex flex-wrap gap-2">
-                      {filterChip('product', 'CNC', 'CNC')}
-                      {filterChip('product', 'MIS', 'MIS')}
-                      {filterChip('product', 'NRML', 'NRML')}
-                    </div>
+                <div className="space-y-2">
+                  <Label className={FILTER_GROUP_LABEL}>Product</Label>
+                  <div className="flex flex-wrap gap-2">
+                    {filterChip('product', 'CNC', 'CNC')}
+                    {filterChip('product', 'MIS', 'MIS')}
+                    {filterChip('product', 'NRML', 'NRML')}
                   </div>
-                )}
+                </div>
               </div>
 
               <DialogFooter>
@@ -425,7 +416,7 @@ export default function TradeBook() {
       {hasActiveFilters && (
         <ActiveFiltersRow
           mono
-          values={[...filters.action, ...filters.exchange, ...(isCrypto ? [] : filters.product)]}
+          values={[...filters.action, ...filters.exchange, ...filters.product]}
           onClear={clearFilters}
           clearLabel="Clear active filters"
         />
@@ -451,7 +442,7 @@ export default function TradeBook() {
               className={cn('md:w-32', PIN_SYMBOL, PINNED_HEAD)}
             />
             <TableHead className={cn('w-[72px]', SORT_BAR_HIDE)}>Exchange</TableHead>
-            {!isCrypto && <TableHead className={cn('w-16', SORT_BAR_HIDE)}>Product</TableHead>}
+            <TableHead className={cn('w-16', SORT_BAR_HIDE)}>Product</TableHead>
             <SortHead label="Action" {...sortProps('action')} className="w-[72px]" />
             <TableHead className={cn('w-20 text-right', SORT_BAR_HIDE)}>Qty</TableHead>
             <TableHead className={cn('w-28 text-right', SORT_BAR_HIDE)}>Price</TableHead>
@@ -466,17 +457,7 @@ export default function TradeBook() {
               rows={8}
               rowClassName={SKELETON_REFLOW_ROW}
               blockClassName="h-3"
-              widths={[
-                'w-28',
-                'w-9',
-                ...(isCrypto ? [] : ['w-9']),
-                'w-9',
-                'w-8',
-                'w-16',
-                'w-20',
-                'w-24',
-                'w-16',
-              ]}
+              widths={['w-28', 'w-9', 'w-9', 'w-9', 'w-8', 'w-16', 'w-20', 'w-24', 'w-16']}
             />
           ) : error ? (
             <StateRow colSpan={columnCount}>
@@ -517,13 +498,11 @@ export default function TradeBook() {
                       {trade.exchange}
                     </Badge>
                   </TableCell>
-                  {!isCrypto && (
-                    <TableCell className="max-md:order-[6]">
-                      <Badge variant="secondary" className="font-mono">
-                        {trade.product}
-                      </Badge>
-                    </TableCell>
-                  )}
+                  <TableCell className="max-md:order-[6]">
+                    <Badge variant="secondary" className="font-mono">
+                      {trade.product}
+                    </Badge>
+                  </TableCell>
                   <TableCell className="max-md:order-[2]">
                     <Badge variant={sideVariant(trade.action)} className="font-mono">
                       {trade.action}

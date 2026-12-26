@@ -62,7 +62,7 @@ export const TB_ON =
 
 /**
  * A label for the two chart actions reached most, shown from 1680: there the
- * row holds them in Live and Analyze, a crypto contract's longer row included.
+ * row holds them in Live and Analyze.
  * Below it the label gives way to its glyph, which leaves room for the chart
  * credit's words from 1536; the button keeps an aria-label.
  */

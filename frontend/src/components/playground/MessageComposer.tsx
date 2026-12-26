@@ -11,7 +11,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import { useSupportedExchanges } from '@/hooks/useSupportedExchanges'
 import { cn } from '@/lib/utils'
 import type { MessageTemplate } from '@/types/websocket'
 
@@ -21,20 +20,14 @@ interface CategorizedTemplate extends MessageTemplate {
 }
 
 // Message templates organized by category
-function getMessageTemplates(isCrypto: boolean): CategorizedTemplate[] {
-  const sym = isCrypto ? 'BTCUSDFUT' : 'RELIANCE'
-  const exch = isCrypto ? 'CRYPTO' : 'NSE'
-  const multiSymbols = isCrypto
-    ? [
-        { symbol: 'BTCUSDFUT', exchange: 'CRYPTO' },
-        { symbol: 'ETHUSDFUT', exchange: 'CRYPTO' },
-        { symbol: 'SOLUSDFUT', exchange: 'CRYPTO' },
-      ]
-    : [
-        { symbol: 'RELIANCE', exchange: 'NSE' },
-        { symbol: 'TCS', exchange: 'NSE' },
-        { symbol: 'INFY', exchange: 'NSE' },
-      ]
+function getMessageTemplates(): CategorizedTemplate[] {
+  const sym = 'RELIANCE'
+  const exch = 'NSE'
+  const multiSymbols = [
+    { symbol: 'RELIANCE', exchange: 'NSE' },
+    { symbol: 'TCS', exchange: 'NSE' },
+    { symbol: 'INFY', exchange: 'NSE' },
+  ]
 
   return [
     // Authentication
@@ -294,9 +287,9 @@ const CATEGORY_LABELS: Record<CategorizedTemplate['category'], string> = {
 }
 
 // Get templates grouped by category
-const getTemplatesByCategory = (isCrypto: boolean) => {
+const getTemplatesByCategory = () => {
   const grouped: Record<string, CategorizedTemplate[]> = {}
-  for (const template of getMessageTemplates(isCrypto)) {
+  for (const template of getMessageTemplates()) {
     if (!grouped[template.category]) {
       grouped[template.category] = []
     }
@@ -320,16 +313,13 @@ export function MessageComposer({
   disabled = false,
   apiKey = '',
 }: MessageComposerProps) {
-  const { isCrypto } = useSupportedExchanges()
   const [selectedTemplate, setSelectedTemplate] = useState<string | null>(null)
   const editorRef = useRef<{ focus: () => void } | null>(null)
 
   // Apply template
   const applyTemplate = useCallback(
     (templateKey: string) => {
-      const template = getMessageTemplates(isCrypto).find(
-        (t: CategorizedTemplate) => t.key === templateKey
-      )
+      const template = getMessageTemplates().find((t: CategorizedTemplate) => t.key === templateKey)
       if (!template) return
 
       let templateStr = JSON.stringify(template.template, null, 2)
@@ -352,7 +342,7 @@ export function MessageComposer({
         editorRef.current?.focus()
       }, 100)
     },
-    [onChange, apiKey, isCrypto]
+    [onChange, apiKey]
   )
 
   const handleSend = useCallback(() => {
@@ -396,7 +386,7 @@ export function MessageComposer({
             <SelectValue placeholder="Select a template..." />
           </SelectTrigger>
           <SelectContent>
-            {Object.entries(getTemplatesByCategory(isCrypto)).map(([category, templates]) => (
+            {Object.entries(getTemplatesByCategory()).map(([category, templates]) => (
               <SelectGroup key={category}>
                 <SelectLabel className="text-xs leading-4 font-medium tracking-[0.06em] text-text-3 uppercase font-stretch-[90%]">
                   {CATEGORY_LABELS[category as CategorizedTemplate['category']]}

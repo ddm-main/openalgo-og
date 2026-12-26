@@ -26,7 +26,6 @@ import {
 import { useLiveQuote } from '@/hooks/useLiveQuote'
 import { MICRO, RULE_LINE as RULE } from '@/lib/classes'
 import { ChromeIcon } from '@/lib/trading/glyphs'
-import { currencySign } from '@/lib/trading/quoteCurrency'
 import { cn } from '@/lib/utils'
 import { useAuthStore } from '@/stores/authStore'
 import { useThemeStore } from '@/stores/themeStore'
@@ -87,47 +86,12 @@ const PHONE_SHEET = [
 ].join(' ')
 
 /**
- * The coin a crypto symbol is counted in: BTC for BTCUSDT, BTCINR and
- * BTC26DEC2698000CE, C98 for C98USDT, 1000SHIB for 1000SHIBUSDFUT. The coin
- * may hold digits, so it ends at the quote currency or at an expiry
- * (26DEC26), not at the first digit. Undefined when neither follows it.
- */
-function coinOf(symbol: string): string | undefined {
-  return /^([A-Z0-9]+?)(?=USDT|USD|INR|\d{2}[A-Z]{3}\d{2})/.exec(symbol)?.[1]
-}
-
-/**
- * What a crypto quantity counts, where the ticket can tell. A fractional lot
- * is a step of the coin on every venue, so the coin is the word. A whole lot
- * is contracts on one venue and coins on another, and the ticket is not told
- * which, so it names neither rather than the wrong one.
- */
-function cryptoUnit(symbol: string, lotSize: number): string | undefined {
-  return Number.isInteger(lotSize) ? undefined : coinOf(symbol)
-}
-
-/**
- * The second half of the Lots toggle: units on an Indian derivative, and on
- * crypto the coin where it is known.
- */
-function unitsWord(exchange: string, symbol: string, lotSize: number): string {
-  return (exchange === 'CRYPTO' && cryptoUnit(symbol, lotSize)) || 'Units'
-}
-
-/**
  * The word after the quantity. Indian cash counts shares and Indian
  * derivatives lots or units. Where the Lots toggle shows, the word is the
- * chosen half's; otherwise crypto counts the coin where that is known.
+ * chosen half's.
  */
-function quantityUnit(
-  exchange: string,
-  symbol: string,
-  lotSize: number,
-  usesLots: boolean,
-  mode: 'lots' | 'shares'
-): string | undefined {
-  if (usesLots) return mode === 'lots' ? 'Lots' : unitsWord(exchange, symbol, lotSize)
-  if (exchange === 'CRYPTO') return cryptoUnit(symbol, lotSize)
+function quantityUnit(exchange: string, usesLots: boolean, mode: 'lots' | 'shares'): string {
+  if (usesLots) return mode === 'lots' ? 'Lots' : 'Units'
   return isFnOExchange(exchange) ? 'Units' : 'Shares'
 }
 
@@ -313,9 +277,8 @@ function adjustPrice(price: number, tickSize: number, direction: 'up' | 'down'):
 // Check if exchange is F&O/Commodity/Currency (uses NRML/MIS)
 // NSE, BSE = Equity → CNC/MIS
 // NFO, BFO, CDS, BCD, MCX, NCDEX, NCO = F&O/Currency/Commodity → NRML/MIS
-// CRYPTO = crypto derivatives (utils/constants.py): NRML/MIS in lots, no CNC
 function isFnOExchange(exchange: string): boolean {
-  return ['NFO', 'BFO', 'MCX', 'CDS', 'BCD', 'NCDEX', 'NCO', 'CRYPTO'].includes(exchange)
+  return ['NFO', 'BFO', 'MCX', 'CDS', 'BCD', 'NCDEX', 'NCO'].includes(exchange)
 }
 
 export function PlaceOrderDialog({
@@ -577,11 +540,7 @@ export function PlaceOrderDialog({
   // Determine if we're still loading initial data
   const isLoading = isLoadingQuotes && !mergedData.ltp && !isConnected
 
-  // Crypto venues have no product types, so the ticket shows no Product
-  // picker there; the order carries the product it was opened with.
-  const isCrypto = exchange_ === 'CRYPTO'
-  const unit = quantityUnit(exchange_, symbol, lotSize, usesLots, quantityMode)
-  const currency = currencySign(exchange_, symbol)
+  const unit = quantityUnit(exchange_, usesLots, quantityMode)
   const isBuy = formAction === 'BUY'
   const ids = {
     quantity: `${fieldId}-quantity`,
@@ -644,7 +603,7 @@ export function PlaceOrderDialog({
         id={ids.price}
         value={formPrice}
         tickSize={tickSize}
-        currency={currency}
+        currency="₹"
         className="col-span-2 row-start-2"
         onChange={setFormPrice}
         onBlur={() => setFormPrice(roundToTick(formPrice, tickSize))}
@@ -667,7 +626,7 @@ export function PlaceOrderDialog({
         id={ids.trigger}
         value={formTriggerPrice}
         tickSize={tickSize}
-        currency={currency}
+        currency="₹"
         onChange={setFormTriggerPrice}
         onBlur={() => setFormTriggerPrice(roundToTick(formTriggerPrice, tickSize))}
         onStep={(direction) =>
@@ -745,7 +704,7 @@ export function PlaceOrderDialog({
               bidSize={mergedData.bidSize}
               askSize={mergedData.askSize}
               isLoading={isLoading}
-              currency={currency}
+              currency="₹"
             />
 
             {/* Market Depth Panel - only from WebSocket */}
@@ -778,7 +737,7 @@ export function PlaceOrderDialog({
                 usesLots && (
                   <div className="flex h-8 gap-0.5 rounded-md bg-raised p-0.5 md:h-6 dark:bg-surface">
                     {modeButton('lots', 'Lots')}
-                    {modeButton('shares', unitsWord(exchange_, symbol, lotSize))}
+                    {modeButton('shares', 'Units')}
                   </div>
                 )
               }
@@ -846,7 +805,7 @@ export function PlaceOrderDialog({
           {/* Price Type and Product in row */}
           {/* Side by side from the small breakpoint; a phone stacks them, or
               "NRML · Overnight" loses its word to the chevron. */}
-          <div className={cn('grid grid-cols-1 gap-3', !isCrypto && 'sm:grid-cols-2')}>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <Field label="Price Type" htmlFor={ids.priceType}>
               <Select
                 value={formPriceType}
@@ -864,27 +823,25 @@ export function PlaceOrderDialog({
                 </SelectContent>
               </Select>
             </Field>
-            {!isCrypto && (
-              <Field label="Product" htmlFor={ids.product}>
-                <Select
-                  value={formProduct}
-                  onValueChange={(v) => setFormProduct(v as typeof formProduct)}
-                >
-                  <SelectTrigger id={ids.product} className={SELECT_HEIGHT}>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {productTypes.map((pt) => (
-                      <SelectItem key={pt.value} value={pt.value} className={OPTION}>
-                        <span className="font-mono font-medium">{pt.label}</span>
-                        <span className="text-text-3">·</span>
-                        <span className="text-text-2">{pt.word}</span>
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </Field>
-            )}
+            <Field label="Product" htmlFor={ids.product}>
+              <Select
+                value={formProduct}
+                onValueChange={(v) => setFormProduct(v as typeof formProduct)}
+              >
+                <SelectTrigger id={ids.product} className={SELECT_HEIGHT}>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {productTypes.map((pt) => (
+                    <SelectItem key={pt.value} value={pt.value} className={OPTION}>
+                      <span className="font-mono font-medium">{pt.label}</span>
+                      <span className="text-text-3">·</span>
+                      <span className="text-text-2">{pt.word}</span>
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
           </div>
 
           {/* Price and trigger: side by side when the order takes both */}

@@ -26,7 +26,7 @@ import { Label } from '@/components/ui/label'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useMediaQuery } from '@/hooks/useMediaQuery'
 import { PHONE_QUERY } from '@/lib/breakpoints'
-import { CHARGE_WORDS, describePlan, type Money, moneyOf, pnlColor } from '@/lib/sandboxCharges'
+import { describePlan, type Money, moneyOf, pnlColor } from '@/lib/sandboxCharges'
 import { cn, makeFormatCurrency } from '@/lib/utils'
 import { useAuthStore } from '@/stores/authStore'
 
@@ -43,27 +43,15 @@ const CARD_EDGE = 'mx-3 md:mx-4'
 /** How long typing must pause before the trade is priced again. */
 const SETTLE_MS = 300
 
-/**
- * The tabs of the Indian calculator, and the rate-card groups each one shows.
- *
- * There is no crypto tab. The server sends the segments of the logged-in
- * broker's market alone: an Indian broker gets these tabs, a crypto venue gets
- * its own calculator with no tabs at all, and the two are never on one page.
- * They are priced differently (a schedule of statutory charges here, a venue
- * fee and nothing else there), and a calculator that offered both would offer
- * a trader a market the account cannot trade.
- */
-const INDIAN_TABS: { key: string; label: string; groups: string[] }[] = [
+/** The calculator's tabs, and the rate-card groups each one shows. */
+const TABS: { key: string; label: string; groups: string[] }[] = [
   { key: 'equity', label: 'Equities and F&O', groups: ['Equity', 'Equity F&O'] },
   { key: 'currency', label: 'Currency', groups: ['Currency'] },
   { key: 'commodity', label: 'Commodities', groups: ['Commodity'] },
 ]
 
-const INDIAN_NOTE =
+const NOTE =
   'Quantity is in units, as on an order: one lot of 65 is 65. For options, the prices are the premium. A buy and a sell are priced together, as one contract note: STT and stamp duty to the nearest rupee, the other lines to the paisa. Each order is charged on its own when it fills, so the two fills can come to a paisa more or less than the figure here.'
-
-const CRYPTO_NOTE =
-  'A crypto trade is charged only the venue fee you enter on the Venue Fee page, with nothing added to it. Until you enter one, trades cost nothing here.'
 
 /** A trade each card opens on, so the page shows figures before anything is typed. */
 const EXAMPLES: Record<string, { buy: string; sell: string; quantity: string }> = {
@@ -75,8 +63,6 @@ const EXAMPLES: Record<string, { buy: string; sell: string; quantity: string }> 
   currency_options: { buy: '0.25', sell: '0.3', quantity: '1000' },
   commodity_futures: { buy: '250', sell: '252', quantity: '1000' },
   commodity_options: { buy: '100', sell: '110', quantity: '2500' },
-  crypto_futures: { buy: '60000', sell: '60500', quantity: '1' },
-  crypto_options: { buy: '500', sell: '550', quantity: '1' },
 }
 const FALLBACK_EXAMPLE = { buy: '100', sell: '110', quantity: '100' }
 
@@ -98,7 +84,7 @@ export default function SandboxCalculator() {
   const { user } = useAuthStore()
   const money = useMemo(() => moneyOf(makeFormatCurrency(user?.broker)), [user?.broker])
   const settings = useQuery({ queryKey: CHARGE_SETTINGS_KEY, queryFn: sandboxChargesApi.settings })
-  const [tab, setTab] = useState(INDIAN_TABS[0].key)
+  const [tab, setTab] = useState(TABS[0].key)
   // Below 768 the plan link leaves the band: the section nav's Charges covers it.
   const phone = useMediaQuery(PHONE_QUERY)
 
@@ -131,14 +117,10 @@ export default function SandboxCalculator() {
   }
 
   const plan: ChargeSettings = settings.data
-  const crypto = plan.market === 'crypto'
-  const words = CHARGE_WORDS[plan.market]
 
   const description = (
     <p className="text-text-2 order-1 min-w-0 basis-full text-sm leading-5 md:order-3 xl:order-2 xl:flex-1 xl:basis-0">
-      {crypto
-        ? 'What a buy and a sell cost under the venue fee you have entered, before you place them'
-        : 'What a buy and a sell cost under your brokerage plan, before you place them'}
+      What a buy and a sell cost under your brokerage plan, before you place them
     </p>
   )
 
@@ -147,7 +129,7 @@ export default function SandboxCalculator() {
     <Button asChild className="order-2 ml-auto md:h-9 xl:order-3 xl:h-8 xl:px-[11px]">
       <Link to="/sandbox/commissions">
         <Receipt />
-        {words.plan}
+        Brokerage Plan
       </Link>
     </Button>
   )
@@ -166,56 +148,42 @@ export default function SandboxCalculator() {
 
   return (
     <div data-page-flush className="flex min-w-0 flex-col">
-      <h1 className="sr-only">{words.calculator}</h1>
+      <h1 className="sr-only">Brokerage Calculator</h1>
       <SandboxSectionNav />
-      {crypto ? (
-        <>
-          <SandboxBand>
-            {description}
-            {planLink}
-          </SandboxBand>
-          {offAlert}
-          <SegmentCards segments={plan.segments} crypto money={money} note={CRYPTO_NOTE} />
-        </>
-      ) : (
-        <Tabs value={tab} onValueChange={setTab} className="gap-0">
-          <SandboxBand>
-            <TabsList className={cn(SEGMENTED_LIST, 'order-2 md:order-1 md:h-8')}>
-              {INDIAN_TABS.map((entry) => (
-                <TabsTrigger key={entry.key} value={entry.key} className={SEGMENTED_TRIGGER}>
-                  {entry.label}
-                </TabsTrigger>
-              ))}
-            </TabsList>
-            {description}
-            {planLink}
-          </SandboxBand>
-          {offAlert}
+      <Tabs value={tab} onValueChange={setTab} className="gap-0">
+        <SandboxBand>
+          <TabsList className={cn(SEGMENTED_LIST, 'order-2 md:order-1 md:h-8')}>
+            {TABS.map((entry) => (
+              <TabsTrigger key={entry.key} value={entry.key} className={SEGMENTED_TRIGGER}>
+                {entry.label}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+          {description}
+          {planLink}
+        </SandboxBand>
+        {offAlert}
 
-          {INDIAN_TABS.map((entry) => (
-            <TabsContent key={entry.key} value={entry.key}>
-              <SegmentCards
-                segments={plan.segments.filter((segment) => entry.groups.includes(segment.group))}
-                crypto={false}
-                money={money}
-                note={INDIAN_NOTE}
-              />
-            </TabsContent>
-          ))}
-        </Tabs>
-      )}
+        {TABS.map((entry) => (
+          <TabsContent key={entry.key} value={entry.key}>
+            <SegmentCards
+              segments={plan.segments.filter((segment) => entry.groups.includes(segment.group))}
+              money={money}
+              note={NOTE}
+            />
+          </TabsContent>
+        ))}
+      </Tabs>
     </div>
   )
 }
 
 function SegmentCards({
   segments,
-  crypto,
   money,
   note,
 }: {
   segments: ChargeSegment[]
-  crypto: boolean
   money: Money
   note: string
 }) {
@@ -230,7 +198,7 @@ function SegmentCards({
           )}
         >
           {segments.map((segment) => (
-            <SegmentCard key={segment.key} segment={segment} crypto={crypto} money={money} />
+            <SegmentCard key={segment.key} segment={segment} money={money} />
           ))}
         </div>
       </div>
@@ -241,12 +209,10 @@ function SegmentCards({
 
 interface SegmentCardProps {
   segment: ChargeSegment
-  /** Crypto shows the venue fee alone, with none of the statutory lines. */
-  crypto: boolean
   money: Money
 }
 
-function SegmentCard({ segment, crypto, money }: SegmentCardProps) {
+function SegmentCard({ segment, money }: SegmentCardProps) {
   const example = EXAMPLES[segment.key] ?? FALLBACK_EXAMPLE
   // In the server's order, main exchange first, and the card opens on it: NSE
   // before BSE, NFO before BFO. Reading the codes off the rates object instead
@@ -341,50 +307,37 @@ function SegmentCard({ segment, crypto, money }: SegmentCardProps) {
         <div className={cn('flex flex-1 flex-col text-sm', estimate.isFetching && 'opacity-70')}>
           <Row label="Turnover" value={result ? money(result.turnover) : null} />
 
-          <Heading>{crypto ? 'Venue fee' : 'Brokerage'}</Heading>
+          <Heading>Brokerage</Heading>
           <Row
-            label={crypto ? 'Fee' : 'Brokerage'}
+            label={'Brokerage'}
             value={result ? money(result.total.brokerage) : null}
             testId={`${id}-brokerage`}
           />
           <p className={cn('text-text-2 pb-2 text-xs leading-4', CARD_INSET)}>
-            {describePlan(
-              segment.flat,
-              segment.percent,
-              money,
-              CHARGE_WORDS[crypto ? 'crypto' : 'indian'].none
-            )}
+            {describePlan(segment.flat, segment.percent, money)}
           </p>
 
-          {!crypto && (
-            <>
-              <Heading>Statutory charges</Heading>
-              <Row
-                label={`${result?.stt_label || segment.statutory.stt_label || 'STT'} total`}
-                value={result ? money(result.total.stt) : null}
-                ruled
-              />
-              <Row
-                label="Exchange txn charge"
-                value={result ? money(result.total.exchange_charges) : null}
-                ruled
-              />
-              <Row label="GST" value={result ? money(result.total.gst) : null} ruled />
-              <Row
-                label="SEBI charges"
-                value={result ? money(result.total.sebi_charges) : null}
-                ruled
-              />
-              <Row
-                label="Stamp duty"
-                value={result ? money(result.total.stamp_duty) : null}
-                ruled
-              />
-            </>
-          )}
+          <Heading>Statutory charges</Heading>
+          <Row
+            label={`${result?.stt_label || segment.statutory.stt_label || 'STT'} total`}
+            value={result ? money(result.total.stt) : null}
+            ruled
+          />
+          <Row
+            label="Exchange txn charge"
+            value={result ? money(result.total.exchange_charges) : null}
+            ruled
+          />
+          <Row label="GST" value={result ? money(result.total.gst) : null} ruled />
+          <Row
+            label="SEBI charges"
+            value={result ? money(result.total.sebi_charges) : null}
+            ruled
+          />
+          <Row label="Stamp duty" value={result ? money(result.total.stamp_duty) : null} ruled />
 
           <Row
-            label={crypto ? 'Total charges' : 'Total tax and charges'}
+            label={'Total tax and charges'}
             value={result ? money(result.total.total_charges) : null}
             strong
             ruled

@@ -11,12 +11,10 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { useStrategyExchanges } from '@/hooks/useStrategyExchanges'
 import { cn } from '@/lib/utils'
 import type { PythonStrategy } from '@/types/python-strategy'
-import { CRYPTO_EXCHANGE_VALUE } from '@/types/python-strategy'
 import { showToast } from '@/utils/toast'
 import { DayChips } from './parts/DayChips'
 import { PyBand } from './parts/PyBand'
 import { FIELD, FIELD_HINT, INSET, RULE, SECTION_HEADER, SUBMIT_BAR } from './parts/styles'
-import { ALL_DAY_START, ALL_DAYS, RunAllDaySwitch } from './RunAllDaySwitch'
 
 // The quick picks: three equal 44 targets on a phone, 36 on a tablet, 28 on desktop.
 const QUICK_SELECT =
@@ -32,11 +30,8 @@ export default function SchedulePythonStrategy() {
   const [startTime, setStartTime] = useState('09:15')
   const [stopTime, setStopTime] = useState('15:30')
   const [selectedDays, setSelectedDays] = useState<string[]>(['mon', 'tue', 'wed', 'thu', 'fri'])
-  const [runAllDay, setRunAllDay] = useState(false)
 
   const { exchanges: brokerExchanges, getWindow } = useStrategyExchanges()
-  const isCrypto = exchange === CRYPTO_EXCHANGE_VALUE
-  const allDay = isCrypto && runAllDay
   const sessionWindow = getWindow(exchange)
   // The list is the broker's, but a strategy saved before it was may carry an
   // exchange outside it. Keep that one on offer, or the dropdown would show a
@@ -52,7 +47,6 @@ export default function SchedulePythonStrategy() {
             start_time: null,
             end_time: null,
             window: null,
-            is_24x7: strategy.exchange === CRYPTO_EXCHANGE_VALUE,
           },
         ]
       : brokerExchanges
@@ -73,8 +67,6 @@ export default function SchedulePythonStrategy() {
         if (data.schedule_start_time) setStartTime(data.schedule_start_time)
         if (data.schedule_stop_time) setStopTime(data.schedule_stop_time)
         if (data.schedule_days?.length) setSelectedDays(data.schedule_days)
-        // A crypto strategy saved with no stop time is one that runs 24/7.
-        setRunAllDay(data.exchange === CRYPTO_EXCHANGE_VALUE && !data.schedule_stop_time)
       } catch (_error) {
         if (cancelled) return
         showToast.error('Failed to load strategy', 'pythonStrategy')
@@ -98,36 +90,25 @@ export default function SchedulePythonStrategy() {
     e.preventDefault()
 
     if (!strategyId) return
-    // A 24/7 strategy has no times or days to check.
-    if (!allDay) {
-      if (selectedDays.length === 0) {
-        showToast.error('Please select at least one day', 'pythonStrategy')
-        return
-      }
-      if (!startTime) {
-        showToast.error('Start time is required', 'pythonStrategy')
-        return
-      }
-      if (!stopTime) {
-        showToast.error('Stop time is required', 'pythonStrategy')
-        return
-      }
-      // Crypto only: Indian exchange schedules are validated as before.
-      if (isCrypto && stopTime === startTime) {
-        showToast.error(
-          'Stop time cannot be the same as the start time. To never stop, turn on Run 24/7.',
-          'pythonStrategy'
-        )
-        return
-      }
+    if (selectedDays.length === 0) {
+      showToast.error('Please select at least one day', 'pythonStrategy')
+      return
+    }
+    if (!startTime) {
+      showToast.error('Start time is required', 'pythonStrategy')
+      return
+    }
+    if (!stopTime) {
+      showToast.error('Stop time is required', 'pythonStrategy')
+      return
     }
 
     try {
       setSaving(true)
       const response = await pythonStrategyApi.scheduleStrategy(strategyId, {
-        start_time: allDay ? ALL_DAY_START : startTime,
-        stop_time: allDay ? null : stopTime,
-        days: allDay ? ALL_DAYS : selectedDays,
+        start_time: startTime,
+        stop_time: stopTime,
+        days: selectedDays,
         exchange,
       })
 
@@ -209,11 +190,7 @@ export default function SchedulePythonStrategy() {
               <NativeSelect
                 id="exchange"
                 value={exchange}
-                onChange={(e) => {
-                  setExchange(e.target.value)
-                  // Moving a strategy to CRYPTO offers it the full day by default.
-                  if (e.target.value === CRYPTO_EXCHANGE_VALUE) setRunAllDay(true)
-                }}
+                onChange={(e) => setExchange(e.target.value)}
                 className={FIELD}
               >
                 {exchanges.map((opt) => (
@@ -223,109 +200,94 @@ export default function SchedulePythonStrategy() {
                 ))}
               </NativeSelect>
               <p className={FIELD_HINT}>
-                {isCrypto
-                  ? 'CRYPTO trades 24/7. Run the strategy around the clock, or limit it to set hours.'
-                  : 'Drives holiday awareness for this strategy. Each exchange has its own holiday list and per-date session timings (e.g. on 14-Apr-2026 NSE/BSE are closed but MCX runs 17:00-23:55 per the calendar DB). SPECIAL_SESSION entries also override weekend rejects (e.g. Sunday Muhurat).'}
+                Drives holiday awareness for this strategy. Each exchange has its own holiday list
+                and per-date session timings (e.g. on 14-Apr-2026 NSE/BSE are closed but MCX runs
+                17:00-23:55 per the calendar DB). SPECIAL_SESSION entries also override weekend
+                rejects (e.g. Sunday Muhurat).
               </p>
             </div>
 
-            {isCrypto && (
-              <div className="min-w-0 lg:col-span-2">
-                <RunAllDaySwitch checked={runAllDay} onCheckedChange={setRunAllDay} />
+            <div className="grid min-w-0 grid-cols-2 gap-3 md:gap-6 lg:col-span-2">
+              <div className="flex min-w-0 flex-col gap-2">
+                <Label htmlFor="start_time">
+                  <Clock className="text-text-2 h-4 w-4" />
+                  Start Time (IST)
+                </Label>
+                <Input
+                  id="start_time"
+                  type="time"
+                  value={startTime}
+                  onChange={(e) => setStartTime(e.target.value)}
+                  className={cn(FIELD, 'font-mono')}
+                  required
+                />
               </div>
-            )}
-
-            {/* Times and days: a 24/7 strategy has neither. */}
-            {!allDay && (
-              <>
-                <div className="grid min-w-0 grid-cols-2 gap-3 md:gap-6 lg:col-span-2">
-                  <div className="flex min-w-0 flex-col gap-2">
-                    <Label htmlFor="start_time">
-                      <Clock className="text-text-2 h-4 w-4" />
-                      Start Time (IST)
-                    </Label>
-                    <Input
-                      id="start_time"
-                      type="time"
-                      value={startTime}
-                      onChange={(e) => setStartTime(e.target.value)}
-                      className={cn(FIELD, 'font-mono')}
-                      required
-                    />
-                  </div>
-                  <div className="flex min-w-0 flex-col gap-2">
-                    <Label htmlFor="stop_time">
-                      <Clock className="text-text-2 h-4 w-4" />
-                      Stop Time (IST)
-                    </Label>
-                    <Input
-                      id="stop_time"
-                      type="time"
-                      value={stopTime}
-                      onChange={(e) => setStopTime(e.target.value)}
-                      className={cn(FIELD, 'font-mono')}
-                      required
-                    />
-                  </div>
-                </div>
-                {sessionWindow && !isCrypto && (
-                  // A hint that changes with the exchange: a note, not a live alert, so a
-                  // screen reader does not break in each time the exchange moves.
-                  <Alert variant="info" role="note" className="min-w-0 lg:col-span-2">
-                    <Info className="h-4 w-4" />
-                    <AlertDescription>
-                      {exchange} trades {sessionWindow.start} - {sessionWindow.stop} IST today. The
-                      strategy is stopped at whichever comes first, your stop time or the session
-                      close.
-                    </AlertDescription>
-                  </Alert>
-                )}
-              </>
+              <div className="flex min-w-0 flex-col gap-2">
+                <Label htmlFor="stop_time">
+                  <Clock className="text-text-2 h-4 w-4" />
+                  Stop Time (IST)
+                </Label>
+                <Input
+                  id="stop_time"
+                  type="time"
+                  value={stopTime}
+                  onChange={(e) => setStopTime(e.target.value)}
+                  className={cn(FIELD, 'font-mono')}
+                  required
+                />
+              </div>
+            </div>
+            {sessionWindow && (
+              // A hint that changes with the exchange: a note, not a live alert, so a
+              // screen reader does not break in each time the exchange moves.
+              <Alert variant="info" role="note" className="min-w-0 lg:col-span-2">
+                <Info className="h-4 w-4" />
+                <AlertDescription>
+                  {exchange} trades {sessionWindow.start} - {sessionWindow.stop} IST today. The
+                  strategy is stopped at whichever comes first, your stop time or the session close.
+                </AlertDescription>
+              </Alert>
             )}
           </div>
 
-          {!allDay && (
-            <div className={cn('flex flex-col gap-2 border-t border-line pt-6', RULE)}>
-              {/* Days Selection */}
-              <Label>Days to Run</Label>
-              <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
-                <DayChips selected={selectedDays} onToggle={handleDayToggle} />
+          <div className={cn('flex flex-col gap-2 border-t border-line pt-6', RULE)}>
+            {/* Days Selection */}
+            <Label>Days to Run</Label>
+            <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+              <DayChips selected={selectedDays} onToggle={handleDayToggle} />
 
-                {/* Quick Select */}
-                <div className="flex gap-2">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className={QUICK_SELECT}
-                    onClick={() => setSelectedDays(['mon', 'tue', 'wed', 'thu', 'fri'])}
-                  >
-                    Weekdays
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className={QUICK_SELECT}
-                    onClick={() => setSelectedDays(['sat', 'sun'])}
-                  >
-                    Weekend
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className={QUICK_SELECT}
-                    onClick={() =>
-                      setSelectedDays(['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'])
-                    }
-                  >
-                    Every Day
-                  </Button>
-                </div>
+              {/* Quick Select */}
+              <div className="flex gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className={QUICK_SELECT}
+                  onClick={() => setSelectedDays(['mon', 'tue', 'wed', 'thu', 'fri'])}
+                >
+                  Weekdays
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className={QUICK_SELECT}
+                  onClick={() => setSelectedDays(['sat', 'sun'])}
+                >
+                  Weekend
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className={QUICK_SELECT}
+                  onClick={() => setSelectedDays(['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'])}
+                >
+                  Every Day
+                </Button>
               </div>
             </div>
-          )}
+          </div>
         </div>
 
         {/* Submit: pinned above the bottom bar on a phone */}

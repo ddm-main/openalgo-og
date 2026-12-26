@@ -52,9 +52,6 @@ vi.mock('@/hooks/useOrderEventRefresh', () => ({ useOrderEventRefresh: () => {} 
 vi.mock('@/hooks/usePageVisibility', () => ({
   usePageVisibility: () => ({ isVisible: true, wasHidden: false, timeSinceHidden: 0 }),
 }))
-vi.mock('@/hooks/useSupportedExchanges', () => ({
-  useSupportedExchanges: () => ({ isCrypto: false }),
-}))
 
 import Positions from './Positions'
 

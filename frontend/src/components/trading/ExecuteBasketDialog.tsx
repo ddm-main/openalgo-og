@@ -34,7 +34,7 @@ import { showToast } from '@/utils/toast'
  * symbol / qty / price. Product (NRML|MIS) and Pricetype (LIMIT|MKT) are
  * single global controls that stamp every leg. Strategy name is
  * read-only and framed by the parent. Exchange is whatever the parent
- * resolves — NFO, BFO, or any crypto code pass through unchanged.
+ * resolves — NFO and BFO pass through unchanged.
  *
  * Symbol format and order constants follow docs/prompt/symbols.md and
  * docs/prompt/order-constants.md.
@@ -65,7 +65,7 @@ export interface ExecuteBasketDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   legs: StrategyLeg[]
-  /** Exchange attached to every leg (NFO / BFO / crypto code). */
+  /** Exchange attached to every leg (NFO / BFO). */
   exchange: string
   /** Read-only strategy name — auto-framed by the parent. */
   strategyName: string

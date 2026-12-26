@@ -76,7 +76,6 @@ export function PositionSettingsDialog({
   open,
   onOpenChange,
   hasActiveFilters,
-  isCrypto,
   grouping,
   onGroupingChange,
   filters,
@@ -86,7 +85,6 @@ export function PositionSettingsDialog({
   open: boolean
   onOpenChange: (open: boolean) => void
   hasActiveFilters: boolean
-  isCrypto: boolean
   grouping: GroupingType
   onGroupingChange: (grouping: GroupingType) => void
   filters: FilterState
@@ -156,23 +154,21 @@ export function PositionSettingsDialog({
           <div className="border-t border-line" />
 
           {/* Product Type */}
-          {!isCrypto && (
-            <div className="flex flex-col gap-2">
-              <Label className={MICRO}>Product Type</Label>
-              <div className="flex flex-wrap gap-2">
-                {['CNC', 'MIS', 'NRML'].map((product) => (
-                  <FilterChip
-                    key={product}
-                    type="product"
-                    value={product}
-                    label={product}
-                    filters={filters}
-                    onToggle={onToggleFilter}
-                  />
-                ))}
-              </div>
+          <div className="flex flex-col gap-2">
+            <Label className={MICRO}>Product Type</Label>
+            <div className="flex flex-wrap gap-2">
+              {['CNC', 'MIS', 'NRML'].map((product) => (
+                <FilterChip
+                  key={product}
+                  type="product"
+                  value={product}
+                  label={product}
+                  filters={filters}
+                  onToggle={onToggleFilter}
+                />
+              ))}
             </div>
-          )}
+          </div>
 
           {/* Direction */}
           <div className="flex flex-col gap-2">

@@ -37,7 +37,7 @@ function segment(
     percent,
     default_flat: flat,
     default_percent: percent,
-    exchanges: exchanges.length > 0 ? exchanges : ['CRYPTO'],
+    exchanges,
     statutory: {
       stt_label: 'STT',
       stt_buy: '0',
@@ -51,16 +51,12 @@ function segment(
   }
 }
 
-const NO_LEVIES = { stt_label: '', stamp_buy: '0', sebi: '0', gst: '0' }
-
 /**
- * The plan as the server sends it to a browser on an Indian broker, on a fresh
- * install: the eight Indian segments and no crypto.
+ * The plan as the server sends it on a fresh install: the eight segments.
  */
 export function chargeSettings(overrides: Partial<ChargeSettings> = {}): ChargeSettings {
   return {
     enabled: true,
-    market: 'indian',
     limits: { flat_max: '1000', percent_max: '5' },
     statutory_as_of: '2026-11-23',
     segments: [
@@ -126,24 +122,6 @@ export function chargeSettings(overrides: Partial<ChargeSettings> = {}): ChargeS
         { MCX: '0.0418', NCDEX: '0.0418', NCO: '0.001' },
         { stt_label: 'CTT', stt_sell: '0.05' }
       ),
-    ],
-    ...overrides,
-  }
-}
-
-/**
- * The plan as the server sends it to a browser on a crypto venue: the two
- * crypto segments and nothing of the Indian rate card.
- */
-export function cryptoSettings(overrides: Partial<ChargeSettings> = {}): ChargeSettings {
-  return {
-    enabled: true,
-    market: 'crypto',
-    limits: { flat_max: '1000', percent_max: '5' },
-    statutory_as_of: '2026-11-23',
-    segments: [
-      segment('crypto_futures', 'Crypto Futures and Spot', 'Crypto', '0', '0', {}, NO_LEVIES),
-      segment('crypto_options', 'Crypto Options', 'Crypto', '0', '0', {}, NO_LEVIES),
     ],
     ...overrides,
   }

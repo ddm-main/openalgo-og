@@ -29,9 +29,9 @@ let lastOptionChainBody: Record<string, unknown> = {}
 function optionChainResponse() {
   return {
     status: 'success' as const,
-    underlying: 'BTC',
-    underlying_symbol: 'BTCUSD',
-    underlying_exchange: 'CRYPTO',
+    underlying: 'NIFTY',
+    underlying_symbol: 'NIFTY27AUG26FUT',
+    underlying_exchange: 'NFO',
     underlying_ltp: 100000,
     underlying_prev_close: 99000,
     expiry_date: '28AUG26',
@@ -132,18 +132,18 @@ describe('useOptionChainLive', () => {
 
   it('requests Greeks and subscribes to the backend-resolved reference', async () => {
     const { result } = renderHook(() =>
-      useOptionChainLive('key', 'BTC', 'CRYPTO', 'CRYPTO', '28AUG26', 20, { enabled: true })
+      useOptionChainLive('key', 'NIFTY', 'NFO', 'NFO', '28AUG26', 20, { enabled: true })
     )
 
     await waitFor(() => expect(result.current.data).not.toBeNull())
 
-    expect(marketDataCapture.symbols).toContainEqual({ exchange: 'CRYPTO', symbol: 'BTCUSD' })
+    expect(marketDataCapture.symbols).toContainEqual({ exchange: 'NFO', symbol: 'NIFTY27AUG26FUT' })
     expect(lastOptionChainBody.with_greeks).toBe(true)
     expect(result.current.forwardPrice).toBe(100100)
     expect(result.current.clockOffsetMs).toEqual(expect.any(Number))
     expect(result.current.dataIdentity).toEqual({
-      exchange: 'CRYPTO',
-      underlying: 'BTC',
+      exchange: 'NFO',
+      underlying: 'NIFTY',
       expiry: '28AUG26',
     })
     expect(result.current.lastStreamUpdate).toBeNull()
@@ -155,8 +155,8 @@ describe('useOptionChainLive', () => {
       chain: [
         {
           strike: 100_000,
-          ce: option('BTC28AUG26100000CE', 2_500),
-          pe: option('BTC28AUG26100000PE', 2_400),
+          ce: option('NIFTY28AUG26100000CE', 2_500),
+          pe: option('NIFTY28AUG26100000PE', 2_400),
         },
       ],
     }
@@ -166,8 +166,7 @@ describe('useOptionChainLive', () => {
     )
     const now = 1_796_000_000_100
     const { result, rerender } = renderHook(
-      ({ enabled }) =>
-        useOptionChainLive('key', 'BTC', 'CRYPTO', 'CRYPTO', '28AUG26', 20, { enabled }),
+      ({ enabled }) => useOptionChainLive('key', 'NIFTY', 'NFO', 'NFO', '28AUG26', 20, { enabled }),
       { initialProps: { enabled: true } }
     )
     await waitFor(() => expect(result.current.data).not.toBeNull())
@@ -177,7 +176,7 @@ describe('useOptionChainLive', () => {
     marketDataCapture.connectionEpoch = 1
     marketDataCapture.data = new Map([
       [
-        'CRYPTO:BTC28AUG26100000CE',
+        'NFO:NIFTY28AUG26100000CE',
         {
           updateSource: 'websocket',
           connectionEpoch: 1,
@@ -200,7 +199,7 @@ describe('useOptionChainLive', () => {
       chain: [
         {
           strike: 100_000,
-          ce: option('BTC28AUG26100000CE', 2_500),
+          ce: option('NIFTY28AUG26100000CE', 2_500),
           pe: null,
         },
       ],
@@ -214,7 +213,7 @@ describe('useOptionChainLive', () => {
     marketDataCapture.connectionEpoch = 1
     marketDataCapture.data = new Map([
       [
-        'CRYPTO:OLD_EXPIRY_CONTRACT',
+        'NFO:OLD_EXPIRY_CONTRACT',
         {
           updateSource: 'websocket',
           connectionEpoch: 1,
@@ -223,7 +222,7 @@ describe('useOptionChainLive', () => {
         },
       ],
       [
-        'CRYPTO:BTC28AUG26100000CE',
+        'NFO:NIFTY28AUG26100000CE',
         {
           updateSource: 'websocket',
           connectionEpoch: 1,
@@ -234,7 +233,7 @@ describe('useOptionChainLive', () => {
     ])
 
     const { result } = renderHook(() =>
-      useOptionChainLive('key', 'BTC', 'CRYPTO', 'CRYPTO', '28AUG26', 20, { enabled: true })
+      useOptionChainLive('key', 'NIFTY', 'NFO', 'NFO', '28AUG26', 20, { enabled: true })
     )
 
     await waitFor(() => expect(result.current.lastStreamUpdate?.getTime()).toBe(1_796_000_000_100))
@@ -247,13 +246,13 @@ describe('useOptionChainLive', () => {
       chain: [
         {
           strike: 100_000,
-          ce: option('BTC28AUG26100000CE', 2_500),
-          pe: option('BTC28AUG26100000PE', 2_400),
+          ce: option('NIFTY28AUG26100000CE', 2_500),
+          pe: option('NIFTY28AUG26100000PE', 2_400),
         },
         {
           strike: 101_000,
-          ce: option('BTC28AUG26101000CE', 2_050),
-          pe: option('BTC28AUG26101000PE', 2_950),
+          ce: option('NIFTY28AUG26101000CE', 2_050),
+          pe: option('NIFTY28AUG26101000PE', 2_950),
         },
       ],
     }
@@ -263,7 +262,7 @@ describe('useOptionChainLive', () => {
     )
 
     const { result, rerender } = renderHook(() =>
-      useOptionChainLive('key', 'BTC', 'CRYPTO', 'CRYPTO', '28AUG26', 20, { enabled: true })
+      useOptionChainLive('key', 'NIFTY', 'NFO', 'NFO', '28AUG26', 20, { enabled: true })
     )
     await waitFor(() => expect(result.current.data?.chain[1].ce?.delta).toEqual(expect.any(Number)))
     const initial = result.current.data?.chain.map((row) => ({
@@ -279,10 +278,10 @@ describe('useOptionChainLive', () => {
     marketDataCapture.connectionEpoch = 1
     marketDataCapture.data = new Map([
       [
-        'CRYPTO:BTC28AUG26101000CE',
+        'NFO:NIFTY28AUG26101000CE',
         {
-          exchange: 'CRYPTO',
-          symbol: 'BTC28AUG26101000CE',
+          exchange: 'NFO',
+          symbol: 'NIFTY28AUG26101000CE',
           lastUpdate: 1_796_000_000_100,
           updateSource: 'websocket',
           connectionEpoch: 1,
@@ -302,8 +301,8 @@ describe('useOptionChainLive', () => {
     }))
     expect(marketDataCapture.symbols).toEqual(
       expect.arrayContaining([
-        { exchange: 'CRYPTO', symbol: 'BTC28AUG26100000CE' },
-        { exchange: 'CRYPTO', symbol: 'BTC28AUG26101000CE' },
+        { exchange: 'NFO', symbol: 'NIFTY28AUG26100000CE' },
+        { exchange: 'NFO', symbol: 'NIFTY28AUG26101000CE' },
       ])
     )
     expect(updated?.[0]).toEqual(initial?.[0])
@@ -313,10 +312,10 @@ describe('useOptionChainLive', () => {
     marketDataCapture.data = new Map([
       ...marketDataCapture.data,
       [
-        'CRYPTO:BTC28AUG26100000CE',
+        'NFO:NIFTY28AUG26100000CE',
         {
-          exchange: 'CRYPTO',
-          symbol: 'BTC28AUG26100000CE',
+          exchange: 'NFO',
+          symbol: 'NIFTY28AUG26100000CE',
           lastUpdate: 1_796_000_000_101,
           updateSource: 'websocket' as const,
           connectionEpoch: 1,
@@ -324,10 +323,10 @@ describe('useOptionChainLive', () => {
         },
       ],
       [
-        'CRYPTO:BTC28AUG26100000PE',
+        'NFO:NIFTY28AUG26100000PE',
         {
-          exchange: 'CRYPTO',
-          symbol: 'BTC28AUG26100000PE',
+          exchange: 'NFO',
+          symbol: 'NIFTY28AUG26100000PE',
           lastUpdate: 1_796_000_000_101,
           updateSource: 'websocket' as const,
           connectionEpoch: 1,
@@ -359,7 +358,7 @@ describe('useOptionChainLive', () => {
 
     const { result, rerender } = renderHook(
       ({ optionExchange }) =>
-        useOptionChainLive('key', 'BTC', 'CRYPTO', optionExchange, '28AUG26', 20, {
+        useOptionChainLive('key', 'NIFTY', 'NFO', optionExchange, '28AUG26', 20, {
           enabled: true,
         }),
       { initialProps: { optionExchange: 'NFO' } }
@@ -378,10 +377,10 @@ describe('useOptionChainLive', () => {
     marketDataCapture.connectionEpoch = 1
     marketDataCapture.data = new Map([
       [
-        'CRYPTO:BTCUSD',
+        'NFO:NIFTY27AUG26FUT',
         {
-          exchange: 'CRYPTO',
-          symbol: 'BTCUSD',
+          exchange: 'NFO',
+          symbol: 'NIFTY27AUG26FUT',
           lastUpdate: 1_796_000_000_000,
           updateSource: 'rest',
           data: { ltp: 100_050 },
@@ -390,7 +389,7 @@ describe('useOptionChainLive', () => {
     ])
 
     const { result, rerender } = renderHook(() =>
-      useOptionChainLive('key', 'BTC', 'CRYPTO', 'CRYPTO', '28AUG26', 20, { enabled: true })
+      useOptionChainLive('key', 'NIFTY', 'NFO', 'NFO', '28AUG26', 20, { enabled: true })
     )
     await waitFor(() => expect(result.current.data).not.toBeNull())
 
@@ -400,10 +399,10 @@ describe('useOptionChainLive', () => {
 
     marketDataCapture.data = new Map([
       [
-        'CRYPTO:BTCUSD',
+        'NFO:NIFTY27AUG26FUT',
         {
-          exchange: 'CRYPTO',
-          symbol: 'BTCUSD',
+          exchange: 'NFO',
+          symbol: 'NIFTY27AUG26FUT',
           lastUpdate: 1_796_000_000_001,
           updateSource: 'websocket',
           connectionEpoch: 1,
@@ -423,10 +422,10 @@ describe('useOptionChainLive', () => {
     marketDataCapture.connectionEpoch = 1
     marketDataCapture.data = new Map([
       [
-        'CRYPTO:BTCUSD',
+        'NFO:NIFTY27AUG26FUT',
         {
-          exchange: 'CRYPTO',
-          symbol: 'BTCUSD',
+          exchange: 'NFO',
+          symbol: 'NIFTY27AUG26FUT',
           lastUpdate: 1_796_000_000_010,
           updateSource: 'websocket',
           connectionEpoch: 1,
@@ -436,7 +435,7 @@ describe('useOptionChainLive', () => {
     ])
 
     const { result, rerender } = renderHook(() =>
-      useOptionChainLive('key', 'BTC', 'CRYPTO', 'CRYPTO', '28AUG26', 20, { enabled: true })
+      useOptionChainLive('key', 'NIFTY', 'NFO', 'NFO', '28AUG26', 20, { enabled: true })
     )
     await waitFor(() => expect(result.current.lastStreamUpdate?.getTime()).toBe(1_796_000_000_010))
 
@@ -454,10 +453,10 @@ describe('useOptionChainLive', () => {
 
     marketDataCapture.data = new Map([
       [
-        'CRYPTO:BTCUSD',
+        'NFO:NIFTY27AUG26FUT',
         {
-          exchange: 'CRYPTO',
-          symbol: 'BTCUSD',
+          exchange: 'NFO',
+          symbol: 'NIFTY27AUG26FUT',
           lastUpdate: 1_796_000_000_020,
           updateSource: 'websocket',
           connectionEpoch: 2,
@@ -483,7 +482,7 @@ describe('useOptionChainLive', () => {
     )
 
     const { result } = renderHook(() =>
-      useOptionChainLive('key', 'BTC', 'CRYPTO', 'CRYPTO', '28AUG26', 20, { enabled: true })
+      useOptionChainLive('key', 'NIFTY', 'NFO', 'NFO', '28AUG26', 20, { enabled: true })
     )
     await waitFor(() => expect(requestCount).toBe(1))
     const firstOffset = result.current.clockOffsetMs
@@ -506,7 +505,11 @@ describe('useOptionChainLive', () => {
 
 describe('mergeOptionChainMarketData', () => {
   function strike(value: number, call: number, put: number) {
-    return { strike: value, ce: option(`BTC${value}CE`, call), pe: option(`BTC${value}PE`, put) }
+    return {
+      strike: value,
+      ce: option(`NIFTY${value}CE`, call),
+      pe: option(`NIFTY${value}PE`, put),
+    }
   }
 
   it('names the forward the page reprices off, not the one the server sent', () => {
@@ -521,10 +524,10 @@ describe('mergeOptionChainMarketData', () => {
       chain: [strike(23950, 280, 200), strike(24000, 1130, 140), strike(24050, 182, 202)],
     }
     const ticks = new Map([
-      ['CRYPTO:BTCUSD', { symbol: 'BTCUSD', exchange: 'CRYPTO', data: { ltp: 24000 } }],
+      ['NFO:NIFTY27AUG26FUT', { symbol: 'NIFTY27AUG26FUT', exchange: 'NFO', data: { ltp: 24000 } }],
     ])
 
-    const merged = mergeOptionChainMarketData(polled, 'CRYPTO', ticks, 0)
+    const merged = mergeOptionChainMarketData(polled, 'NFO', ticks, 0)
 
     expect(merged.forward_price).toBe(24030)
     expect(merged.forward_source).toBe('strikes_around_atm')
@@ -534,7 +537,7 @@ describe('mergeOptionChainMarketData', () => {
     // 24000 + 2044.2 - 724.2 is 25320, 5.5% over spot: a year of carry, or 5.5% unexplained.
     const chain = [strike(24000, 2044.2, 724.2)]
     const ticks = new Map([
-      ['CRYPTO:BTCUSD', { symbol: 'BTCUSD', exchange: 'CRYPTO', data: { ltp: 24000 } }],
+      ['NFO:NIFTY27AUG26FUT', { symbol: 'NIFTY27AUG26FUT', exchange: 'NFO', data: { ltp: 24000 } }],
     ])
     const expiring = (days: number) => ({
       ...optionChainResponse(),
@@ -544,8 +547,8 @@ describe('mergeOptionChainMarketData', () => {
       chain,
     })
 
-    const yearOut = mergeOptionChainMarketData(expiring(365), 'CRYPTO', ticks, 0)
-    const weekOut = mergeOptionChainMarketData(expiring(7), 'CRYPTO', ticks, 0)
+    const yearOut = mergeOptionChainMarketData(expiring(365), 'NFO', ticks, 0)
+    const weekOut = mergeOptionChainMarketData(expiring(7), 'NFO', ticks, 0)
 
     expect(yearOut.forward_price).toBeCloseTo(25320, 8)
     expect(yearOut.forward_source).toBe('atm_pair')
@@ -564,7 +567,7 @@ describe('mergeOptionChainMarketData', () => {
       chain: [strike(23950, 280, 200), strike(24000, 1130, 140), strike(24050, 182, 202)],
     }
 
-    const merged = mergeOptionChainMarketData(polled, 'CRYPTO', new Map(), 0)
+    const merged = mergeOptionChainMarketData(polled, 'NFO', new Map(), 0)
 
     expect(merged.forward_price).toBe(24990)
     expect(merged.forward_source).toBe('atm_pair_unconfirmed')

@@ -29,9 +29,6 @@ interface MarketStatusState {
   error: string | null
 }
 
-// Crypto exchanges operate 24/7 - no holidays or weekends
-const CRYPTO_EXCHANGES = new Set(['CRYPTO'])
-
 /**
  * The exchange whose calendar an instrument actually follows.
  *
@@ -102,9 +99,6 @@ export function useMarketStatus() {
   const isHolidayForExchange = useCallback(
     (rawExchange: string): boolean => {
       const exchange = calendarExchange(rawExchange)
-      // Crypto exchanges have no holidays
-      if (CRYPTO_EXCHANGES.has(exchange)) return false
-
       const today = new Date().toISOString().split('T')[0] // YYYY-MM-DD format
       const todayHoliday = state.holidays.find((h) => h.date === today)
 
@@ -131,9 +125,6 @@ export function useMarketStatus() {
   const isMarketOpen = useCallback(
     (rawExchange: string): boolean => {
       const exchange = calendarExchange(rawExchange)
-      // Crypto exchanges are always open (24/7)
-      if (CRYPTO_EXCHANGES.has(exchange)) return true
-
       // First check if it's a holiday
       if (isHolidayForExchange(exchange)) {
         return false
@@ -155,9 +146,6 @@ export function useMarketStatus() {
   // Check if any market is open (useful for deciding whether to connect WebSocket)
   const isAnyMarketOpen = useCallback((): boolean => {
     return state.timings.some((timing) => {
-      // Crypto exchanges are always open (24/7)
-      if (CRYPTO_EXCHANGES.has(timing.exchange)) return true
-
       const now = Date.now()
       const isWithinHours = now >= timing.start_time && now <= timing.end_time
       return isWithinHours && !isHolidayForExchange(timing.exchange)
@@ -168,9 +156,6 @@ export function useMarketStatus() {
   const getMarketStatus = useCallback(
     (rawExchange: string): 'open' | 'closed' | 'pre-market' | 'post-market' => {
       const exchange = calendarExchange(rawExchange)
-      // Crypto exchanges are always open (24/7)
-      if (CRYPTO_EXCHANGES.has(exchange)) return 'open'
-
       if (isHolidayForExchange(exchange)) {
         return 'closed'
       }

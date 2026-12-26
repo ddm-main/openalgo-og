@@ -118,7 +118,7 @@ export default function PythonStrategyGuide() {
                 Python Strategies
               </Link>{' '}
               page, click <strong>Add Strategy</strong>. Pick a name, select the exchange (NSE / MCX
-              / CRYPTO / etc.), and add any custom parameters as environment variables.
+              / etc.), and add any custom parameters as environment variables.
             </p>
           </div>
         </div>
@@ -167,7 +167,7 @@ export default function PythonStrategyGuide() {
           <p className="text-text-2">
             Each strategy is tagged with an exchange. The host uses that exchange's holiday calendar
             to gate scheduled start/stop &mdash; an MCX strategy keeps running on an NSE holiday
-            during the MCX evening session, a CRYPTO strategy ignores all holidays.
+            during the MCX evening session.
           </p>
         </div>
         <div className="bg-raised p-3 rounded-md">
@@ -226,8 +226,8 @@ export default function PythonStrategyGuide() {
                   <code>OPENALGO_STRATEGY_EXCHANGE</code>
                 </td>
                 <td>
-                  Exchange picked at upload/edit (NSE / BSE / NFO / BFO / MCX / BCD / CDS / CRYPTO).
-                  Read this so your trading calls match the calendar the host gates against
+                  Exchange picked at upload/edit (NSE / BSE / NFO / BFO / MCX / BCD / CDS). Read
+                  this so your trading calls match the calendar the host gates against
                 </td>
               </tr>
               <tr>
@@ -340,9 +340,6 @@ export default function PythonStrategyGuide() {
             An <strong>MCX</strong> strategy keeps running on NSE/BSE holidays if MCX has a session
           </li>
           <li>
-            A <strong>CRYPTO</strong> strategy ignores all holidays and weekends (24/7)
-          </li>
-          <li>
             <strong>SPECIAL_SESSION</strong> rows (Muhurat, DR-drill) override weekend rejects
             per-exchange
           </li>
@@ -357,7 +354,6 @@ export default function PythonStrategyGuide() {
               <strong className="font-mono">{opt.value}</strong>
               {opt.description ? ` — ${opt.description}` : ''}
               {opt.window ? ` (${opt.window})` : ''}
-              {opt.is_24x7 ? ' (no holidays)' : ''}
             </div>
           ))}
         </div>
@@ -400,7 +396,7 @@ export default function PythonStrategyGuide() {
             </thead>
             <tbody>
               <tr>
-                <td rowSpan={3}>
+                <td rowSpan={2}>
                   <strong>14-Apr-2026</strong>
                   <br />
                   <span className="text-xs">Ambedkar Jayanti</span>
@@ -413,11 +409,7 @@ export default function PythonStrategyGuide() {
                 <td>Open 17:00&ndash;23:55. MCX strategies auto-start at 17:00</td>
               </tr>
               <tr>
-                <td>CRYPTO</td>
-                <td>Unaffected (24/7)</td>
-              </tr>
-              <tr>
-                <td rowSpan={3}>
+                <td rowSpan={2}>
                   <strong>8-Nov-2026</strong>
                   <br />
                   <span className="text-xs">Sunday Diwali Muhurat</span>
@@ -431,10 +423,6 @@ export default function PythonStrategyGuide() {
               <tr>
                 <td>MCX</td>
                 <td>SPECIAL_SESSION 14:20&ndash;15:30</td>
-              </tr>
-              <tr>
-                <td>CRYPTO</td>
-                <td>Unaffected (24/7)</td>
               </tr>
             </tbody>
           </table>
@@ -468,9 +456,8 @@ export default function PythonStrategyGuide() {
           Smart Defaults When Uploading
         </p>
         <AlertDescription>
-          Picking an exchange pre-fills sensible defaults: CRYPTO auto-selects all 7 days and
-          00:00&ndash;23:59, MCX defaults to 09:00&ndash;23:55 weekdays, and equity exchanges
-          default to 09:15&ndash;15:30 Mon&ndash;Fri.
+          Picking an exchange pre-fills sensible defaults: MCX defaults to 09:00&ndash;23:55
+          weekdays, and equity exchanges default to 09:15&ndash;15:30 Mon&ndash;Fri.
         </AlertDescription>
       </Alert>
     </GuideSection>

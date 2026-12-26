@@ -109,14 +109,14 @@ describe('Historify custom history', () => {
     const service = createHistorifyTimeframes(
       { getBars },
       {
-        symbols: [{ ...symbols[0], exchange: 'CRYPTO' }],
+        symbols: [{ ...symbols[0], exchange: 'NSE' }],
         calendar: () => new SessionCalendar({ timezone: 'UTC', sessions: ['0000-0000'] }),
         calendarRevision: () => '1',
       }
     )
     const bars = await service.feed.getBars({
       symbol: 'TEST',
-      exchange: 'CRYPTO',
+      exchange: 'NSE',
       interval: '2h',
       from,
       to: from + 7200,
@@ -126,7 +126,7 @@ describe('Historify custom history', () => {
     getBars.mockClear()
     await service.feed.getBars({
       symbol: 'TEST',
-      exchange: 'CRYPTO',
+      exchange: 'NSE',
       interval: 'M',
       from,
       to: from + 7200,

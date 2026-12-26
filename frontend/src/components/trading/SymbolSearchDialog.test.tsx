@@ -52,7 +52,6 @@ describe('SymbolSearchDialog', () => {
         broker_name: 'test',
         broker_type: 'IN_stock',
         supported_exchanges: ['NSE', 'BSE', 'NFO', 'NSE_INDEX', 'BSE_INDEX'],
-        leverage_config: false,
       },
       isLoaded: true,
     })
@@ -218,9 +217,6 @@ describe('SymbolSearchDialog', () => {
       { symbol: 'SENSEX24APR24FUT', exchange: 'BFO', name: 'SENSEX' },
       { symbol: 'USDINR19APR2482PE', exchange: 'CDS', name: 'USDINR' },
       { symbol: 'CRUDEOILM20MAY24FUT', exchange: 'MCX', name: 'CRUDEOILM' },
-      // Crypto reuses the same forms; the venue's own types must not leak out.
-      { symbol: 'BTCUSDFUT', exchange: 'CRYPTO', name: 'BTCUSD', instrumenttype: 'PERPFUT' },
-      { symbol: 'BTC28FEB2562000CE', exchange: 'CRYPTO', name: 'BTC', instrumenttype: 'TCE' },
     ]
     render(
       <SymbolSearchDialog
@@ -248,8 +244,6 @@ describe('SymbolSearchDialog', () => {
     expect(getBadge('SENSEX24APR24FUT')).toBe('FUT')
     expect(getBadge('USDINR19APR2482PE')).toBe('PE')
     expect(getBadge('CRUDEOILM20MAY24FUT')).toBe('FUT')
-    expect(getBadge('BTCUSDFUT')).toBe('FUT')
-    expect(getBadge('BTC28FEB2562000CE')).toBe('CE')
   })
 })
 

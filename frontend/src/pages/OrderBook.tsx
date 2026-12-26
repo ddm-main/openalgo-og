@@ -78,7 +78,6 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useMediaQuery } from '@/hooks/useMediaQuery'
 import { type OrderEventType, useOrderEventRefresh } from '@/hooks/useOrderEventRefresh'
 // Note: AlertDialog still used for Cancel All Orders
-import { useSupportedExchanges } from '@/hooks/useSupportedExchanges'
 import { PHONE_QUERY } from '@/lib/breakpoints'
 import { keyedRows } from '@/lib/rowKeys'
 import { cn, makeFormatCurrency, sanitizeCSV } from '@/lib/utils'
@@ -222,7 +221,6 @@ const TABLE_SCROLLBAR = cn(
 
 export default function OrderBook() {
   const { apiKey, user } = useAuthStore()
-  const { isCrypto } = useSupportedExchanges()
   // The phone width the band lays out for: it mounts the Orders tools in one
   // place per width, so keyboard and screen-reader order follow what is drawn.
   const phone = useMediaQuery(PHONE_QUERY)
@@ -475,7 +473,7 @@ export default function OrderBook() {
         'Price',
         'Trigger',
         'Type',
-        ...(isCrypto ? [] : ['Product']),
+        'Product',
         'Order ID',
         'Status',
         'Time',
@@ -488,7 +486,7 @@ export default function OrderBook() {
         sanitizeCSV(o.price),
         sanitizeCSV(o.trigger_price),
         sanitizeCSV(o.pricetype),
-        ...(isCrypto ? [] : [sanitizeCSV(o.product)]),
+        sanitizeCSV(o.product),
         sanitizeCSV(o.orderid),
         sanitizeCSV(o.order_status),
         sanitizeCSV(o.timestamp),
@@ -523,7 +521,7 @@ export default function OrderBook() {
   // no trigger, so it reads as --.
   const priceOrMissing = (value: number) => (Number(value) ? formatCurrency(value) : MISSING)
   const hasRows = !isLoading && !error && sortedAndFilteredOrders.length > 0
-  const columnCount = isCrypto ? 12 : 13
+  const columnCount = 13
   const sortProps = (key: SortKey) => ({
     active: sortConfig.key === key,
     direction: sortConfig.direction,
@@ -703,7 +701,7 @@ export default function OrderBook() {
                 />
                 <TableHead className={cn('w-24 text-right', SORT_BAR_HIDE)}>Trigger</TableHead>
                 <TableHead className={cn('w-[72px]', SORT_BAR_HIDE)}>Type</TableHead>
-                {!isCrypto && <TableHead className={cn('w-16', SORT_BAR_HIDE)}>Product</TableHead>}
+                <TableHead className={cn('w-16', SORT_BAR_HIDE)}>Product</TableHead>
                 <TableHead className={cn('w-[124px]', SORT_BAR_HIDE)}>Order ID</TableHead>
                 <SortHead label="Status" {...sortProps('order_status')} className="w-[124px]" />
                 <SortHead
@@ -748,7 +746,7 @@ export default function OrderBook() {
                     'w-16',
                     'w-14',
                     'w-12',
-                    ...(isCrypto ? [] : ['w-9']),
+                    'w-9',
                     'w-24',
                     'w-16',
                     'w-16',
@@ -827,13 +825,11 @@ export default function OrderBook() {
                           {order.pricetype}
                         </Badge>
                       </TableCell>
-                      {!isCrypto && (
-                        <TableCell className="max-md:order-[7]">
-                          <Badge variant="secondary" className="font-mono">
-                            {order.product}
-                          </Badge>
-                        </TableCell>
-                      )}
+                      <TableCell className="max-md:order-[7]">
+                        <Badge variant="secondary" className="font-mono">
+                          {order.product}
+                        </Badge>
+                      </TableCell>
                       <TableCell className="text-text-2 font-mono text-xs max-md:order-[13] max-md:ml-auto">
                         {order.orderid}
                       </TableCell>
@@ -950,14 +946,12 @@ export default function OrderBook() {
                   {modifyForm.pricetype}
                 </Badge>
               </div>
-              {!isCrypto && (
-                <div className="flex items-center gap-2">
-                  <span className="text-text-2 text-xs">Product:</span>
-                  <Badge variant="outline" className="font-mono">
-                    {modifyForm.product}
-                  </Badge>
-                </div>
-              )}
+              <div className="flex items-center gap-2">
+                <span className="text-text-2 text-xs">Product:</span>
+                <Badge variant="outline" className="font-mono">
+                  {modifyForm.product}
+                </Badge>
+              </div>
               <div className="flex items-center gap-2">
                 <span className="text-text-2 text-xs">Qty:</span>
                 <span className="font-mono text-sm font-semibold">{modifyForm.quantity}</span>
@@ -979,12 +973,12 @@ export default function OrderBook() {
                 <Input
                   id="quantity"
                   type="number"
-                  step={isCrypto ? 'any' : '1'}
+                  step={'1'}
                   min="0"
                   value={modifyForm.quantity}
                   onChange={(e) => {
                     const raw = e.target.value
-                    const parsed = isCrypto ? parseFloat(raw) : parseInt(raw, 10)
+                    const parsed = parseInt(raw, 10)
                     setModifyForm({ ...modifyForm, quantity: Number.isFinite(parsed) ? parsed : 0 })
                   }}
                   className="text-right font-mono tabular-nums max-md:h-11"

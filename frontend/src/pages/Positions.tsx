@@ -47,7 +47,6 @@ import { useLivePrice } from '@/hooks/useLivePrice'
 import { useMediaQuery } from '@/hooks/useMediaQuery'
 import { useOrderEventRefresh } from '@/hooks/useOrderEventRefresh'
 import { usePageVisibility } from '@/hooks/usePageVisibility'
-import { useSupportedExchanges } from '@/hooks/useSupportedExchanges'
 import { PHONE_QUERY } from '@/lib/breakpoints'
 import { cn, makeFormatCurrency, sanitizeCSV } from '@/lib/utils'
 import { useAuthStore } from '@/stores/authStore'
@@ -142,7 +141,6 @@ const BAND_ICON_BUTTON =
 
 export default function Positions() {
   const { apiKey, user } = useAuthStore()
-  const { isCrypto } = useSupportedExchanges()
   const formatCurrency = useMemo(() => makeFormatCurrency(user?.broker), [user?.broker])
   const [positions, setPositions] = useState<Position[]>([])
   const [isLoading, setIsLoading] = useState(true)
@@ -486,7 +484,7 @@ export default function Positions() {
       const headers = [
         'Symbol',
         'Exchange',
-        ...(isCrypto ? [] : ['Product']),
+        'Product',
         'Quantity',
         'Avg Price',
         'LTP',
@@ -496,7 +494,7 @@ export default function Positions() {
       const rows = filteredPositions.map((p) => [
         sanitizeCSV(p.symbol),
         sanitizeCSV(p.exchange),
-        ...(isCrypto ? [] : [sanitizeCSV(p.product)]),
+        sanitizeCSV(p.product),
         sanitizeCSV(p.quantity),
         sanitizeCSV(p.average_price),
         sanitizeCSV(p.ltp),
@@ -547,9 +545,9 @@ export default function Positions() {
   // failed read that left no positions. A failed refresh keeps
   // the positions already loaded, and their live figures stay on screen.
   const statsMissing = isLoading || (error !== null && positions.length === 0)
-  const columnCount = isCrypto ? 8 : 9
+  const columnCount = 9
   // The cells before P&L, so group and footer totals sit under P&L and P&L %.
-  const leadSpan = isCrypto ? 5 : 6
+  const leadSpan = 6
   const signed = (value: number) => `${value >= 0 ? '+' : ''}${formatCurrency(value)}`
   const percent = (value: number) => `${value >= 0 ? '+' : ''}${value.toFixed(2)}%`
 
@@ -582,7 +580,7 @@ export default function Positions() {
                 onSort={handleSort}
               />
               <TableHead className="w-20 xl:w-24">Exchange</TableHead>
-              {!isCrypto && <TableHead className="w-16 xl:w-18">Product</TableHead>}
+              <TableHead className="w-16 xl:w-18">Product</TableHead>
               <SortableHeader
                 column={3}
                 label="Qty"
@@ -685,13 +683,11 @@ export default function Positions() {
                                   {position.exchange}
                                 </Badge>
                               </TableCell>
-                              {!isCrypto && (
-                                <TableCell>
-                                  <Badge variant="secondary" className="font-mono">
-                                    {position.product}
-                                  </Badge>
-                                </TableCell>
-                              )}
+                              <TableCell>
+                                <Badge variant="secondary" className="font-mono">
+                                  {position.product}
+                                </Badge>
+                              </TableCell>
                               <TableCell
                                 className={cn(
                                   'text-right font-mono',
@@ -841,7 +837,7 @@ export default function Positions() {
                           className="relative min-w-0 font-mono [overflow-wrap:anywhere] after:absolute after:inset-x-0 after:-inset-y-3"
                         />
                       }
-                      tags={isCrypto ? [position.exchange] : [position.exchange, position.product]}
+                      tags={[position.exchange, position.product]}
                       amount={
                         <span className={signTone(position.pnl)}>
                           {formatCurrency(position.pnl)}
@@ -915,7 +911,6 @@ export default function Positions() {
               open={settingsOpen}
               onOpenChange={setSettingsOpen}
               hasActiveFilters={hasActiveFilters}
-              isCrypto={isCrypto}
               grouping={grouping}
               onGroupingChange={changeGrouping}
               filters={filters}
@@ -952,12 +947,7 @@ export default function Positions() {
 
       {/* Active Filters Bar */}
       {hasActiveFilters && (
-        <ActiveFiltersBar
-          grouping={grouping}
-          filters={filters}
-          isCrypto={isCrypto}
-          onClearAll={clearFilters}
-        />
+        <ActiveFiltersBar grouping={grouping} filters={filters} onClearAll={clearFilters} />
       )}
 
       {/* Summary: Total P&L leads, the counts follow in ink. */}

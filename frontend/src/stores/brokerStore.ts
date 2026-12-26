@@ -2,9 +2,8 @@ import { create } from 'zustand'
 
 interface BrokerCapabilities {
   broker_name: string
-  broker_type: 'IN_stock' | 'crypto'
+  broker_type: 'IN_stock'
   supported_exchanges: string[]
-  leverage_config: boolean
 }
 
 interface BrokerStore {

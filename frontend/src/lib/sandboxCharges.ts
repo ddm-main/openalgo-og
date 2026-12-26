@@ -4,7 +4,7 @@
 // Presentation only. Every figure these pages show is worked out by the
 // server (sandbox/charges.py); nothing here computes a charge.
 
-import type { ChargeBreakdown, ChargeMarket } from '@/api/sandbox-charges'
+import type { ChargeBreakdown } from '@/api/sandbox-charges'
 import { MISSING } from '@/lib/classes'
 
 /** A money figure, or the missing-value mark when the server sent none. */
@@ -34,40 +34,6 @@ export const CHARGE_LINES: ChargeLine[] = [
   { key: 'gst', label: 'GST', short: 'GST' },
 ]
 
-/** A crypto trade pays the venue fee and nothing else, so it has one line. */
-const CRYPTO_LINES: ChargeLine[] = [{ key: 'brokerage', label: 'Venue fee', short: 'Fee' }]
-
-/**
- * The lines a market's trades are broken into. A trader on a crypto venue is
- * not shown STT, SEBI charges or stamp duty: they are charges of the Indian
- * exchanges, and columns of zeros for them say the wrong market.
- */
-export function chargeLinesFor(market: ChargeMarket): ChargeLine[] {
-  return market === 'crypto' ? CRYPTO_LINES : CHARGE_LINES
-}
-
-/**
- * What each market calls its own things. An Indian broker charges brokerage
- * under a plan; a crypto venue charges a fee.
- */
-export const CHARGE_WORDS: Record<
-  ChargeMarket,
-  { calculator: string; plan: string; fee: string; none: string }
-> = {
-  indian: {
-    calculator: 'Brokerage Calculator',
-    plan: 'Brokerage Plan',
-    fee: 'Brokerage',
-    none: 'No brokerage',
-  },
-  crypto: {
-    calculator: 'Fee Calculator',
-    plan: 'Venue Fee',
-    fee: 'Venue fee',
-    none: 'No fee',
-  },
-}
-
 /** Whether a typed value is a number the brokerage plan can hold. */
 export function isAmount(value: string): boolean {
   if (value.trim() === '') return false
@@ -81,12 +47,7 @@ export function isAmount(value: string): boolean {
  * Wording only. Which of the two is lower on a given trade is worked out by
  * the server when the trade fills.
  */
-export function describePlan(
-  flat: string,
-  percent: string,
-  money: Money,
-  none = CHARGE_WORDS.indian.none
-): string {
+export function describePlan(flat: string, percent: string, money: Money): string {
   if (!isAmount(flat) || !isAmount(percent)) return 'Enter a number, 0 or above'
   const amount = Number(flat)
   const share = Number(percent)
@@ -95,7 +56,7 @@ export function describePlan(
   }
   if (amount > 0) return `${money(amount)} per executed order`
   if (share > 0) return `${share}% of the trade value`
-  return none
+  return 'No brokerage'
 }
 
 /** The text colour for a profit, a loss, or neither: the theme's tones, so each look sets them. */

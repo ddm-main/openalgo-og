@@ -1,15 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { EstimateRequest } from '@/api/sandbox-charges'
 import { renderWithQuery } from '@/test/queryRender'
-import { chargeSettings, cryptoSettings, estimateFor } from '@/test/sandboxChargesFixture'
+import { chargeSettings, estimateFor } from '@/test/sandboxChargesFixture'
 import { fireEvent, screen, userEvent, waitFor, within } from '@/test/test-utils'
 import SandboxCalculator from './SandboxCalculator'
 
 // The /sandbox/calculator page: a card per segment, priced by the server as
-// the trade is typed. The server sends the segments of the logged-in broker's
-// market alone, so a trader on an Indian broker sees the Indian calculator
-// (with its statutory lines) and a trader on a crypto venue sees the crypto
-// one (a venue fee and nothing else). The two are never on one page.
+// the trade is typed, with the statutory lines a live trade pays.
 
 const api = vi.hoisted(() => ({
   settings: vi.fn(),
@@ -186,7 +183,7 @@ describe('SandboxCalculator', () => {
     await waitFor(() => expect(requestsFor('currency_futures')[0]?.exchange).toBe('CDS'))
   })
 
-  it('never offers crypto to a trader on an Indian broker', async () => {
+  it('offers one tab for each group of segments', async () => {
     renderWithQuery(<SandboxCalculator />)
     await screen.findByTestId('calc-equity_intraday')
 
@@ -196,50 +193,6 @@ describe('SandboxCalculator', () => {
       'Currency',
       'Commodities',
     ])
-    expect(screen.queryByRole('tab', { name: /Crypto/ })).not.toBeInTheDocument()
-    expect(screen.queryByTestId('calc-crypto_futures')).not.toBeInTheDocument()
-    expect(screen.queryByText(/venue fee/i)).not.toBeInTheDocument()
-    expect(api.estimate.mock.calls.every(([request]) => request.exchange !== 'CRYPTO')).toBe(true)
-  })
-
-  it('shows a trader on a crypto venue the crypto calculator and nothing Indian', async () => {
-    api.settings.mockResolvedValue(cryptoSettings())
-    api.estimate.mockImplementation(async (request: EstimateRequest) => estimateFor(request, 0))
-    renderWithQuery(<SandboxCalculator />)
-
-    const perpetual = within(await screen.findByTestId('calc-crypto_futures'))
-    expect(screen.getByTestId('calc-crypto_options')).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Fee Calculator' })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: /Venue Fee/ })).toHaveAttribute(
-      'href',
-      '/sandbox/commissions'
-    )
-    // One market, so there is nothing to switch between.
-    expect(screen.queryByRole('tab')).not.toBeInTheDocument()
-    for (const key of ['equity_delivery', 'equity_intraday', 'fno_futures', 'currency_futures']) {
-      expect(screen.queryByTestId(`calc-${key}`)).not.toBeInTheDocument()
-    }
-    expect(screen.queryByText(/Brokerage/)).not.toBeInTheDocument()
-
-    expect(perpetual.getByText('Venue fee')).toBeInTheDocument()
-    expect(perpetual.getByText('Fee')).toBeInTheDocument()
-    expect(perpetual.getByText('No fee')).toBeInTheDocument()
-    expect(perpetual.getByText('Total charges')).toBeInTheDocument()
-    for (const line of [
-      'Statutory charges',
-      'STT total',
-      'Exchange txn charge',
-      'GST',
-      'SEBI charges',
-      'Stamp duty',
-    ]) {
-      expect(perpetual.queryByText(line)).not.toBeInTheDocument()
-    }
-    // One venue, so there is no exchange to choose.
-    expect(perpetual.queryByRole('button', { name: 'CRYPTO' })).not.toBeInTheDocument()
-    await waitFor(() => expect(requestsFor('crypto_futures')[0]?.exchange).toBe('CRYPTO'))
-    expect(screen.getByText(/Until you enter one, trades cost nothing here/)).toBeVisible()
-    expect(api.estimate.mock.calls.every(([request]) => request.exchange === 'CRYPTO')).toBe(true)
   })
 
   it('says a round trip is priced as one contract note and a fill on its own', async () => {

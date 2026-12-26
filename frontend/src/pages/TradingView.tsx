@@ -44,13 +44,13 @@ const PRODUCTS = [
 ]
 
 export default function TradingView() {
-  const { tradingExchanges, defaultExchange, isCrypto } = useSupportedExchanges()
+  const { tradingExchanges, defaultExchange } = useSupportedExchanges()
 
   // Form state
   const [alertMode, setAlertMode] = useState<'strategy' | 'line'>('strategy')
-  const [symbol, setSymbol] = useState(isCrypto ? 'BTCUSDFUT' : 'NHPC')
+  const [symbol, setSymbol] = useState('NHPC')
   const [exchange, setExchange] = useState(defaultExchange)
-  const [product, setProduct] = useState(isCrypto ? 'NRML' : 'MIS')
+  const [product, setProduct] = useState('MIS')
   const [action, setAction] = useState('BUY')
   const [quantity, setQuantity] = useState('1')
 
@@ -332,24 +332,22 @@ export default function TradingView() {
               </Select>
             </div>
 
-            {/* Product Type (hidden for crypto — Delta Exchange ignores it) */}
-            {!isCrypto && (
-              <div className="space-y-2">
-                <Label htmlFor="product">Product Type</Label>
-                <Select value={product} onValueChange={setProduct}>
-                  <SelectTrigger className={TRIGGER}>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {PRODUCTS.map((p) => (
-                      <SelectItem key={p.value} value={p.value}>
-                        {p.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            )}
+            {/* Product Type */}
+            <div className="space-y-2">
+              <Label htmlFor="product">Product Type</Label>
+              <Select value={product} onValueChange={setProduct}>
+                <SelectTrigger className={TRIGGER}>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {PRODUCTS.map((p) => (
+                    <SelectItem key={p.value} value={p.value}>
+                      {p.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
 
             {/* Line Alert Mode Fields */}
             {alertMode === 'line' && (

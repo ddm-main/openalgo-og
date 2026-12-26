@@ -558,8 +558,8 @@ export function ConfigPanel() {
                     />
                     <p className="text-xs text-text-2">
                       The window narrows the exchange's own session; it never reopens a holiday or a
-                      weekend. Leave the calendar on the exchange you trade, so MCX and CRYPTO
-                      inherit their real hours.
+                      weekend. Leave the calendar on the exchange you trade, so MCX inherits its
+                      real hours.
                     </p>
                   </>
                 )}

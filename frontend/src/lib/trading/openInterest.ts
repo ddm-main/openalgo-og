@@ -1,6 +1,6 @@
 const DERIVATIVE_SEGMENTS = new Set(['NFO', 'BFO', 'CDS', 'BCD', 'MCX', 'NCO', 'NCDEX'])
 const CASH_SEGMENTS = new Set(['NSE', 'BSE', 'NSE_INDEX', 'BSE_INDEX', 'MCX_INDEX', 'GLOBAL_INDEX'])
-const DERIVATIVE_TYPES = new Set(['FUT', 'CE', 'PE', 'PERPFUT'])
+const DERIVATIVE_TYPES = new Set(['FUT', 'CE', 'PE'])
 
 /** Capability comes from instrument metadata, never from the history column's value. */
 export function openInterestCapability(

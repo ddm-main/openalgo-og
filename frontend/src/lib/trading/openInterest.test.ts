@@ -12,11 +12,10 @@ describe('instrument open-interest capability', () => {
     expect(openInterestCapability('CUSTOM')).toBeUndefined()
   })
 
-  it('distinguishes crypto spot and derivatives using instrument metadata', () => {
-    expect(openInterestCapability('CRYPTO')).toBeUndefined()
-    expect(openInterestCapability('CRYPTO', { instrumenttype: 'SPOT' })).toBe(false)
-    for (const instrumenttype of ['FUT', 'CE', 'PE', 'PERPFUT']) {
-      expect(openInterestCapability('CRYPTO', { instrumenttype })).toBe(true)
+  it('reads an unlisted exchange from its instrument metadata', () => {
+    expect(openInterestCapability('CUSTOM', { instrumenttype: 'SPOT' })).toBe(false)
+    for (const instrumenttype of ['FUT', 'CE', 'PE']) {
+      expect(openInterestCapability('CUSTOM', { instrumenttype })).toBe(true)
     }
     expect(openInterestCapability('CUSTOM', { hasOpenInterest: false })).toBe(false)
     expect(openInterestCapability('CUSTOM', { hasOpenInterest: true })).toBe(true)

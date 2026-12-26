@@ -95,11 +95,7 @@ function formatCandleTime(candle: CandleData): string {
 
 export default function OIProfile() {
   const { mode, appMode } = useThemeStore()
-  const { toolsFnoExchanges, defaultToolsFnoExchange, defaultUnderlyings, isCrypto } =
-    useSupportedExchanges()
-  // Indian exchanges group the price scale the Indian way and count open
-  // interest in lakh and crore; crypto keeps Plotly's own K and M.
-  const indianFigures = !isCrypto
+  const { toolsFnoExchanges, defaultToolsFnoExchange, defaultUnderlyings } = useSupportedExchanges()
   // From 768 the three panes sit side by side; a phone shows one at a time
   const wide = useMediaQuery(TABLET_UP_QUERY)
   const [phonePane, setPhonePane] = useState('futures')
@@ -266,7 +262,7 @@ export default function OIProfile() {
   // Plotly config
   const plotConfig: Partial<PlotlyTypes.Config> = useMemo(
     () => ({
-      ...(indianFigures ? PLOTLY_INDIAN_LOCALE : {}),
+      ...PLOTLY_INDIAN_LOCALE,
       displayModeBar: true,
       displaylogo: false,
       modeBarButtonsToRemove: [
@@ -278,7 +274,7 @@ export default function OIProfile() {
       ] as PlotlyTypes.ModeBarDefaultButtons[],
       responsive: true,
     }),
-    [indianFigures]
+    []
   )
 
   // Build the 3-column plot
@@ -444,7 +440,7 @@ export default function OIProfile() {
       // Column 2: Current OI
       xaxis2: {
         ...plotAxis(themeColors.look, 'CE <-> PE OI'),
-        ...(indianFigures ? lakhCroreTicks([...ceOI, ...peOI]) : {}),
+        ...lakhCroreTicks([...ceOI, ...peOI]),
         ...pane('oi', [0.5, 0.74]),
         anchor: 'y' as const,
         zeroline: true,
@@ -452,7 +448,7 @@ export default function OIProfile() {
       // Column 3: OI Change
       xaxis3: {
         ...plotAxis(themeColors.look, 'CE <-> PE Change (D)'),
-        ...(indianFigures ? lakhCroreTicks([...ceOIChange, ...peOIChange]) : {}),
+        ...lakhCroreTicks([...ceOIChange, ...peOIChange]),
         ...pane('change', [0.76, 1]),
         anchor: 'y' as const,
         zeroline: true,
@@ -460,7 +456,7 @@ export default function OIProfile() {
       // Shared Y-axis (price/strike)
       yaxis: {
         ...plotAxis(themeColors.look, 'Price / Strike'),
-        ...(indianFigures ? { tickformat: ',' } : {}),
+        tickformat: ',',
         side: 'right' as const,
         anchor: 'free' as const,
         position: 1,
@@ -471,7 +467,7 @@ export default function OIProfile() {
     }
 
     return { data, layout }
-  }, [profileData, themeColors, wide, phonePane, indianFigures])
+  }, [profileData, themeColors, wide, phonePane])
 
   return (
     <div data-page-flush className="flex min-h-[calc(100dvh-var(--frame-h))] flex-col">

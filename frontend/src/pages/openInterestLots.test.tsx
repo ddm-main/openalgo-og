@@ -43,7 +43,6 @@ vi.mock('@/hooks/useSupportedExchanges', () => {
     fnoExchanges: exchanges,
     defaultFnoExchange: 'MCX',
     defaultUnderlyings: { MCX: ['GOLDM'] },
-    isCrypto: false,
   }
   return { useSupportedExchanges: () => value }
 })

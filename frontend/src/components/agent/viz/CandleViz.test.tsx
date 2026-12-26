@@ -138,20 +138,20 @@ describe('CandleViz', () => {
     currency.unmount()
     harness.resetCharts()
 
-    render(<CandleViz spec={{ ...SPEC, exchange: 'CRYPTO', reference_close: 0.00001234 }} />)
+    render(<CandleViz spec={{ ...SPEC, exchange: 'GLOBAL_INDEX', reference_close: 0.00001234 }} />)
     await waitFor(() => expect(harness.charts).toHaveLength(1))
-    const coin = harness.charts[0].options.priceFormatter as (price: number) => string
-    expect(coin(0.00001234)).toBe('0.00001234')
-    expect(coin(0.0000125)).toBe('0.00001250')
+    const fine = harness.charts[0].options.priceFormatter as (price: number) => string
+    expect(fine(0.00001234)).toBe('0.00001234')
+    expect(fine(0.0000125)).toBe('0.00001250')
   })
 
-  it("writes the axis to the master contract's tick, and a crypto price to its own figures", async () => {
+  it("writes the axis to the master contract's tick, and a price with no tick to its own figures", async () => {
     const ticked = render(
       <CandleViz
         spec={{
           ...SPEC,
-          symbol: 'XRPUSD',
-          exchange: 'CRYPTO',
+          symbol: 'TESTIDX',
+          exchange: 'GLOBAL_INDEX',
           reference_close: 2.12,
           tick_size: 0.0001,
         }}
@@ -165,7 +165,7 @@ describe('CandleViz', () => {
 
     render(
       <CandleViz
-        spec={{ ...SPEC, symbol: 'XRPUSD', exchange: 'CRYPTO', reference_close: 2.1234 }}
+        spec={{ ...SPEC, symbol: 'TESTIDX', exchange: 'GLOBAL_INDEX', reference_close: 2.1234 }}
       />
     )
     await waitFor(() => expect(harness.charts).toHaveLength(1))

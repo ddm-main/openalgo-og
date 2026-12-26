@@ -65,12 +65,10 @@ export function CloseAllPositionsButton({
 export function ActiveFiltersBar({
   grouping,
   filters,
-  isCrypto,
   onClearAll,
 }: {
   grouping: GroupingType
   filters: FilterState
-  isCrypto: boolean
   onClearAll: () => void
 }) {
   return (
@@ -86,12 +84,11 @@ export function ActiveFiltersBar({
           Grouped: {grouping === 'underlying' ? 'Underlying' : 'Underlying & Expiry'}
         </Badge>
       )}
-      {!isCrypto &&
-        filters.product.map((v) => (
-          <Badge key={v} variant="accent" className="font-mono">
-            {v}
-          </Badge>
-        ))}
+      {filters.product.map((v) => (
+        <Badge key={v} variant="accent" className="font-mono">
+          {v}
+        </Badge>
+      ))}
       {filters.direction.map((v) => (
         <Badge key={v} variant="accent" className="font-mono">
           {v}

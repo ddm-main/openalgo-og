@@ -88,18 +88,26 @@ function renderTab(underlying: string) {
   return (
     <StrategyChartTab
       underlying={underlying}
-      exchange="CRYPTO"
-      underlyingSymbol={`${underlying}USDFUT`}
-      underlyingExchange="CRYPTO"
+      exchange="NFO"
+      underlyingSymbol={`${underlying}27AUG26FUT`}
+      underlyingExchange="NFO"
       legs={[LEG]}
-      optionExchange="CRYPTO"
+      optionExchange="NFO"
     />
   )
 }
 
 /** A socket price for one leg, the shape the shared manager hands out. */
-function socketPrice(exchange: string, symbol: string, ltp: number, source: 'websocket' | 'rest' = 'websocket') {
-  return [`${exchange}:${symbol}`, { symbol, exchange, data: { ltp }, lastUpdate: Date.now(), updateSource: source }] as const
+function socketPrice(
+  exchange: string,
+  symbol: string,
+  ltp: number,
+  source: 'websocket' | 'rest' = 'websocket'
+) {
+  return [
+    `${exchange}:${symbol}`,
+    { symbol, exchange, data: { ltp }, lastUpdate: Date.now(), updateSource: source },
+  ] as const
 }
 function marketData(entries: ReturnType<typeof socketPrice>[] = []) {
   return { data: new Map(entries), isConnected: true, isPaused: false, isFallbackMode: false }
@@ -129,26 +137,26 @@ describe('StrategyChartTab request sequencing', () => {
       .mockReturnValueOnce(requestA.promise)
       .mockReturnValueOnce(requestB.promise)
 
-    const view = render(renderTab('BTC'))
+    const view = render(renderTab('NIFTY'))
     await act(async () => {
       await vi.advanceTimersByTimeAsync(0)
     })
     expect(mocks.getStrategyChart).toHaveBeenCalledTimes(1)
 
-    view.rerender(renderTab('ETH'))
+    view.rerender(renderTab('BANKNIFTY'))
     await act(async () => {
       await vi.advanceTimersByTimeAsync(0)
     })
     expect(mocks.getStrategyChart).toHaveBeenCalledTimes(2)
 
     await act(async () => {
-      requestB.resolve(response('ETH', 222))
+      requestB.resolve(response('BANKNIFTY', 222))
       await requestB.promise
     })
     expect(screen.getByText('222.00')).toBeInTheDocument()
 
     await act(async () => {
-      requestA.resolve(response('BTC', 111))
+      requestA.resolve(response('NIFTY', 111))
       await requestA.promise
     })
     expect(screen.getByText('222.00')).toBeInTheDocument()
@@ -156,31 +164,31 @@ describe('StrategyChartTab request sequencing', () => {
   })
 
   it('sends the backend-resolved underlying reference', async () => {
-    mocks.getStrategyChart.mockResolvedValue(response('ETH', 222))
+    mocks.getStrategyChart.mockResolvedValue(response('BANKNIFTY', 222))
 
-    const view = render(renderTab('BTC'))
+    const view = render(renderTab('NIFTY'))
     await act(async () => {
       await vi.advanceTimersByTimeAsync(0)
     })
-    view.rerender(renderTab('ETH'))
+    view.rerender(renderTab('BANKNIFTY'))
     await act(async () => {
       await vi.advanceTimersByTimeAsync(0)
     })
 
     expect(mocks.getStrategyChart).toHaveBeenLastCalledWith(
       expect.objectContaining({
-        underlying: 'ETH',
-        underlying_symbol: 'ETHUSDFUT',
-        underlying_exchange: 'CRYPTO',
+        underlying: 'BANKNIFTY',
+        underlying_symbol: 'BANKNIFTY27AUG26FUT',
+        underlying_exchange: 'NFO',
         interval: '5m',
       })
     )
   })
 
   it('fetches once on a first view, not twice', async () => {
-    mocks.getStrategyChart.mockResolvedValue(response('BTC', 111))
+    mocks.getStrategyChart.mockResolvedValue(response('NIFTY', 111))
 
-    render(renderTab('BTC'))
+    render(renderTab('NIFTY'))
     // Past the debounce that covers leg edits: the chart loads once as it is
     // built, and the host must not reload for the same request on top of it.
     await act(async () => {
@@ -193,30 +201,36 @@ describe('StrategyChartTab request sequencing', () => {
 
 describe('StrategyChartTab live premium', () => {
   const T = 1_700_000_000
-  const SOLD_PUT: StrategyLeg = { ...LEG, id: 'put', side: 'SELL', optionType: 'PE', symbol: 'TEST27AUG26100PE' }
+  const SOLD_PUT: StrategyLeg = {
+    ...LEG,
+    id: 'put',
+    side: 'SELL',
+    optionType: 'PE',
+    symbol: 'TEST27AUG26100PE',
+  }
   const twoLegs = (underlying: string) => (
     <StrategyChartTab
       underlying={underlying}
-      exchange="CRYPTO"
-      underlyingSymbol={`${underlying}USDFUT`}
-      underlyingExchange="CRYPTO"
+      exchange="NFO"
+      underlyingSymbol={`${underlying}27AUG26FUT`}
+      underlyingExchange="NFO"
       legs={[LEG, SOLD_PUT]}
-      optionExchange="CRYPTO"
+      optionExchange="NFO"
     />
   )
 
   it('folds every leg socket price into the forming bar and pushes it into the chart', async () => {
     vi.setSystemTime((T + 60) * 1000)
-    mocks.getStrategyChart.mockResolvedValue(response('BTC', 111))
-    const view = render(twoLegs('BTC'))
+    mocks.getStrategyChart.mockResolvedValue(response('NIFTY', 111))
+    const view = render(twoLegs('NIFTY'))
     await act(async () => {
       await vi.advanceTimersByTimeAsync(0)
     })
     expect(mocks.useMarketData).toHaveBeenCalledWith(
       expect.objectContaining({
         symbols: [
-          { symbol: 'TEST27AUG26100CE', exchange: 'CRYPTO' },
-          { symbol: 'TEST27AUG26100PE', exchange: 'CRYPTO' },
+          { symbol: 'TEST27AUG26100CE', exchange: 'NFO' },
+          { symbol: 'TEST27AUG26100PE', exchange: 'NFO' },
         ],
         mode: 'LTP',
       })
@@ -224,9 +238,12 @@ describe('StrategyChartTab live premium', () => {
     // Bought call at 12, sold put at 30: the sold leg counts positive, so the
     // spread is |30 - 12| = 18, folded into the bar history ended on.
     mocks.useMarketData.mockReturnValue(
-      marketData([socketPrice('CRYPTO', 'TEST27AUG26100CE', 12), socketPrice('CRYPTO', 'TEST27AUG26100PE', 30)])
+      marketData([
+        socketPrice('NFO', 'TEST27AUG26100CE', 12),
+        socketPrice('NFO', 'TEST27AUG26100PE', 30),
+      ])
     )
-    view.rerender(twoLegs('BTC'))
+    view.rerender(twoLegs('NIFTY'))
     const pushed = mocks.chartState.current!.pushed
     expect(pushed).toHaveLength(1)
     expect(pushed[0][0]).toMatchObject({ time: T, open: 10, high: 18, low: 10, close: 18 })
@@ -240,32 +257,38 @@ describe('StrategyChartTab live premium', () => {
       ])
     })
     mocks.useMarketData.mockReturnValue(
-      marketData([socketPrice('CRYPTO', 'TEST27AUG26100CE', 12), socketPrice('CRYPTO', 'TEST27AUG26100PE', 31)])
+      marketData([
+        socketPrice('NFO', 'TEST27AUG26100CE', 12),
+        socketPrice('NFO', 'TEST27AUG26100PE', 31),
+      ])
     )
-    view.rerender(twoLegs('BTC'))
+    view.rerender(twoLegs('NIFTY'))
     expect(pushed).toHaveLength(2)
     expect(pushed[1][0]).toMatchObject({ time: T, open: 10, low: 9, close: 19 })
   })
 
   it('waits until every leg has printed over the socket, and never folds a cached quote', async () => {
     vi.setSystemTime((T + 60) * 1000)
-    mocks.getStrategyChart.mockResolvedValue(response('BTC', 111))
-    const view = render(twoLegs('BTC'))
+    mocks.getStrategyChart.mockResolvedValue(response('NIFTY', 111))
+    const view = render(twoLegs('NIFTY'))
     await act(async () => {
       await vi.advanceTimersByTimeAsync(0)
     })
-    mocks.useMarketData.mockReturnValue(marketData([socketPrice('CRYPTO', 'TEST27AUG26100CE', 12)]))
-    view.rerender(twoLegs('BTC'))
+    mocks.useMarketData.mockReturnValue(marketData([socketPrice('NFO', 'TEST27AUG26100CE', 12)]))
+    view.rerender(twoLegs('NIFTY'))
     mocks.useMarketData.mockReturnValue(
-      marketData([socketPrice('CRYPTO', 'TEST27AUG26100CE', 12), socketPrice('CRYPTO', 'TEST27AUG26100PE', 30, 'rest')])
+      marketData([
+        socketPrice('NFO', 'TEST27AUG26100CE', 12),
+        socketPrice('NFO', 'TEST27AUG26100PE', 30, 'rest'),
+      ])
     )
-    view.rerender(twoLegs('BTC'))
+    view.rerender(twoLegs('NIFTY'))
     expect(mocks.chartState.current!.pushed).toHaveLength(0)
   })
 
   it('asks the chart for stream-driven repair and leaves the poll to the chart', async () => {
-    mocks.getStrategyChart.mockResolvedValue(response('BTC', 111))
-    render(renderTab('BTC'))
+    mocks.getStrategyChart.mockResolvedValue(response('NIFTY', 111))
+    render(renderTab('NIFTY'))
     await act(async () => {
       await vi.advanceTimersByTimeAsync(0)
     })
@@ -277,15 +300,15 @@ describe('StrategyChartTab live premium', () => {
   })
 
   it('starts with the underlying hidden, and the legend chip turns it on and remembers', async () => {
-    mocks.getStrategyChart.mockResolvedValue(response('BTC', 111))
-    render(renderTab('BTC'))
+    mocks.getStrategyChart.mockResolvedValue(response('NIFTY', 111))
+    render(renderTab('NIFTY'))
     await act(async () => {
       await vi.advanceTimersByTimeAsync(0)
     })
     const overlay = mocks.chartState.current!.series[0]
     expect(overlay.style.visible).toBe(false)
     act(() => {
-      screen.getByTitle('Show BTC').click()
+      screen.getByTitle('Show NIFTY').click()
     })
     expect(overlay.style.visible).toBe(true)
     expect(localStorage.getItem('strategybuilder:strategy-chart:underlying')).toBe('on')
@@ -294,8 +317,8 @@ describe('StrategyChartTab live premium', () => {
 
 describe('StrategyChartTab chart wiring', () => {
   it('draws the premium through the feed and the underlying as an overlay', async () => {
-    mocks.getStrategyChart.mockResolvedValue(response('BTC', 111))
-    render(renderTab('BTC'))
+    mocks.getStrategyChart.mockResolvedValue(response('NIFTY', 111))
+    render(renderTab('NIFTY'))
     await act(async () => {
       await vi.advanceTimersByTimeAsync(0)
     })
@@ -310,8 +333,8 @@ describe('StrategyChartTab chart wiring', () => {
   })
 
   it('gives the tab its own saved workspace and no built-in top bar', async () => {
-    mocks.getStrategyChart.mockResolvedValue(response('BTC', 111))
-    render(renderTab('BTC'))
+    mocks.getStrategyChart.mockResolvedValue(response('NIFTY', 111))
+    render(renderTab('NIFTY'))
     await act(async () => {
       await vi.advanceTimersByTimeAsync(0)
     })
@@ -330,7 +353,7 @@ describe('StrategyChartTab chart wiring', () => {
       status: 'error',
       message: 'No history in this window',
     })
-    render(renderTab('BTC'))
+    render(renderTab('NIFTY'))
     await act(async () => {
       await vi.advanceTimersByTimeAsync(0)
     })
@@ -339,10 +362,10 @@ describe('StrategyChartTab chart wiring', () => {
   })
 
   it('says so when the broker has no candles for the underlying', async () => {
-    const res = response('BTC', 111)
+    const res = response('NIFTY', 111)
     res.data!.underlying_available = false
     mocks.getStrategyChart.mockResolvedValue(res)
-    render(renderTab('BTC'))
+    render(renderTab('NIFTY'))
     await act(async () => {
       await vi.advanceTimersByTimeAsync(0)
     })
@@ -351,8 +374,8 @@ describe('StrategyChartTab chart wiring', () => {
   })
 
   it('reads out both series at the bar under the crosshair', async () => {
-    mocks.getStrategyChart.mockResolvedValue(response('BTC', 111))
-    render(renderTab('BTC'))
+    mocks.getStrategyChart.mockResolvedValue(response('NIFTY', 111))
+    render(renderTab('NIFTY'))
     await act(async () => {
       await vi.advanceTimersByTimeAsync(0)
     })
@@ -362,7 +385,7 @@ describe('StrategyChartTab chart wiring', () => {
     })
 
     const tip = screen.getByTestId('chart-tooltip')
-    expect(tip).toHaveTextContent('BTC')
+    expect(tip).toHaveTextContent('NIFTY')
     expect(tip).toHaveTextContent('111.00')
     expect(tip).toHaveTextContent('Strategy (Debit)')
     expect(tip).toHaveTextContent('10.00')
@@ -376,8 +399,8 @@ describe('StrategyChartTab chart wiring', () => {
   })
 
   it('shows no readout over a bar the series has no point for', async () => {
-    mocks.getStrategyChart.mockResolvedValue(response('BTC', 111))
-    render(renderTab('BTC'))
+    mocks.getStrategyChart.mockResolvedValue(response('NIFTY', 111))
+    render(renderTab('NIFTY'))
     await act(async () => {
       await vi.advanceTimersByTimeAsync(0)
     })
@@ -392,8 +415,8 @@ describe('StrategyChartTab chart wiring', () => {
   })
 
   it('leaves the legend as a plain on/off switch', async () => {
-    mocks.getStrategyChart.mockResolvedValue(response('BTC', 111))
-    render(renderTab('BTC'))
+    mocks.getStrategyChart.mockResolvedValue(response('NIFTY', 111))
+    render(renderTab('NIFTY'))
     await act(async () => {
       await vi.advanceTimersByTimeAsync(0)
     })
@@ -411,9 +434,9 @@ describe('StrategyChartTab chart wiring', () => {
   })
 
   it('keeps the underlying overlay when older history pages in', async () => {
-    const recent = response('BTC', 111)
+    const recent = response('NIFTY', 111)
     mocks.getStrategyChart.mockResolvedValueOnce(recent)
-    render(renderTab('BTC'))
+    render(renderTab('NIFTY'))
     await act(async () => {
       await vi.advanceTimersByTimeAsync(0)
     })
@@ -421,7 +444,7 @@ describe('StrategyChartTab chart wiring', () => {
 
     // What the engine sends once the reader scrolls past the left edge: an
     // older window, carrying only the bars before what is already held.
-    const older = response('BTC', 111)
+    const older = response('NIFTY', 111)
     older.data!.series = [
       { time: 1_699_000_000, underlying: 105, net_premium: -9, combined_premium: 9 },
     ]
@@ -440,8 +463,8 @@ describe('StrategyChartTab chart wiring', () => {
   })
 
   it('keeps what is on screen when paging older history fails', async () => {
-    mocks.getStrategyChart.mockResolvedValueOnce(response('BTC', 111))
-    render(renderTab('BTC'))
+    mocks.getStrategyChart.mockResolvedValueOnce(response('NIFTY', 111))
+    render(renderTab('NIFTY'))
     await act(async () => {
       await vi.advanceTimersByTimeAsync(0)
     })
@@ -461,10 +484,10 @@ describe('StrategyChartTab chart wiring', () => {
   it('asks for nothing until there is an active option leg', async () => {
     render(
       <StrategyChartTab
-        underlying="BTC"
-        exchange="CRYPTO"
+        underlying="NIFTY"
+        exchange="NFO"
         legs={[{ ...LEG, active: false }]}
-        optionExchange="CRYPTO"
+        optionExchange="NFO"
       />
     )
     await act(async () => {

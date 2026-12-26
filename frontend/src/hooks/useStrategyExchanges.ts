@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useCallback } from 'react'
 import { pythonStrategyApi } from '@/api/python-strategy'
 import type { StrategyExchange } from '@/types/python-strategy'
-import { CRYPTO_EXCHANGE_VALUE, FALLBACK_STRATEGY_EXCHANGES } from '@/types/python-strategy'
+import { FALLBACK_STRATEGY_EXCHANGES } from '@/types/python-strategy'
 
 /**
  * Exchange options for the /python strategy host, with their live session
@@ -13,8 +13,7 @@ import { CRYPTO_EXCHANGE_VALUE, FALLBACK_STRATEGY_EXCHANGES } from '@/types/pyth
  * admin edits one under /admin/timings), the dropdown labels and the schedule
  * defaults follow it without a frontend change.
  *
- * The list is the broker's own, from its plugin.json: a crypto broker offers
- * CRYPTO alone and a stock broker never offers it. `defaultExchange` is the
+ * The list is the broker's own, from its plugin.json. `defaultExchange` is the
  * one a new strategy should start on.
  */
 export function useStrategyExchanges() {
@@ -35,9 +34,6 @@ export function useStrategyExchanges() {
   /** The session window for an exchange, or null while the list is loading. */
   const getWindow = useCallback(
     (value: string): { start: string; stop: string } | null => {
-      if (value === CRYPTO_EXCHANGE_VALUE) {
-        return { start: '00:00', stop: '23:59' }
-      }
       const match = exchanges.find((e) => e.value === value)
       if (!match?.start_time || !match?.end_time) return null
       return { start: match.start_time, stop: match.end_time }

@@ -8,13 +8,6 @@ import axios from 'axios'
 
 import { webClient } from './client'
 
-/**
- * Which rate card the account is shown. The server decides it from the broker
- * the browser is logged in to, and sends that market's segments alone: an
- * Indian broker is never shown the crypto calculator, nor the other way round.
- */
-export type ChargeMarket = 'indian' | 'crypto'
-
 /** The six lines a fill is charged, and their sum. */
 export interface ChargeBreakdown {
   brokerage: number
@@ -37,7 +30,7 @@ export interface StatutoryRates {
   sebi: string
   gst: string
   /**
-   * Exchange transaction charge by exchange code. Empty for crypto. Look a
+   * Exchange transaction charge by exchange code. Look a
    * rate up by code and take the order from the segment's `exchanges`: the
    * keys of an object arrive sorted, which is not the order to show them in.
    */
@@ -65,8 +58,6 @@ export interface ChargeSegment {
 export interface ChargeSettings {
   /** Off means sandbox trades are free. */
   enabled: boolean
-  /** The market of the broker logged in to. The segments are that market's. */
-  market: ChargeMarket
   segments: ChargeSegment[]
   limits: { flat_max: string; percent_max: string }
   /** The date the statutory schedule was last checked. */

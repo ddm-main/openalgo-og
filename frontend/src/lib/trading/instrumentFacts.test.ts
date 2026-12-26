@@ -301,7 +301,7 @@ describe('what the engine will accept', () => {
 
   it('keeps a session that ends at midnight or crosses it', async () => {
     respondWith(answer({ session: { start: '00:00', end: '24:00', days: [1, 2, 3, 4, 5, 6, 7] } }))
-    expect((await factsFor('BTCUSD', 'CRYPTO'))?.session?.end).toBe('24:00')
+    expect((await factsFor('US30', 'GLOBAL_INDEX'))?.session?.end).toBe('24:00')
 
     clearInstrumentFacts()
     respondWith(answer({ session: { start: '18:00', end: '00:15', days: [7] } }))

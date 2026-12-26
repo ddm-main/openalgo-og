@@ -5,7 +5,7 @@
  * A bare `100800.00` on an axis makes the reader count digits. Rupees are
  * grouped the Indian way (1,00,800) and, on a crowded axis, compacted to lakh
  * and crore (1.01L, 2.50Cr), which is how the amounts are said aloud. Other
- * currencies (crypto runs report USD) use the international grouping and K/M.
+ * currencies use the international grouping and K/M.
  */
 
 const LAKH = 1e5

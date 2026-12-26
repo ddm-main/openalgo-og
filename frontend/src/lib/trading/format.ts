@@ -92,7 +92,7 @@ const QUOTE_TICKS: Readonly<Record<string, number>> = {
 /**
  * The step a price on `exchange` is quoted to, where the exchange fixes one:
  * 0.0025 for currency pairs on CDS and BCD, paise on the other Indian
- * exchanges. CRYPTO and an unknown exchange have none.
+ * exchanges. An unknown exchange has none.
  */
 export function quoteTick(exchange: string | null | undefined): number | undefined {
   return exchange ? QUOTE_TICKS[exchange] : undefined

@@ -218,32 +218,32 @@ describe('createStrategyChartFeed', () => {
     mocks.getStrategyChart.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise)
 
     const onPayload = vi.fn()
-    let underlying = 'BTC'
+    let underlying = 'NIFTY'
     const feed = createStrategyChartFeed({
       read: () => request({ underlying }),
       onPayload,
     })
 
     const a = feed.getBars(ask)
-    underlying = 'ETH'
+    underlying = 'BANKNIFTY'
     const b = feed.getBars(ask)
 
-    second.resolve(premium('ETH', { series: [] }))
+    second.resolve(premium('BANKNIFTY', { series: [] }))
     await b
-    expect(onPayload).toHaveBeenLastCalledWith(expect.objectContaining({ underlying: 'ETH' }), {
+    expect(onPayload).toHaveBeenLastCalledWith(expect.objectContaining({ underlying: 'BANKNIFTY' }), {
       paging: false,
     })
 
-    first.resolve(premium('BTC', { series: [] }))
+    first.resolve(premium('NIFTY', { series: [] }))
     await a
     // The engine discards the stale bars on its own, but only after `getBars`
     // has resolved, by which time the payload channel has already fired. The
     // readout must not fall back to the instrument the chart stopped showing.
-    expect(onPayload).toHaveBeenLastCalledWith(expect.objectContaining({ underlying: 'ETH' }), {
+    expect(onPayload).toHaveBeenLastCalledWith(expect.objectContaining({ underlying: 'BANKNIFTY' }), {
       paging: false,
     })
     expect(onPayload).not.toHaveBeenCalledWith(
-      expect.objectContaining({ underlying: 'BTC' }),
+      expect.objectContaining({ underlying: 'NIFTY' }),
       expect.anything()
     )
   })

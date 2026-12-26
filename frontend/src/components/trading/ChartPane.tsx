@@ -1321,7 +1321,7 @@ export function ChartPane({
 
           {/* Quantity: the one field in the row, outlined so it reads as editable.
             Its word says what the box counts: lots wherever the instrument
-            trades in them, crypto included, because the order multiplies the
+            trades in them, because the order multiplies the
             box by the lot size. The label carries the pair's hit layer, so on a
             tablet or a phone a press just above or below the field focuses it.
             60 wide with 4 of padding is the least that shows a five-digit
@@ -1765,8 +1765,7 @@ export function ChartPane({
               leads at 14 / 500. The mono is about a quarter wider than the
               sans. With real prices the longest readout runs to about 985px in
               it: a six-digit MCX future (1,95,231.20) at 15m with open
-              interest on. A crypto rupee pair (90,24,905.42) runs to about
-              900px and a five-digit index future to about 840px. On a chart
+              interest on. A five-digit index future to about 840px. On a chart
               narrower than 67rem such a readout would wrap, which puts the lot
               line and its freeze warning under the on-chart Buy and Sell, or
               run over the price scale's labels. There the readout takes the
