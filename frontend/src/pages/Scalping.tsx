@@ -39,6 +39,7 @@ import { PHONE_QUERY, XL_UP_QUERY } from '@/lib/breakpoints'
 import { priceDecimals } from '@/lib/scalpingPrice'
 import { buildPositionRows } from '@/lib/scalpingRows'
 import { mergeTick, type TickView } from '@/lib/scalpingTick'
+import { underlyingFeed } from '@/lib/scalpingUnderlying'
 import { cn } from '@/lib/utils'
 import { useAuthStore } from '@/stores/authStore'
 import { useThemeStore } from '@/stores/themeStore'
@@ -352,9 +353,7 @@ export default function Scalping() {
   })
   const chain = useMemo(() => chainResp?.chain ?? [], [chainResp])
   const foExchange = chainResp?.fo_exchange ?? exchange
-  // Underlying ticker subscription target (index/stock spot, or the future for MCX/CDS).
-  const underlyingSym = chainResp?.underlying_symbol ?? underlying
-  const underlyingExch = chainResp?.underlying_exchange ?? exchange
+  const { symbol: underlyingSym, exchange: underlyingExch } = underlyingFeed(chainResp)
 
   // Futures contracts (per expiry) for the derivative underlying.
   const { data: futResp } = useQuery({
@@ -1274,7 +1273,7 @@ export default function Scalping() {
       open={underlyingTick?.open}
       high={underlyingTick?.high}
       low={underlyingTick?.low}
-      decimals={priceDecimals(underlyingExch)}
+      decimals={priceDecimals(underlyingExch || exchange)}
       contract={
         <div className={contractRow}>
           {underlyingField}
