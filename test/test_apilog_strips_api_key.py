@@ -72,10 +72,12 @@ def test_a_body_that_is_not_an_object_is_stored_as_it_was(order_logs):
 
 
 @pytest.fixture
-def api_client(order_logs):
+def api_client(order_logs, monkeypatch):
     from limiter import limiter
     from restx_api import api_v1_bp
 
+    for name in ("openposition", "orderstatus"):
+        monkeypatch.setattr(f"restx_api.{name}.get_analyze_mode", lambda: False)
     enabled = limiter.enabled
     app = Flask(__name__)
     app.config["TESTING"] = True

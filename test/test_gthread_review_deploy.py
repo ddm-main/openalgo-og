@@ -40,7 +40,7 @@ from test_gthread_deploy_broker_smoke import FakeOpenAlgo, smoke
 ROOT = Path(__file__).resolve().parents[1]
 
 on_linux_bash = pytest.mark.skipif(
-    sys.platform == "win32" or shutil.which("bash") is None,
+    not sys.platform.startswith("linux") or shutil.which("bash") is None,
     reason="the switch script is a bash script for Linux servers",
 )
 

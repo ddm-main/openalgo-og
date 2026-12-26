@@ -82,6 +82,22 @@ _broker_keys.env_file_path = lambda: Path(__file__).resolve().parent / "__no_env
 _broker_keys._STARTUP_VALUES = dict.fromkeys(_broker_keys.ENV_VARS.values())
 
 
+_TEST_DATABASE_URL = os.environ["DATABASE_URL"]
+
+
+def pytest_collection_finish() -> None:
+    """Stop the run when a test file changed the shared database address on import.
+
+    Modules read it once, when first imported, so the change moves every module
+    imported afterwards to another database and other files' tests fail.
+    """
+    if os.environ.get("DATABASE_URL") != _TEST_DATABASE_URL:
+        raise pytest.UsageError(
+            "A test file set DATABASE_URL while it was imported. "
+            "Set it with monkeypatch inside a test instead."
+        )
+
+
 def _line_feed_tokenizers() -> None:
     """Point every test's LiteLLM at the LF copies of its tiktoken encodings the app uses.
 
@@ -120,6 +136,22 @@ def _migration_scripts_leave_the_lock_wait_alone() -> None:
 
 
 _migration_scripts_leave_the_lock_wait_alone()
+
+
+@pytest.fixture(autouse=True, scope="module")
+def _rate_limits_end_with_their_file():
+    """No test file is rate limited because an earlier one switched the limiter on.
+
+    The limiter is one object per process, and ``init_app`` on any app turns it on
+    for every blueprint, so a later file that never asked for limits was answered 429.
+    """
+    import sys
+
+    yield
+    module = sys.modules.get("limiter")
+    if module is not None and module.limiter.initialized:
+        module.limiter.reset()
+        module.limiter.initialized = False
 
 
 @pytest.fixture(autouse=True)

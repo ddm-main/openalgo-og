@@ -504,7 +504,9 @@ def test_oauth_modules_are_unchanged_by_this_feature():
         [
             "git",
             "diff",
-            "--name-only",
+            # This copy drops the two links to a documentation page it does not have.
+            "-I",
+            r'_documentation": "https://docs\.openalgo\.in/',
             base.stdout.strip(),
             "--",
             "utils/oauth_keys.py",

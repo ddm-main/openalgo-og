@@ -17,8 +17,8 @@ import sys
 
 sys.path.insert(0, os.path.dirname(__file__))
 
-# Force in-memory DB for testing
-os.environ["DATABASE_URL"] = "sqlite:///:memory:"
+# In memory when run as a script; pytest has already named the test database
+os.environ.setdefault("DATABASE_URL", "sqlite:///:memory:")
 
 
 def setup_test_db():

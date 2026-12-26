@@ -30,7 +30,7 @@ SWITCH = ROOT / "install" / "switch-worker.sh"
 UPDATE = ROOT / "install" / "update.sh"
 
 pytestmark = pytest.mark.skipif(
-    sys.platform == "win32" or shutil.which("bash") is None,
+    not sys.platform.startswith("linux") or shutil.which("bash") is None,
     reason="the switch script is a bash script for Linux servers",
 )
 

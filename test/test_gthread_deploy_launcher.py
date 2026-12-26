@@ -25,7 +25,7 @@ LAUNCHER = ROOT / "install" / "openalgo-gunicorn.sh"
 RESOLVER = ROOT / "install" / "lib" / "resolve_runtime.py"
 
 linux_only = pytest.mark.skipif(
-    sys.platform == "win32" or shutil.which("bash") is None,
+    not sys.platform.startswith("linux") or shutil.which("bash") is None,
     reason="the launcher is a bash script for Linux servers",
 )
 

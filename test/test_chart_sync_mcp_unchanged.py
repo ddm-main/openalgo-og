@@ -58,9 +58,12 @@ def test_no_remote_mcp_file_differs_from_the_merge_base_with_main():
     for name in MCP_FILES:
         assert (ROOT / name).is_file(), name
 
-    changed = _git("diff", "--quiet", base, "--", *MCP_FILES)
+    # This copy drops the two links to a documentation page it does not have.
+    ignored = r'_documentation": "https://docs\.openalgo\.in/'
+    changed = _git("diff", "-I", ignored, base, "--", *MCP_FILES)
 
-    assert changed.returncode == 0, _git("diff", "--stat", base, "--", *MCP_FILES).stdout
+    assert changed.returncode == 0, changed.stderr
+    assert changed.stdout == ""
 
 
 def test_mcp_discovery_still_lists_exactly_its_own_scopes(monkeypatch):

@@ -17,11 +17,11 @@ import pytest
 # Match the repository test harness before importing application modules.
 dotenv.load_dotenv = lambda *args, **kwargs: False
 dotenv.main.load_dotenv = dotenv.load_dotenv
-os.environ["DATABASE_URL"] = "sqlite:///db/openalgo-test.db"
-os.environ["SANDBOX_DATABASE_URL"] = "sqlite:///db/sandbox-test.db"
-os.environ["LOGS_DATABASE_URL"] = "sqlite:///db/logs-test.db"
-os.environ["LATENCY_DATABASE_URL"] = "sqlite:///db/latency-test.db"
-os.environ["LOG_DIR"] = "log/test"
+os.environ.setdefault("DATABASE_URL", "sqlite:///db/openalgo-test.db")
+os.environ.setdefault("SANDBOX_DATABASE_URL", "sqlite:///db/sandbox-test.db")
+os.environ.setdefault("LOGS_DATABASE_URL", "sqlite:///db/logs-test.db")
+os.environ.setdefault("LATENCY_DATABASE_URL", "sqlite:///db/latency-test.db")
+os.environ.setdefault("LOG_DIR", "log/test")
 os.environ.setdefault("API_KEY_PEPPER", "0" * 64)
 os.environ.setdefault("APP_KEY", "test-only-app-key")
 REPO_ROOT = Path(__file__).resolve().parents[2] / "openalgo"
