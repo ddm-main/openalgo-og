@@ -70,6 +70,8 @@ below that point to them have no file here.
 - **A broker error can no longer repeat your API key or session to the AI model.**
 - **Stopping an agent reply** the moment it starts now shows it as stopped, also when
   another message is waiting.
+- **Changing your password** with a box left empty says what to enter, instead of
+  showing a server error.
 - Kotak's live feed reconnects without a warning about a missing method.
 
 ### Ten brokers, and no cryptocurrency

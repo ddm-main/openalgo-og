@@ -491,3 +491,25 @@ def test_the_migration_leaves_a_missing_database_alone(tmp_path, monkeypatch):
 def test_the_migration_is_registered_for_upgrades():
     registry = (REPO_ROOT / "upgrade" / "migrate_all.py").read_text(encoding="utf-8")
     assert '"migrate_password_reset_grants.py"' in registry
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {},
+        [],
+        {"old_password": "Original-Passw0rd!"},
+        {"new_password": "Another-Passw0rd!"},
+        {"old_password": 5, "new_password": "Another-Passw0rd!"},
+    ],
+)
+def test_a_password_change_with_a_missing_password_is_refused(site, monkeypatch, body):
+    monkeypatch.setattr("utils.session.is_session_valid", lambda: True)
+    client = site.app.test_client()
+    with client.session_transaction() as cookie:
+        cookie["user"] = "trader"
+        cookie["logged_in"] = True
+    answer = client.post("/auth/change", json=body)
+    assert answer.status_code == 400
+    assert "current password" in answer.get_json()["message"]
+    assert _password_is(site.users, "Original-Passw0rd!")
