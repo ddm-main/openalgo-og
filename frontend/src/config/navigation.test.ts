@@ -6,6 +6,7 @@ import {
   navItems,
   navSection,
   profileMenuItems,
+  sectionItems,
 } from './navigation'
 
 describe('Navigation Config', () => {
@@ -90,11 +91,13 @@ describe('Navigation Config', () => {
   describe('navGroups', () => {
     const grouped = navGroups.flatMap((group) => group.items)
 
-    it('holds the seven groups in the order the rail shows them', () => {
+    it('holds the nine groups in the order the rail shows them', () => {
       expect(navGroups.map((group) => group.label)).toEqual([
         'Home',
         'Books',
         'Terminals',
+        'Stock Trading',
+        'Option Trading',
         'Tools',
         'Automate',
         'Data',
@@ -102,10 +105,11 @@ describe('Navigation Config', () => {
       ])
     })
 
-    it('lists every navbar and profile menu entry, exactly once', () => {
+    it('lists every navbar, profile menu and section entry, exactly once', () => {
       const expected = [
         ...navItems.map((item) => item.href),
         ...profileMenuItems.map((item) => item.href),
+        ...sectionItems.map((item) => item.href),
       ]
       const hrefs = grouped.map((item) => item.href)
 
@@ -134,13 +138,17 @@ describe('Navigation Config', () => {
       expect(navSection('/python/42/edit', entries)?.href).toBe('/python')
     })
 
+    it('is a tool page itself when the page has an entry of its own', () => {
+      expect(navSection('/optionchain', entries, ['/optionchain'])?.href).toBe('/optionchain')
+    })
+
     it('does not match a longer name that merely starts with an entry', () => {
       expect(navSection('/orderbookextra', entries)).toBeUndefined()
     })
 
     it('puts a page the Tools hub lists under Tools', () => {
-      expect(navSection('/optionchain', entries, ['/optionchain'])?.href).toBe('/tools')
-      expect(navSection('/optionchain', entries)).toBeUndefined()
+      expect(navSection('/maxpain', entries, ['/maxpain'])?.href).toBe('/tools')
+      expect(navSection('/maxpain', entries)).toBeUndefined()
     })
   })
 })

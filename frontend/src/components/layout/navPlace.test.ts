@@ -47,7 +47,7 @@ describe('pageHeading', () => {
     ['/agent/automations', 'Automations', 'Agent'],
     ['/agent/automations/desk', 'Automations', 'Agent'],
     ['/ivchart', 'Option Greeks', 'Tools'],
-    ['/optionchain', 'Option Chain', 'Tools'],
+    ['/maxpain', 'Max Pain', 'Tools'],
   ])('takes the one parent of %s from the navigation', (pathname, title, parent) => {
     expect(desktop(pathname)).toEqual({ title, parents: [parent] })
   })

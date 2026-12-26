@@ -12,13 +12,16 @@ import {
   FileStack,
   FileText,
   FlaskConical,
+  Hammer,
   Key,
   Layers,
   LayoutDashboard,
+  ListFilter,
   type LucideIcon,
   MonitorSmartphone,
   Search,
   Settings,
+  Table2,
   TrendingUp,
   User,
   Workflow,
@@ -87,6 +90,13 @@ export const profileMenuItems: NavItem[] = [
   { href: '/admin', label: 'Admin', icon: Settings },
 ]
 
+// Pages listed in the side rail and the phone menu only.
+export const sectionItems: NavItem[] = [
+  { href: '/stock-trading', label: 'Intraday Stocks', icon: ListFilter },
+  { href: '/optionchain', label: 'Option Chain', icon: Table2 },
+  { href: '/strategybuilder', label: 'Strategy Builder', icon: Hammer },
+]
+
 // Shared utility to check if a route is active.
 // Every nav item is a leaf route, so an exact match is all that is needed.
 export function isActiveRoute(pathname: string, href: string): boolean {
@@ -101,14 +111,16 @@ export interface NavGroup {
 // Looked up rather than restated, so a group can never carry a label, icon or
 // path that differs from the menus above.
 function entry(href: string): NavItem {
-  const item = [...navItems, ...profileMenuItems].find((candidate) => candidate.href === href)
+  const item = [...navItems, ...profileMenuItems, ...sectionItems].find(
+    (candidate) => candidate.href === href
+  )
   if (!item) throw new Error(`No navigation entry for ${href}`)
   return item
 }
 
 /**
- * Every destination of the navbar and the profile menu, regrouped
- * for the side rail and the phone menu.
+ * Every destination of the navbar and the profile menu, and the pages listed
+ * only here, regrouped for the side rail and the phone menu.
  */
 export const navGroups: NavGroup[] = [
   { label: 'Home', items: [entry('/dashboard')] },
@@ -123,17 +135,21 @@ export const navGroups: NavGroup[] = [
       entry('/action-center'),
     ],
   },
-  { label: 'Terminals', items: [entry('/trading'), entry('/scalping'), entry('/agent')] },
+  { label: 'Terminals', items: [entry('/trading'), entry('/agent')] },
+  { label: 'Stock Trading', items: [entry('/stock-trading')] },
+  {
+    label: 'Option Trading',
+    items: [
+      entry('/scalping'),
+      entry('/strategy'),
+      entry('/optionchain'),
+      entry('/strategybuilder'),
+    ],
+  },
   { label: 'Tools', items: [entry('/tools')] },
   {
     label: 'Automate',
-    items: [
-      entry('/strategy'),
-      entry('/python'),
-      entry('/flow'),
-      entry('/platforms'),
-      entry('/alerts'),
-    ],
+    items: [entry('/python'), entry('/flow'), entry('/platforms'), entry('/alerts')],
   },
   {
     label: 'Data',

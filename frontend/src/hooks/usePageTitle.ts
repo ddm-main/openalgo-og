@@ -26,6 +26,7 @@ const PAGE_TITLES: Record<string, string> = {
   '/tools': 'Tools',
   '/strategybuilder': 'Strategy Builder',
   '/strategybuilder/portfolio': 'Strategy Portfolio',
+  '/stock-trading': 'Intraday Stocks',
   '/optionchain': 'Option Chain',
   '/ivchart': 'IV Chart',
   '/oitracker': 'OI Tracker',

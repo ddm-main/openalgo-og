@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event'
 import type { ComponentProps } from 'react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { navItems, profileMenuItems } from '@/config/navigation'
+import { navItems, profileMenuItems, sectionItems } from '@/config/navigation'
 import { useAuthStore } from '@/stores/authStore'
 import { useBrokerStore } from '@/stores/brokerStore'
 import { useSessionStore } from '@/stores/sessionStore'
@@ -117,17 +117,17 @@ describe('AppChrome navigation style', () => {
 })
 
 describe('AppChrome side rail', () => {
-  it('lists every navbar and profile menu entry, exactly once', () => {
+  it('lists every navbar, profile menu and section entry, exactly once', () => {
     renderChrome('/dashboard')
 
-    for (const item of [...navItems, ...profileMenuItems]) {
+    for (const item of [...navItems, ...profileMenuItems, ...sectionItems]) {
       const links = within(rail()).getAllByRole('link', { name: item.label })
       expect(links, item.label).toHaveLength(1)
       expect(links[0]).toHaveAttribute('href', item.href)
     }
     // The entries plus the logo, which leads to the dashboard.
     expect(within(rail()).getAllByRole('link')).toHaveLength(
-      navItems.length + profileMenuItems.length + 1
+      navItems.length + profileMenuItems.length + sectionItems.length + 1
     )
   })
 

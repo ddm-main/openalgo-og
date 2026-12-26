@@ -8,6 +8,25 @@ below that point to them have no file here.
 
 ## [Unreleased]
 
+### Stock Trading and Option Trading sections
+
+- **Stock Trading, Intraday Stocks** picks the stocks to watch each trading day.
+  Your filters (price, day change, volume, market cap, direction, plus gap,
+  52-week high or low, traded value, moving average and F&O only) are set on
+  that page. It places no orders.
+- **The scan runs at 9:30** once you turn on Run every trading day; it is off
+  until then. It keeps checking until 14:30 and adds a stock as it qualifies.
+  Both times can be changed. A live scan needs your broker to be logged in.
+- **Try on the last trading day** shows what your filters would have found.
+- **OpenAlgo downloads NSE's daily file** for market cap and 30-day volume: 31
+  days the first time, then one each trading evening while the daily scan is on.
+- **Early in the day** a stock is compared with its usual volume by that time;
+  after the first scan, with its full 30-day average.
+- **Option Trading** gathers Scalping, Strategies, Option Chain and Strategy
+  Builder. Scalping moved there from Terminals and Strategies from Automate.
+- **Not covered:** a stock with a split or bonus in the last 30 trading days is
+  left out. NSE's 52-week high and low are not adjusted for older ones.
+
 ### Backups
 
 - **OpenAlgo backs itself up once a day** while it runs: every database, your
