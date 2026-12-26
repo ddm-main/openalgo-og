@@ -53,6 +53,9 @@ db/agent-vault/
 # Chat attachments and the media Agent connectors made (services/agent/media_store.py)
 db/attachments/
 
+# A restore in progress (scripts/backup.py)
+.restore-*/
+
 # DB backup files (created by upgrade/rotate_pepper.py and other migrations)
 db/backups/
 

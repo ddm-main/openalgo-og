@@ -8,6 +8,21 @@ below that point to them have no file here.
 
 ## [Unreleased]
 
+### Backups
+
+- **OpenAlgo backs itself up once a day** while it runs: every database, your
+  strategies, chat attachments, settings and keys, in one checked file. The
+  newest 14 daily files are kept. **Admin, Backups** lists them and has a button
+  to back up now; those are never deleted.
+- **Backups go to `OpenAlgo Backups` in your home folder**, or to `BACKUP_DIR`
+  in `.env`. A folder inside OpenAlgo's own folder is refused, because a backup
+  holds your broker keys. Keep the files private.
+- **Restore** with OpenAlgo stopped:
+  `uv run python scripts/backup.py restore <backup file>`. It first backs up what
+  is there now, and a restore that fails puts your files back.
+- **Not covered:** agent bots' work folders, logs, and a database kept outside
+  the OpenAlgo folder or on a database server, which is refused with the reason.
+
 ### Ten brokers, and no cryptocurrency
 
 This personal copy now holds only what one trader on Indian markets uses.

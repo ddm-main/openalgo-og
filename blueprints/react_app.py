@@ -711,6 +711,12 @@ def react_admin_device_sign_in():
     return serve_react_app()
 
 
+# Admin - Backups
+@react_bp.route("/admin/backups", strict_slashes=False)
+def react_admin_backups():
+    return serve_react_app()
+
+
 # Telegram - Dashboard
 @react_bp.route("/telegram", strict_slashes=False)
 def react_telegram_index():

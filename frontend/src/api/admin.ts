@@ -2,6 +2,7 @@ import type {
   AddFreezeQtyRequest,
   AddHolidayRequest,
   AdminStats,
+  BackupsResponse,
   DeviceSignInResponse,
   DeviceSignInSettings,
   DiagnosticsResponse,
@@ -215,6 +216,15 @@ export const adminApi = {
   downloadReport: (format: 'md' | 'txt' = 'md'): void => {
     const fmt = format === 'txt' ? 'txt' : 'md'
     window.location.href = `/admin/api/system/report?format=${fmt}`
+  },
+
+  getBackups: async (): Promise<BackupsResponse> => {
+    const response = await webClient.get<BackupsResponse>('/admin/api/backups')
+    return response.data
+  },
+
+  startBackup: async (): Promise<void> => {
+    await webClient.post('/admin/api/backups')
   },
 
   // ============================================================================

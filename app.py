@@ -48,6 +48,7 @@ from flask import Flask, session
 from flask_wtf.csrf import CSRFProtect  # Import CSRF protection
 
 from blueprints.admin import admin_bp  # Import the admin blueprint
+from blueprints.backup import backup_bp
 from blueprints.agent import CSRF_EXEMPT_VIEWS as AGENT_CSRF_EXEMPT_VIEWS
 from blueprints.agent import agent_bp  # Import the agent blueprint
 from blueprints.agent_backtests import agent_backtests_bp  # The agent's backtest files
@@ -356,6 +357,7 @@ def create_app():
     app.register_blueprint(playground_bp)  # Register API playground blueprint
     app.register_blueprint(logging_bp)  # Register Logging blueprint
     app.register_blueprint(admin_bp)  # Register Admin blueprint
+    app.register_blueprint(backup_bp)
     app.register_blueprint(historify_bp)  # Register Historify blueprint
     app.register_blueprint(ivchart_bp)  # Register IV chart blueprint
     app.register_blueprint(scalping_bp)  # Register Scalping terminal blueprint
@@ -1115,6 +1117,15 @@ def setup_environment(app):
                 update_checker.start()
             except Exception:
                 logger.exception("Could not start the update check")
+
+            try:
+                from services.backup import runner as backup_runner
+                from utils.reloader import is_reloader_parent
+
+                if not is_reloader_parent(__name__ == "__main__"):
+                    backup_runner.start_daily()
+            except Exception:
+                logger.exception("Could not start the daily backup")
 
     threading.Thread(target=_init_databases_and_schedulers, daemon=True).start()
 

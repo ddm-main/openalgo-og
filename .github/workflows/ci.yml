@@ -119,6 +119,7 @@ jobs:
             test/test_python_strategy_schedule_route.py \
             test/test_market_timings_ist.py \
             test/test_admin_client_error_url.py \
+            test/test_backup.py \
             test/test_core_credential_logging.py \
             test/test_multi_option_greeks_regression.py \
             test/test_history_format.py \

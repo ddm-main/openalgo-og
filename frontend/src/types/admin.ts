@@ -409,6 +409,20 @@ export interface MCPSettingsUpdateResponse {
 // ============================================================================
 
 /** The four settings of Admin, Device sign-in, stored in the database (never .env). */
+export interface BackupsResponse {
+  running: boolean
+  /** Why the last backup since OpenAlgo started was not made. */
+  error: string | null
+  folder: string
+  keep_automatic: number
+  backups: {
+    name: string
+    kind: 'auto' | 'manual' | 'before-restore'
+    made_at: string
+    size: number
+  }[]
+}
+
 export interface DeviceSignInSettings {
   enabled: boolean
   write_enabled: boolean

@@ -45,6 +45,7 @@
 - [27 - Security Settings](./27-security-settings/README.md)
 - [28 - Two-Factor Authentication](./28-two-factor-auth/README.md)
 - [29 - Troubleshooting](./29-troubleshooting/README.md)
+- [Backups](./backups.md) - the daily backup, backing up now, and restoring
 - [Device sign-in: the mobile and TV apps](./device-sign-in.md) - turn it on in Admin, approve a phone or TV with a code, Connected devices
 
 ### Analytics Tools (Module 31)

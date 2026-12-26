@@ -4,6 +4,7 @@ import {
   Bot,
   Calendar,
   Clock,
+  DatabaseBackup,
   Gauge,
   Globe,
   MonitorSmartphone,
@@ -111,6 +112,13 @@ export default function AdminIndex() {
       icon: MonitorSmartphone,
       href: '/admin/device-sign-in',
       countLabel: 'mobile and TV',
+    },
+    {
+      title: 'Backups',
+      description: 'Back up your databases, strategies and settings, and see the daily backups',
+      icon: DatabaseBackup,
+      href: '/admin/backups',
+      countLabel: 'daily',
     },
   ]
 
