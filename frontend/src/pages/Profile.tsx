@@ -250,6 +250,7 @@ interface BrokerCredentials {
   valid_brokers: string[]
   ngrok_allow: boolean
   host_server: string
+  webhook_url?: string
   websocket_url: string
   server_status?: {
     flask: { host: string; port: string }
@@ -461,6 +462,7 @@ export default function ProfilePage() {
   const [brokerListError, setBrokerListError] = useState<string | null>(null)
   const [ngrokEnabled, setNgrokEnabled] = useState(false)
   const [hostServer, setHostServer] = useState('')
+  const [webhookAddress, setWebhookAddress] = useState('')
   const [websocketUrl, setWebsocketUrl] = useState('')
   const [isSavingNgrok, setIsSavingNgrok] = useState(false)
   const [showRestartDialog, setShowRestartDialog] = useState(false)
@@ -521,6 +523,7 @@ export default function ProfilePage() {
         setBrokerCredentials(response.data.data)
         setNgrokEnabled(response.data.data.ngrok_allow)
         setHostServer(response.data.data.host_server)
+        setWebhookAddress(response.data.data.webhook_url ?? '')
         setWebsocketUrl(response.data.data.websocket_url || '')
       }
     } catch (_error) {}
@@ -588,6 +591,7 @@ export default function ProfilePage() {
 
   const hasNgrokChanges = Boolean(
     ngrokEnabled !== brokerCredentials?.ngrok_allow ||
+      webhookAddress !== (brokerCredentials?.webhook_url ?? '') ||
       (hostServer && hostServer !== brokerCredentials?.host_server) ||
       (websocketUrl && websocketUrl !== brokerCredentials?.websocket_url)
   )
@@ -598,10 +602,12 @@ export default function ProfilePage() {
       // Send as JSON for more reliable handling
       const payload: {
         ngrok_allow: string
+        webhook_url: string
         host_server?: string
         websocket_url?: string
       } = {
         ngrok_allow: ngrokEnabled ? 'TRUE' : 'FALSE',
+        webhook_url: webhookAddress,
       }
       if (hostServer) {
         payload.host_server = hostServer
@@ -624,6 +630,7 @@ export default function ProfilePage() {
           setBrokerCredentials({
             ...brokerCredentials,
             ngrok_allow: ngrokEnabled,
+            webhook_url: webhookAddress,
             host_server: hostServer || brokerCredentials.host_server,
             websocket_url: websocketUrl || brokerCredentials.websocket_url,
           })
@@ -1198,15 +1205,31 @@ export default function ProfilePage() {
 
                 <div className="grid gap-4 md:grid-cols-2">
                   <div className={URL_FIELD}>
+                    <Label htmlFor="webhook_address">Webhook Address</Label>
+                    <Input
+                      id="webhook_address"
+                      className={cn(FIELD, 'col-span-2 font-mono')}
+                      value={webhookAddress}
+                      onChange={(e) => setWebhookAddress(e.target.value)}
+                      placeholder="https://your-name.ngrok-free.dev"
+                    />
+                    <p className="col-span-2 text-xs text-text-2">
+                      The public address TradingView, Chartink and GoCharting send alerts to. Only
+                      alerts can come in through it; your dashboard and sign-in stay private.
+                    </p>
+                  </div>
+
+                  <div className={URL_FIELD}>
                     <Label>Host Server URL</Label>
                     <Input
                       className={cn(FIELD, 'col-span-2 font-mono')}
                       value={hostServer}
                       onChange={(e) => setHostServer(e.target.value)}
-                      placeholder="https://your-domain.ngrok-free.app"
+                      placeholder="http://127.0.0.1:5000"
                     />
                     <p className="col-span-2 text-xs text-text-2">
-                      Your ngrok domain or custom domain for receiving webhooks.
+                      The address you open OpenAlgo at. Leave it as it is when you set a webhook
+                      address.
                     </p>
                     {hostServer !== brokerCredentials?.host_server && hostServer && (
                       <Badge variant="warning" className={CHANGED_FROM}>

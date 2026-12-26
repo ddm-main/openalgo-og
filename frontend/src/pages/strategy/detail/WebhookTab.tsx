@@ -5,6 +5,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { useWebhookBase } from '@/hooks/useWebhookBase'
 import { cn } from '@/lib/utils'
 import type { Strategy } from '@/types/strategy_module'
 
@@ -46,6 +47,7 @@ export function WebhookTab({
   onRotate: () => void
   rotating: boolean
 }) {
+  const webhookBase = useWebhookBase()
   const isSignal = strategy.strategy_kind === 'signal'
   const sampleLegId = strategy.legs[0]?.id ?? 1
 
@@ -59,7 +61,7 @@ export function WebhookTab({
         <Label className={MICRO}>Webhook URL (token redacted)</Label>
         <Input
           readOnly
-          value={`${window.location.origin}/strategy/webhook/••••••••••••`}
+          value={`${webhookBase}/strategy/webhook/••••••••••••`}
           className="font-mono text-xs max-md:h-11"
         />
         <p className={HINT}>

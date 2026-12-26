@@ -50,6 +50,7 @@ export default function ChartinkIndex() {
   const [copiedId, setCopiedId] = useState<string | null>(null)
   const [hostConfig, setHostConfig] = useState<{
     host_server: string
+    webhook_server?: string
     is_localhost: boolean
   } | null>(null)
 
@@ -96,7 +97,7 @@ export default function ChartinkIndex() {
 
   // Get webhook URL using host config
   const getWebhookUrl = (webhookId: string): string => {
-    const baseUrl = hostConfig?.host_server || window.location.origin
+    const baseUrl = hostConfig?.webhook_server ?? hostConfig?.host_server ?? window.location.origin
     return `${baseUrl}/chartink/webhook/${webhookId}`
   }
 
@@ -196,7 +197,7 @@ export default function ChartinkIndex() {
       />
 
       <div className="flex flex-col">
-        {/* Localhost Warning - only show if HOST_SERVER is not configured to external URL */}
+        {/* Localhost Warning - only show when alerts have no public address */}
         {hostConfig?.is_localhost && <LocalhostWarning platform="Chartink" />}
 
         {/* Webhook Info Alert: above the list from 768. Below it the list comes straight after

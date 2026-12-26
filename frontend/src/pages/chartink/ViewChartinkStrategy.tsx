@@ -63,6 +63,7 @@ export default function ViewChartinkStrategy() {
   const [copiedField, setCopiedField] = useState<string | null>(null)
   const [hostConfig, setHostConfig] = useState<{
     host_server: string
+    webhook_server?: string
     is_localhost: boolean
   } | null>(null)
 
@@ -195,7 +196,7 @@ export default function ViewChartinkStrategy() {
   }
 
   // Get webhook URL using host config
-  const baseUrl = hostConfig?.host_server || window.location.origin
+  const baseUrl = hostConfig?.webhook_server ?? hostConfig?.host_server ?? window.location.origin
   const webhookUrl = `${baseUrl}/chartink/webhook/${strategy.webhook_id}`
 
   const setupSteps = (

@@ -145,7 +145,11 @@ def setup_ngrok_handlers():
 
 def start_ngrok_tunnel(port: int = 5000) -> str | None:
     """
-    Start ngrok tunnel with domain from HOST_SERVER if configured.
+    Start the ngrok tunnel.
+
+    With ``WEBHOOK_URL`` set it publishes the alert gateway at that domain and
+    nothing else. Without it, it publishes OpenAlgo itself at the domain in
+    HOST_SERVER, or at a random one.
 
     Args:
         port: The local port to tunnel (default: 5000)
@@ -174,7 +178,18 @@ def start_ngrok_tunnel(port: int = 5000) -> str | None:
         host_server_env = os.getenv("HOST_SERVER", "")
         ngrok_url = None
 
-        if (
+        from utils.webhook_gateway import start_gateway, webhook_domain
+
+        domain = webhook_domain()
+        if domain:
+            # Only the alert addresses are published, never OpenAlgo itself.
+            gateway_port = start_gateway(port)
+            if gateway_port is None:
+                return None
+            tunnel = ngrok.connect(gateway_port, domain=domain)
+            ngrok_url = tunnel.public_url
+            _ngrok_tunnel = tunnel
+        elif (
             host_server_env
             and "localhost" not in host_server_env.lower()
             and "127.0.0.1" not in host_server_env

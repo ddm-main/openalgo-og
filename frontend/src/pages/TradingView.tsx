@@ -75,6 +75,7 @@ export default function TradingView() {
   // Host config state for webhook URL
   const [hostConfig, setHostConfig] = useState<{
     host_server: string
+    webhook_server?: string
     is_localhost: boolean
   } | null>(null)
 
@@ -119,7 +120,7 @@ export default function TradingView() {
   // Get webhook URL from host config or fallback to window.location.origin
   const endpoint = alertMode === 'strategy' ? '/api/v1/placesmartorder' : '/api/v1/placeorder'
   const webhookUrl = hostConfig
-    ? `${hostConfig.host_server}${endpoint}`
+    ? `${hostConfig.webhook_server ?? hostConfig.host_server}${endpoint}`
     : `${window.location.origin}${endpoint}`
 
   // Debounced search
@@ -245,7 +246,7 @@ export default function TradingView() {
         description="Generate webhook configuration for TradingView strategy alerts"
       />
 
-      {/* Localhost Warning - only show if HOST_SERVER is not configured to external URL */}
+      {/* Localhost Warning - only show when alerts have no public address */}
       {hostConfig?.is_localhost && <LocalhostWarning platform="TradingView" />}
 
       <BuilderLayout

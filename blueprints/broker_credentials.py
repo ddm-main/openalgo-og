@@ -76,6 +76,11 @@ def _clean(value):
     return value
 
 
+def _is_webhook_address(value):
+    """An https origin with a domain name, which is all TradingView can post to."""
+    return bool(re.fullmatch(r"https://[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+(:443)?/?", value))
+
+
 @broker_credentials_bp.route("/credentials", methods=["GET"])
 @check_signed_in
 def get_credentials():
@@ -90,6 +95,7 @@ def get_credentials():
                     "valid_brokers": enabled_brokers(),
                     "ngrok_allow": get_env_value("NGROK_ALLOW").upper() == "TRUE",
                     "host_server": get_env_value("HOST_SERVER"),
+                    "webhook_url": get_env_value("WEBHOOK_URL"),
                     "websocket_url": get_env_value("WEBSOCKET_URL"),
                     "server_status": {
                         "flask": {
@@ -117,7 +123,7 @@ def get_credentials():
 @check_signed_in
 @limiter.limit(WRITE_RATE_LIMIT)
 def update_credentials():
-    """Save the ngrok tunnel, Host Server URL and WebSocket URL to .env.
+    """Save the ngrok tunnel, Host Server URL, webhook address and WebSocket URL to .env.
 
     Read at startup, so a restart applies them. Every value is checked before
     anything is written.
@@ -126,7 +132,8 @@ def update_credentials():
         data = (request.get_json(silent=True) or {}) if request.is_json else request.form
         host_server = _clean(data.get("host_server"))
         websocket_url = _clean(data.get("websocket_url"))
-        if host_server is None or websocket_url is None:
+        webhook_address = _clean(data.get("webhook_url"))
+        if host_server is None or websocket_url is None or webhook_address is None:
             return _error("A value contains a line break. Paste it again as a single line.")
 
         updates = {}
@@ -139,6 +146,14 @@ def update_credentials():
             if not re.match(r"^https?://.+", host_server):
                 return _error("Invalid HOST_SERVER format. Must start with http:// or https://")
             updates["HOST_SERVER"] = host_server
+        # By key presence too: an empty one turns the alert gateway off.
+        if "webhook_url" in data:
+            if webhook_address and not _is_webhook_address(webhook_address):
+                return _error(
+                    "Enter the webhook address as https:// and your domain only, such as "
+                    "https://your-name.ngrok-free.dev"
+                )
+            updates["WEBHOOK_URL"] = webhook_address.rstrip("/")
         if websocket_url:
             if not re.match(r"^wss?://.+", websocket_url):
                 return _error("Invalid WEBSOCKET_URL format. Must start with ws:// or wss://")

@@ -142,7 +142,7 @@ describe('Profile server settings', () => {
     expect(url).toBe('/api/broker/credentials')
     // Server settings only: no broker key ever leaves this page.
     for (const key of Object.keys(payload as object)) {
-      expect(['ngrok_allow', 'host_server', 'websocket_url']).toContain(key)
+      expect(['ngrok_allow', 'host_server', 'webhook_url', 'websocket_url']).toContain(key)
     }
     expect(payload).toMatchObject({ websocket_url: 'ws://127.0.0.1:8766' })
     expect(await screen.findByText('Restart Required')).toBeInTheDocument()

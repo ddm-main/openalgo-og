@@ -49,6 +49,7 @@ import { Spinner } from '@/components/ui/page-loader'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useMediaQuery } from '@/hooks/useMediaQuery'
+import { useWebhookBase } from '@/hooks/useWebhookBase'
 import { PHONE_QUERY } from '@/lib/breakpoints'
 import { cn } from '@/lib/utils'
 import { formatIst, type RunMode, type Strategy, universeTabLabel } from '@/types/strategy_module'
@@ -132,6 +133,7 @@ function WithReason({ reason, children }: { reason: string | undefined; children
 }
 
 export default function StrategyDetail() {
+  const webhookBase = useWebhookBase()
   // Named to match the route, which declares :strategyId. Destructuring
   // `id` from it yields undefined, so every visit to /strategy/<n> failed
   // its own validity check and rendered "Invalid strategy id".
@@ -755,16 +757,14 @@ export default function StrategyDetail() {
               <div className="flex items-center gap-2">
                 <Input
                   readOnly
-                  value={`${window.location.origin}/strategy/webhook/${rotatedToken}`}
+                  value={`${webhookBase}/strategy/webhook/${rotatedToken}`}
                   className="font-mono text-xs max-md:h-11"
                 />
                 <Button
                   variant="secondary"
                   className="max-md:h-11"
                   onClick={() => {
-                    navigator.clipboard.writeText(
-                      `${window.location.origin}/strategy/webhook/${rotatedToken}`
-                    )
+                    navigator.clipboard.writeText(`${webhookBase}/strategy/webhook/${rotatedToken}`)
                     showToast.success('Copied URL')
                   }}
                 >

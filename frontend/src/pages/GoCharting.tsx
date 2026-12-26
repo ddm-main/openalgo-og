@@ -73,6 +73,7 @@ export default function GoCharting() {
   // Host config state for webhook URL
   const [hostConfig, setHostConfig] = useState<{
     host_server: string
+    webhook_server?: string
     is_localhost: boolean
   } | null>(null)
 
@@ -116,7 +117,7 @@ export default function GoCharting() {
 
   // Get webhook URL from host config or fallback to window.location.origin
   const webhookUrl = hostConfig
-    ? `${hostConfig.host_server}/api/v1/placeorder`
+    ? `${hostConfig.webhook_server ?? hostConfig.host_server}/api/v1/placeorder`
     : `${window.location.origin}/api/v1/placeorder`
 
   // Debounced search
@@ -225,7 +226,7 @@ export default function GoCharting() {
         description="Generate webhook configuration for GoCharting strategy alerts"
       />
 
-      {/* Localhost Warning - only show if HOST_SERVER is not configured to external URL */}
+      {/* Localhost Warning - only show when alerts have no public address */}
       {hostConfig?.is_localhost && <LocalhostWarning platform="GoCharting" />}
 
       <BuilderLayout

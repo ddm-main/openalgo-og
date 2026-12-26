@@ -23,6 +23,32 @@ below that point to them have no file here.
 - **Not covered:** agent bots' work folders, logs, and a database kept outside
   the OpenAlgo folder or on a database server, which is refused with the reason.
 
+### Alerts from TradingView without publishing OpenAlgo
+
+- **A Webhook Address of its own** (Profile, Broker, or `WEBHOOK_URL` in `.env`).
+  With it set, a small gateway passes on alerts and refuses everything else, and
+  the ngrok tunnel publishes that gateway instead of OpenAlgo itself. It is off
+  until you set it. `HOST_SERVER` stays the address you open OpenAlgo at.
+- TradingView, GoCharting, Chartink, Flow, strategy and agent webhook links show
+  that address, and the warning on those pages says how to get one.
+- **Not covered:** under gunicorn (servers and Docker) the gateway does not run;
+  those installs already have a public address.
+
+### Fixes
+
+- **Kotak lists every NSE share.** SME (SM and ST), BZ, RR and IV shares were
+  left out. A second series of a listed share keeps its suffix, such as SBIN-BZ.
+  Log in to Kotak again, or refresh the master contract, to get them.
+- **Scalping** no longer asks the broker for NIFTY on NFO while a page loads.
+- **WhatsApp pairing** that gets no answer stops after 30 seconds and says what to
+  check, instead of waiting five minutes in silence.
+- **Option tools** say why there is no data, and keep the reason on the page. An
+  option chain whose prices all failed is now an error, on the API too; it used to
+  come back as a success with every price zero.
+- **Historify** dates daily, weekly and monthly candles correctly when the computer
+  is set to Indian time. They were 5 hours 30 minutes early.
+- Kotak's live feed reconnects without a warning about a missing method.
+
 ### Ten brokers, and no cryptocurrency
 
 This personal copy now holds only what one trader on Indian markets uses.

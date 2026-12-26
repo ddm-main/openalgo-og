@@ -21,7 +21,7 @@ from urllib.parse import parse_qsl
 
 from services.agent.journal import DAY_ZONE as IST
 from services.agent.prompts import wrap_outside_event
-from utils.config import build_external_url
+from utils.webhook_gateway import build_webhook_url
 
 TOKEN_PREFIX = "oaar_"
 #: The largest body a webhook call may send.
@@ -129,8 +129,8 @@ def looks_like_token(token: Any) -> bool:
 
 
 def address(token: str) -> str:
-    """The full address a caller posts to, rooted at ``HOST_SERVER``, never at the request's host."""
-    return build_external_url(f"/agent/webhook/{token}")
+    """The full address a caller posts to: ``WEBHOOK_URL``, else ``HOST_SERVER``, never the request's host."""
+    return build_webhook_url(f"/agent/webhook/{token}")
 
 
 def _credential_key(key: str) -> bool:

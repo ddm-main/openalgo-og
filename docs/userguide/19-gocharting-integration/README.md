@@ -7,10 +7,10 @@ Open **Platforms > GoCharting** or `/gocharting`. This page generates a regular 
 1. Search for the OpenAlgo symbol and choose its exact exchange.
 2. Choose the product where shown, action (BUY/SELL) and quantity.
 3. Inspect **Generated JSON** and use **Copy**. Generate JSON refreshes the output; it does not send an order.
-4. Copy the **Webhook URL**, formed from the installation's `HOST_SERVER` and `/api/v1/placeorder`.
+4. Copy the **Webhook URL**, formed from the Webhook Address (or `HOST_SERVER` when none is set) and `/api/v1/placeorder`.
 5. Configure the URL and JSON message in a GoCharting alert capable of sending webhooks.
 
-If `HOST_SERVER` is localhost, the page warns that GoCharting cannot reach it. Use a reachable address for the installation and update `HOST_SERVER`; follow your deployment's reverse-proxy/TLS setup. Plan eligibility and alert setup are controlled by GoCharting and can change, so check them in that service.
+If `HOST_SERVER` is localhost, the page warns that GoCharting cannot reach it. Set a Webhook Address as the [TradingView guide](../16-tradingview-integration/README.md) describes. Plan eligibility and alert setup are controlled by GoCharting and can change, so check them in that service.
 
 ## Payload
 

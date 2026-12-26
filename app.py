@@ -749,12 +749,22 @@ def create_app():
 
         host_server = os.getenv("HOST_SERVER", "http://127.0.0.1:5000")
 
+        from utils.webhook_gateway import webhook_url
+
+        webhook_server = webhook_url() or host_server
+
         # Determine if webhook URL is externally accessible
         is_localhost = any(
-            local in host_server.lower() for local in ["localhost", "127.0.0.1", "0.0.0.0"]
+            local in webhook_server.lower() for local in ["localhost", "127.0.0.1", "0.0.0.0"]
         )
 
-        return jsonify({"host_server": host_server, "is_localhost": is_localhost})
+        return jsonify(
+            {
+                "host_server": host_server,
+                "webhook_server": webhook_server,
+                "is_localhost": is_localhost,
+            }
+        )
 
     return app
 
@@ -1249,6 +1259,13 @@ if __name__ == "__main__":
             "\033[0m\n"
         )
         sys.exit(1)
+
+    # The alert gateway runs whenever WEBHOOK_URL is set, for ngrok below or for
+    # another tunnel the trader points at it.
+    from utils.webhook_gateway import start_gateway, webhook_url
+
+    if webhook_url() and (not debug or os.environ.get("WERKZEUG_RUN_MAIN") == "true"):
+        start_gateway(port)
 
     # Start ngrok tunnel if enabled
     should_start_ngrok = True

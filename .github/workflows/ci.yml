@@ -120,6 +120,9 @@ jobs:
             test/test_market_timings_ist.py \
             test/test_admin_client_error_url.py \
             test/test_backup.py \
+            test/test_webhook_gateway.py \
+            test/test_whatsapp_pairing_reasons.py \
+            test/test_kotak_nse_series.py \
             test/test_core_credential_logging.py \
             test/test_multi_option_greeks_regression.py \
             test/test_history_format.py \

@@ -14,7 +14,11 @@ Open **Platforms > TradingView** or `/tradingview`. Choose **Strategy Alert** or
 ## Connect the Alert
 
 1. Connect the intended broker and generate an [OpenAlgo API key](../09-api-key-management/README.md).
-2. Configure a reachable installation address in `HOST_SERVER`. TradingView cannot call `localhost` on your machine; use the public URL configured for your deployment.
+2. Give alerts a public address, because TradingView cannot call `localhost` on your machine:
+   1. Create a free ngrok account, note the domain it gives you, and add its token on this computer with `ngrok config add-authtoken`.
+   2. In **Profile, Broker**, enter `https://` and that domain as the **Webhook Address**, turn on **Enable Ngrok Tunnel**, save, and restart OpenAlgo.
+
+   Only alerts can come in through that address: `placeorder`, `placesmartorder` and the webhook links of Chartink, Flow, strategies and agent routines. Sign-in, the dashboard and the rest of the API are refused there. Leave `HOST_SERVER` as the address you open OpenAlgo at. For another tunnel, point it at `http://127.0.0.1:8180` (`WEBHOOK_GATEWAY_PORT`).
 3. Copy the Webhook URL and Generated JSON from the matching mode.
 4. In TradingView, create the intended alert and paste that URL and message. Your account and alert type must support outbound webhooks; check current availability in TradingView.
 5. Verify that the alert emits the intended event and that its substitutions resolve to actual values before relying on it.

@@ -798,8 +798,10 @@ def get_workflow_executions(workflow_id):
 
 def get_webhook_base_url():
     """Get the base URL for webhooks based on server configuration"""
-    # Use HOST_SERVER from .env or default to localhost
-    host = os.getenv("HOST_SERVER", "http://127.0.0.1:5000")
+    from utils.webhook_gateway import webhook_url
+
+    # The public alert address when one is set, else the address OpenAlgo is opened at
+    host = webhook_url() or os.getenv("HOST_SERVER", "http://127.0.0.1:5000")
     # Ensure no trailing slash
     return host.rstrip("/")
 
