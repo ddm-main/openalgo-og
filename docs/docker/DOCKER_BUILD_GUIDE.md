@@ -472,6 +472,7 @@ The repository includes GitHub Actions workflow (`.github/workflows/ci.yml`):
 1. Add Docker Hub credentials to GitHub Secrets:
    - `DOCKERHUB_USERNAME`
    - `DOCKERHUB_TOKEN`
+   Then add a repository variable `DOCKERHUB_PUBLISH` set to `true`; without it a push builds no image.
 
 2. Push to main branch:
    ```bash

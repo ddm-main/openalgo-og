@@ -1054,8 +1054,10 @@ jobs:
   # canonical tags (:latest, :<sha>).
   docker-build:
     needs: backend-lint
-    # Skip for fork PRs (secrets not available)
-    if: github.event.pull_request.head.repo.full_name == github.repository || github.event_name == 'push'
+    # Skip for fork PRs (secrets not available). A push publishes to Docker Hub, so
+    # it also needs the repository variable DOCKERHUB_PUBLISH set to 'true' beside
+    # the DOCKERHUB_USERNAME and DOCKERHUB_TOKEN secrets.
+    if: github.event.pull_request.head.repo.full_name == github.repository || (github.event_name == 'push' && vars.DOCKERHUB_PUBLISH == 'true')
     strategy:
       fail-fast: false
       matrix:

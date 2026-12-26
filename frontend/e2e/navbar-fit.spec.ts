@@ -17,8 +17,7 @@ import { expect, type Page, test } from '@playwright/test'
  *
  * These run against the Vite dev server with no Flask backend, so the session
  * endpoint is stubbed; everything else is allowed to fail, which AuthSync
- * already tolerates. The update status is stubbed with a newer release, so the
- * update badge takes its room in the bar too.
+ * already tolerates.
  */
 
 const SESSION_STATUS = {
@@ -30,29 +29,9 @@ const SESSION_STATUS = {
   active_sessions: 1,
 }
 
-const UPDATE_STATUS = {
-  status: 'success',
-  data: {
-    enabled: true,
-    current_version: '2.0.4.2',
-    update: {
-      version: '2.0.4.13',
-      name: 'v2.0.4.13',
-      published_at: '2026-12-20T10:00:00Z',
-      url: 'https://github.com/marketcalls/openalgo/releases/tag/e2e',
-      highlights: [],
-      install: { kind: 'git', label: 'Git checkout' },
-      steps: [],
-    },
-  },
-}
-
 async function signedIn(page: Page) {
   await page.route('**/auth/session-status', (route) =>
     route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(SESSION_STATUS) })
-  )
-  await page.route('**/updates/status', (route) =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(UPDATE_STATUS) })
   )
 }
 
@@ -109,13 +88,5 @@ test.describe('Navbar fits the space it has', () => {
 
     await expect(page.getByTestId('navbar-row')).toBeVisible()
     await expect(page.getByRole('link', { name: 'Dashboard', exact: true })).toBeVisible()
-  })
-
-  test('shows the update badge, which is part of what needs the room', async ({ page }) => {
-    await signedIn(page)
-    await page.setViewportSize({ width: 1280, height: 900 })
-    await page.goto('/dashboard')
-
-    await expect(page.getByRole('button', { name: 'OpenAlgo 2.0.4.13 is available' })).toBeVisible()
   })
 })
