@@ -68,6 +68,7 @@ const setup: SetupResult = {
   stocks: [],
   exits: [],
   sides: [],
+  hours: [],
   missed: [],
   trades: [
     {

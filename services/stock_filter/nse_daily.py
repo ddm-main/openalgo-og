@@ -234,10 +234,10 @@ def newest_expected(now: datetime) -> date:
     return prev_trading_day(today)
 
 
-def missing_dates(newest: date, loaded: dict[date, int]) -> bool:
-    """Whether any of the days a scan needs, counting back from ``newest``, is not loaded."""
+def missing_dates(newest: date, loaded: dict[date, int], needed: int = DAYS_NEEDED) -> bool:
+    """Whether any of the ``needed`` days, counting back from ``newest``, is not loaded."""
     try:
-        sessions_back_from(newest, DAYS_NEEDED, loaded)
+        sessions_back_from(newest, needed, loaded)
     except NseDataError:
         return True
     return False
@@ -311,19 +311,32 @@ class DayBasis:
     rows: list[Any]
 
 
+@dataclass(frozen=True, slots=True)
+class Back:
+    """How many trading days the averages and the trend look back over."""
+
+    average: int
+    #: 0 when no filter asks how far a price has moved.
+    trend: int = 0
+    #: The day whose delivery figures count, when it is not the newest day averaged.
+    delivered: date | None = None
+
+
 def basis(
-    newest: date, sessions: list[date], average_days: int, fno: frozenset[str], judged: date
+    newest: date, sessions: list[date], back: Back, fno: frozenset[str], judged: date
 ) -> DayBasis:
     """Figures from ``newest``'s file, with averages over ``sessions`` (newest first).
 
     A share whose price changed scale between the oldest session and ``judged``,
     the day being judged, is left out.
     """
+    average_days = back.average
     rescaled = store.price_changes_between(sessions[-1], judged)
     averages = store.share_averages(sessions[:AVERAGE_DAYS])
     closes = store.share_averages(sessions[:average_days])
+    then = store.closes_on(sessions[back.trend - 1]) if back.trend else {}
     # The last day known that morning, also when a past day is judged.
-    delivered = store.deliveries_on(sessions[0])
+    delivered = store.deliveries_on(back.delivered or sessions[0])
     ratios = {symbol: pe_of(values) for symbol, values in store.fundamentals().items()}
     rows = [row for row in store.shares_on(newest) if row.symbol not in rescaled]
     figures: dict[str, DailyFigures] = {}
@@ -346,5 +359,6 @@ def basis(
             in_fno=row.symbol in fno,
             delivery_pct=delivered.get(row.symbol),
             pe=ratios.get(row.symbol),
+            trend_close=then.get(row.symbol),
         )
     return DayBasis(figures, rows)

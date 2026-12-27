@@ -10,7 +10,7 @@ from apscheduler.triggers.interval import IntervalTrigger
 from database import trade_desk_db as store
 from database import trade_setups_db
 from services.stock_filter.clock import IST, now_ist, stored
-from services.trade_desk import desk, review, settings, signals
+from services.trade_desk import day_message, desk, review, settings, signals
 from services.trade_setups import option_saving
 from services.trade_setups.past_candles import CandlesUnavailable
 from services.trade_setups.settings import minutes_of
@@ -24,6 +24,7 @@ REVIEW_AT = "09:20"
 #: A computer that wakes up late still gets its review until then.
 _REVIEW_UNTIL = "11:00"
 SAVE_OPTIONS_AT = "16:15"
+DAY_MESSAGE_AT = "15:35"
 #: The last day saved for each trader. Losing it in a restart costs one quick look.
 _options_saved: dict[str, date] = {}
 
@@ -59,6 +60,21 @@ def run_review(user_id: str) -> None:
             stored(now_ist()),
         )
         store.save_review(user_id, stored(now_ist()), {"rows": [], "unread": ["sandbox", "live"]})
+    finally:
+        remove_all_scoped_sessions()
+
+
+def day_message_tick() -> None:
+    """After the market closes, send each trader what the day made. A late computer sends it late."""
+    now = now_ist()
+    if not is_trading_day(now.date()) or now.hour * 60 + now.minute < minutes_of(DAY_MESSAGE_AT):
+        return
+    try:
+        for user_id in day_message.waiting(now):
+            try:
+                day_message.send(user_id, now)
+            except Exception:
+                logger.exception("The day's result could not be sent")
     finally:
         remove_all_scoped_sessions()
 
@@ -121,6 +137,15 @@ def start() -> None:
         CronTrigger(second=8, timezone=IST),
         id="trade-desk:review",
         name="Morning review",
+        replace_existing=True,
+        max_instances=1,
+        coalesce=True,
+    )
+    jobs.add_job(
+        day_message_tick,
+        CronTrigger(hour="15-23", second=40, timezone=IST),
+        id="trade-desk:day-message",
+        name="The day's result",
         replace_existing=True,
         max_instances=1,
         coalesce=True,

@@ -24,6 +24,7 @@ from sqlalchemy import (
     func,
     text,
 )
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, scoped_session, sessionmaker
 
 from database.engine_factory import create_db_engine
@@ -193,6 +194,15 @@ class DeskReview(Base):
     user_id: Mapped[str] = mapped_column(String(80), primary_key=True)
     at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
     result: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+
+
+class DeskDay(Base):
+    """A day whose result was sent, so a restart never sends it again."""
+
+    __tablename__ = "desk_days"
+
+    user_id: Mapped[str] = mapped_column(String(80), primary_key=True)
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
 
 
 def init_db() -> None:
@@ -429,6 +439,20 @@ def records(user_id: str) -> dict[tuple[int, str], dict[str, Any]]:
     }
 
 
+def results_of(user_id: str, setup_id: int) -> list[tuple[str, datetime, float]]:
+    """Each closed trade of a setup: its mode, when it was asked for, and its profit after charges."""
+    rows = (
+        db_session.query(DeskTrade.mode, DeskTrade.created_at, DeskTrade.gross - DeskTrade.charges)
+        .join(DeskRun, DeskRun.id == DeskTrade.run_id)
+        .filter(
+            DeskTrade.user_id == user_id,
+            DeskTrade.status == "closed",
+            DeskRun.setup_id == setup_id,
+        )
+    )
+    return [(mode, asked_at, float(net)) for mode, asked_at, net in rows]
+
+
 def net_between(user_id: str, setup_id: int, mode: str, first: datetime, last: datetime) -> float:
     """What a setup made in a mode from ``first`` up to ``last``, after charges."""
     total = (
@@ -542,6 +566,29 @@ def save_override(user_id: str, day: date, symbol: str, values: Mapping[str, Any
 
 
 # --- The morning review ----------------------------------------------------------
+
+
+def claim_day(user_id: str, day: date) -> bool:
+    """Take the sending of a day's result. Only the first caller for a day may send it."""
+    db_session.add(DeskDay(user_id=user_id, day=day))
+    try:
+        commit()
+    except IntegrityError:
+        return False
+    return True
+
+
+def day_claimed(user_id: str, day: date) -> bool:
+    """Whether a day's result was already sent."""
+    return db_session.get(DeskDay, (user_id, day)) is not None
+
+
+def users_between(first: datetime, last: datetime) -> list[str]:
+    """Everyone whose trades opened or closed between two moments, or whose setups are on."""
+    opened = (DeskTrade.opened_at >= first) & (DeskTrade.opened_at < last)
+    closed = (DeskTrade.closed_at >= first) & (DeskTrade.closed_at < last)
+    traded = db_session.query(DeskTrade.user_id).filter(opened | closed).distinct()
+    return sorted({user for (user,) in traded} | set(users_with_runs()))
 
 
 def get_review(user_id: str) -> dict[str, Any] | None:

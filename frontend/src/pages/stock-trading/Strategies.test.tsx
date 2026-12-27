@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { SavedSetup, SetupConfig, SetupRecord } from '@/api/trade-setups'
+import type { SavedSetup, SetupConfig, SetupRecord, SetupVersion } from '@/api/trade-setups'
 import { renderWithQuery } from '@/test/queryRender'
 import { fireEvent, screen, userEvent, waitFor, within } from '@/test/test-utils'
 import Strategies from './Strategies'
@@ -12,6 +12,7 @@ const api = vi.hoisted(() => ({
   remove: vi.fn(),
   cost: vi.fn(),
   records: vi.fn(),
+  versions: vi.fn(),
 }))
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }))
 
@@ -247,6 +248,68 @@ describe('Strategies', () => {
       'href',
       '/option-trading/run?start=1'
     )
+  })
+
+  it('shows what each version changed and made, and puts an older one back', async () => {
+    const older = savedSetup(1, 'First').config
+    older.entry.trigger.values.fast = 5
+    const version = { test: null, sandbox: null, live: null }
+    const versions: SetupVersion[] = [
+      {
+        ...version,
+        id: 2,
+        saved_at: '2026-12-26T10:00:00+05:30',
+        config: savedSetup(1, 'First').config,
+        sandbox: { trades: 4, wins: 1, net: -320 },
+      },
+      {
+        ...version,
+        id: 1,
+        saved_at: '2026-12-21T09:00:00+05:30',
+        config: older,
+        test: {
+          id: 8,
+          from: '2026-12-14',
+          to: '2026-12-18',
+          days: 5,
+          trades: 10,
+          wins: 6,
+          win_rate: 60,
+          net: 900,
+          charges: 50,
+          profit_factor: 1.5,
+          largest_fall: 100,
+        },
+      },
+    ]
+    api.versions.mockResolvedValue(versions)
+    await open()
+    await press('History')
+    const rows = await screen.findAllByRole('heading', { level: 3 })
+    expect(rows.map((row) => row.textContent)).toEqual([
+      expect.stringMatching(/26 Dec/),
+      expect.stringMatching(/21 Dec/),
+    ])
+    const [now, before] = within(screen.getByRole('list', { name: 'Versions' }))
+      .getAllByRole('heading', { level: 3 })
+      .map((heading) => heading.closest('li') as HTMLElement)
+    expect(now).toHaveTextContent('In use')
+    expect(now).toHaveTextContent(
+      'Start a trade when: Crossover (Fast length 5, Slow length 50) to Crossover (Fast length 10, Slow length 50)'
+    )
+    expect(now).toHaveTextContent('-₹320, 1 of 4 won')
+    expect(before).toHaveTextContent('₹900, 6 of 10 won')
+    expect(within(before).getByRole('link')).toHaveAttribute(
+      'href',
+      '/stock-trading/past-tests?test=8'
+    )
+    expect(within(now).queryByRole('button', { name: /Use the version/ })).toBeNull()
+    await userEvent.click(within(before).getByRole('button', { name: /Use the version/ }))
+    // Back in the form, and in use only once it is saved.
+    expect(screen.getByLabelText('Start a trade when, Crossover: Fast length')).toHaveValue(5)
+    expect(api.change).not.toHaveBeenCalled()
+    await press('Save')
+    await waitFor(() => expect(api.change).toHaveBeenCalledWith(1, 'First', older))
   })
 
   it('starts a new strategy from a saved one, with the entry signal chosen', async () => {

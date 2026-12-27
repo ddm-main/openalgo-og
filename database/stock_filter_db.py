@@ -7,6 +7,7 @@ transaction, so a day is either complete or absent.
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
+from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Any
 
@@ -38,8 +39,8 @@ class Base(DeclarativeBase):
     """The tables of this module."""
 
 
-#: Loaded days kept. A scan needs 31, and a past test 30 more than the days it covers.
-KEEP_DAYS = 100
+#: Loaded days kept. A past test covers up to 60, and filters look back 60 more.
+KEEP_DAYS = 140
 
 
 class NseDailyFile(Base):
@@ -122,10 +123,8 @@ class CompanyFigures(Base):
     uploaded_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
 
 
-class StockFilterSettings(Base):
-    """A trader's filters, and whether the scan runs by itself every trading day."""
-
-    __tablename__ = "stock_filter_settings"
+class _FilterSettings:
+    """A trader's filters, and whether the list is made by itself every trading day."""
 
     user_id: Mapped[str] = mapped_column(String(80), primary_key=True)
     config: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
@@ -133,11 +132,20 @@ class StockFilterSettings(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
 
 
-class StockDayList(Base):
-    """One trading day's list, and how its last scan went."""
+class StockFilterSettings(_FilterSettings, Base):
+    """The filters of the intraday list."""
 
-    __tablename__ = "stock_day_lists"
-    __table_args__ = (UniqueConstraint("user_id", "trade_date", name="uq_stock_day_list"),)
+    __tablename__ = "stock_filter_settings"
+
+
+class SwingFilterSettings(_FilterSettings, Base):
+    """The filters of the list of stocks to keep for days."""
+
+    __tablename__ = "swing_filter_settings"
+
+
+class _DayList:
+    """One trading day's list, and how its last scan went."""
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     user_id: Mapped[str] = mapped_column(String(80), nullable=False)
@@ -152,16 +160,24 @@ class StockDayList(Base):
     not_checked: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
 
 
-class StockDayItem(Base):
+class StockDayList(_DayList, Base):
+    """A day's list for intraday trades."""
+
+    __tablename__ = "stock_day_lists"
+    __table_args__ = (UniqueConstraint("user_id", "trade_date", name="uq_stock_day_list"),)
+
+
+class SwingDayList(_DayList, Base):
+    """A day's list for trades kept for days, from the closing prices of the day before."""
+
+    __tablename__ = "swing_day_lists"
+    __table_args__ = (UniqueConstraint("user_id", "trade_date", name="uq_swing_day_list"),)
+
+
+class _DayItem:
     """One stock on a day's list, with the values it was listed on."""
 
-    __tablename__ = "stock_day_items"
-    __table_args__ = (UniqueConstraint("list_id", "symbol", name="uq_stock_day_item"),)
-
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    list_id: Mapped[int] = mapped_column(
-        Integer, ForeignKey("stock_day_lists.id", ondelete="CASCADE"), nullable=False, index=True
-    )
     symbol: Mapped[str] = mapped_column(String(32), nullable=False)
     name: Mapped[str] = mapped_column(String(128), nullable=False)
     side: Mapped[str] = mapped_column(String(4), nullable=False)
@@ -174,6 +190,45 @@ class StockDayItem(Base):
     market_cap: Mapped[float | None] = mapped_column(Float)
     joined_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
     removed: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+
+
+class StockDayItem(_DayItem, Base):
+    """A stock on an intraday list."""
+
+    __tablename__ = "stock_day_items"
+    __table_args__ = (UniqueConstraint("list_id", "symbol", name="uq_stock_day_item"),)
+
+    list_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("stock_day_lists.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+
+
+class SwingDayItem(_DayItem, Base):
+    """A stock on a swing list."""
+
+    __tablename__ = "swing_day_items"
+    __table_args__ = (UniqueConstraint("list_id", "symbol", name="uq_swing_day_item"),)
+
+    list_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("swing_day_lists.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    #: How far it had moved over the days of the Trend filter, or null when that filter is off.
+    trend_pct: Mapped[float | None] = mapped_column(Float)
+
+
+@dataclass(frozen=True, slots=True)
+class _Tables:
+    """Where one kind of list is kept."""
+
+    settings: type[StockFilterSettings] | type[SwingFilterSettings]
+    lists: type[StockDayList] | type[SwingDayList]
+    items: type[StockDayItem] | type[SwingDayItem]
+
+
+_TABLES: dict[str, _Tables] = {
+    "stock": _Tables(StockFilterSettings, StockDayList, StockDayItem),
+    "swing": _Tables(SwingFilterSettings, SwingDayList, SwingDayItem),
+}
 
 
 def init_db() -> None:
@@ -258,11 +313,13 @@ def ranges_on(trade_date: date) -> dict[str, tuple[float, float]]:
     return {row.symbol: (row.high, row.low) for row in rows.filter_by(trade_date=trade_date)}
 
 
-def closes_on(trade_date: date, symbols: Iterable[str]) -> dict[str, float]:
-    """The closing prices of some shares on a date, as far as NSE's file of it is loaded."""
+def closes_on(trade_date: date, symbols: Iterable[str] | None = None) -> dict[str, float]:
+    """The closing prices of some shares on a date, or of all, as far as NSE's file is loaded."""
     rows = db_session.query(NseDailyShare.symbol, NseDailyShare.close).filter(
-        NseDailyShare.trade_date == trade_date, NseDailyShare.symbol.in_(list(symbols))
+        NseDailyShare.trade_date == trade_date
     )
+    if symbols is not None:
+        rows = rows.filter(NseDailyShare.symbol.in_(list(symbols)))
     return {row.symbol: row.close for row in rows}
 
 
@@ -413,18 +470,19 @@ def fundamentals_file() -> tuple[int, datetime] | None:
 # --- Settings --------------------------------------------------------------
 
 
-def get_settings(user_id: str) -> tuple[dict[str, Any], bool] | None:
-    """The stored filters and whether the daily scan is on, or None when never saved."""
-    row = db_session.get(StockFilterSettings, user_id)
+def get_settings(user_id: str, kind: str = "stock") -> tuple[dict[str, Any], bool] | None:
+    """The stored filters and whether the daily list is on, or None when never saved."""
+    row = db_session.get(_TABLES[kind].settings, user_id)
     return None if row is None else (row.config, row.enabled is True)
 
 
-def save_settings(user_id: str, config: Mapping[str, Any], enabled: bool, now: datetime) -> None:
+def save_settings(
+    user_id: str, config: Mapping[str, Any], enabled: bool, now: datetime, kind: str = "stock"
+) -> None:
+    table = _TABLES[kind].settings
     try:
         db_session.merge(
-            StockFilterSettings(
-                user_id=user_id, config=dict(config), enabled=enabled, updated_at=now
-            )
+            table(user_id=user_id, config=dict(config), enabled=enabled, updated_at=now)
         )
         db_session.commit()
     except Exception:
@@ -432,19 +490,21 @@ def save_settings(user_id: str, config: Mapping[str, Any], enabled: bool, now: d
         raise
 
 
-def users_with_daily_scan() -> list[str]:
-    return [
-        row.user_id for row in db_session.query(StockFilterSettings.user_id).filter_by(enabled=True)
-    ]
+def users_with_daily_scan(kind: str = "stock") -> list[str]:
+    table = _TABLES[kind].settings
+    return [user_id for (user_id,) in db_session.query(table.user_id).filter_by(enabled=True)]
 
 
 # --- The day's list --------------------------------------------------------
 
 
-def _day_row(user_id: str, trade_date: date, now: datetime) -> StockDayList:
-    row = db_session.query(StockDayList).filter_by(user_id=user_id, trade_date=trade_date).first()
+def _day_row(
+    user_id: str, trade_date: date, now: datetime, kind: str
+) -> StockDayList | SwingDayList:
+    table = _TABLES[kind].lists
+    row = db_session.query(table).filter_by(user_id=user_id, trade_date=trade_date).first()
     if row is None:
-        row = StockDayList(
+        row = table(
             user_id=user_id, trade_date=trade_date, attempted_at=now, checked=0, not_checked=0
         )
         db_session.add(row)
@@ -452,10 +512,12 @@ def _day_row(user_id: str, trade_date: date, now: datetime) -> StockDayList:
     return row
 
 
-def record_failure(user_id: str, trade_date: date, problem: str, now: datetime) -> None:
+def record_failure(
+    user_id: str, trade_date: date, problem: str, now: datetime, kind: str = "stock"
+) -> None:
     """Note why a scan failed. A list already made that day stays as it is."""
     try:
-        row = _day_row(user_id, trade_date, now)
+        row = _day_row(user_id, trade_date, now, kind)
         row.attempted_at = now
         row.problem = problem[:500]
         db_session.commit()
@@ -464,21 +526,23 @@ def record_failure(user_id: str, trade_date: date, problem: str, now: datetime) 
         raise
 
 
-def save_list(
+def save_list(  # noqa: PLR0913 - a day's list is these values
     user_id: str,
     trade_date: date,
     items: list[dict[str, Any]],
     counts: tuple[int, int],
     now: datetime,
+    kind: str = "stock",
 ) -> None:
     """Replace the day's list in one transaction, keeping what the trader removed removed."""
+    table = _TABLES[kind].items
     try:
-        row = _day_row(user_id, trade_date, now)
-        old = db_session.query(StockDayItem).filter_by(list_id=row.id)
+        row = _day_row(user_id, trade_date, now, kind)
+        old = db_session.query(table).filter_by(list_id=row.id)
         removed = {item.symbol for item in old if item.removed}
         old.delete()
         db_session.bulk_insert_mappings(
-            StockDayItem,
+            table,
             [
                 {**item, "list_id": row.id, "joined_at": now, "removed": item["symbol"] in removed}
                 for item in items
@@ -502,7 +566,7 @@ def add_to_list(
 ) -> int:
     """Add stocks that qualified later in the day. Returns how many were new."""
     try:
-        row = _day_row(user_id, trade_date, now)
+        row = _day_row(user_id, trade_date, now, "stock")
         have = {
             symbol for (symbol,) in db_session.query(StockDayItem.symbol).filter_by(list_id=row.id)
         }
@@ -521,15 +585,14 @@ def add_to_list(
         raise
 
 
-def get_list(user_id: str, trade_date: date) -> dict[str, Any] | None:
-    row = db_session.query(StockDayList).filter_by(user_id=user_id, trade_date=trade_date).first()
+def get_list(user_id: str, trade_date: date, kind: str = "stock") -> dict[str, Any] | None:
+    """A day's list. A swing list, made in one go, keeps its order: the strongest trend first."""
+    lists, table = _TABLES[kind].lists, _TABLES[kind].items
+    row = db_session.query(lists).filter_by(user_id=user_id, trade_date=trade_date).first()
     if row is None:
         return None
-    items = (
-        db_session.query(StockDayItem)
-        .filter_by(list_id=row.id)
-        .order_by(StockDayItem.joined_at, StockDayItem.symbol)
-    )
+    last = table.id if kind == "swing" else table.symbol
+    items = db_session.query(table).filter_by(list_id=row.id).order_by(table.joined_at, last)
     return {
         "trade_date": row.trade_date,
         "scanned_at": row.scanned_at,
@@ -552,32 +615,35 @@ def get_list(user_id: str, trade_date: date) -> dict[str, Any] | None:
                 "market_cap": item.market_cap,
                 "joined_at": item.joined_at,
                 "removed": item.removed,
+                "trend_pct": item.trend_pct if isinstance(item, SwingDayItem) else None,
             }
             for item in items
         ],
     }
 
 
-def save_past_list(
+def save_past_list(  # noqa: PLR0913 - a day's list is these values
     user_id: str,
     trade_date: date,
     items: list[dict[str, Any]],
     counts: tuple[int, int],
     now: datetime,
+    kind: str = "stock",
 ) -> bool:
     """Store the list worked out afterwards for a day that is over.
 
     ``items`` say when each stock would have joined. A list made on the day
     itself is what really happened, so it is kept and False comes back.
     """
+    table = _TABLES[kind].items
     try:
-        row = _day_row(user_id, trade_date, now)
+        row = _day_row(user_id, trade_date, now, kind)
         if row.scanned_at is not None and row.scanned_at.date() == trade_date:
             db_session.rollback()
             return False
-        db_session.query(StockDayItem).filter_by(list_id=row.id).delete()
+        db_session.query(table).filter_by(list_id=row.id).delete()
         db_session.bulk_insert_mappings(
-            StockDayItem, [{**item, "list_id": row.id, "removed": False} for item in items]
+            table, [{**item, "list_id": row.id, "removed": False} for item in items]
         )
         row.scanned_at = row.checked_at = row.attempted_at = now
         row.problem = None
@@ -589,34 +655,33 @@ def save_past_list(
         raise
 
 
-def listed_between(user_id: str, first: date, last: date) -> dict[date, tuple[int, datetime]]:
+def listed_between(
+    user_id: str, first: date, last: date, kind: str = "stock"
+) -> dict[date, tuple[int, datetime]]:
     """How many stocks each day's list holds and when it was made, for the days that have one."""
+    lists, items = _TABLES[kind].lists, _TABLES[kind].items
     rows = (
-        db_session.query(
-            StockDayList.trade_date, StockDayList.scanned_at, func.count(StockDayItem.id)
-        )
-        .outerjoin(
-            StockDayItem,
-            (StockDayItem.list_id == StockDayList.id) & StockDayItem.removed.is_(False),
-        )
+        db_session.query(lists.trade_date, lists.scanned_at, func.count(items.id))
+        .outerjoin(items, (items.list_id == lists.id) & items.removed.is_(False))
         .filter(
-            StockDayList.user_id == user_id,
-            StockDayList.trade_date >= first,
-            StockDayList.trade_date <= last,
-            StockDayList.scanned_at.is_not(None),
+            lists.user_id == user_id,
+            lists.trade_date >= first,
+            lists.trade_date <= last,
+            lists.scanned_at.is_not(None),
         )
-        .group_by(StockDayList.id)
+        .group_by(lists.id)
     )
     return {day: (count, made) for day, made, count in rows}
 
 
-def set_removed(user_id: str, item_id: int, removed: bool) -> bool:
+def set_removed(user_id: str, item_id: int, removed: bool, kind: str = "stock") -> bool:
     """Take a stock off its list or put it back. False when it is not this trader's."""
+    lists, items = _TABLES[kind].lists, _TABLES[kind].items
     try:
         item = (
-            db_session.query(StockDayItem)
-            .join(StockDayList, StockDayItem.list_id == StockDayList.id)
-            .filter(StockDayItem.id == item_id, StockDayList.user_id == user_id)
+            db_session.query(items)
+            .join(lists, items.list_id == lists.id)
+            .filter(items.id == item_id, lists.user_id == user_id)
             .first()
         )
         if item is None:

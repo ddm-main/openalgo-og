@@ -107,6 +107,8 @@ export interface DeskSettings {
   live_candles: boolean
   /** Leave out stocks already held for delivery in the account a setup trades in. */
   skip_held: boolean
+  /** Send the day's result to the alert channels after the market closes. */
+  day_message: boolean
 }
 
 export interface StockValues {

@@ -139,7 +139,7 @@ def test_optional_filters(changes, figures, today, side):
         {"price": {"min": 6000}},
         {"price": {"on": "false"}},
         {"day_change": {"min_pct": float("nan")}},
-        {"moving_average": {"days": 31}},
+        {"moving_average": {"days": 61}},
         {"volume": {"extra": 1}},
     ],
 )
@@ -329,7 +329,7 @@ def test_a_newly_listed_share_has_no_average():
     days = load_days(date(2026, 12, 23), 30)
     for day in days[:19]:
         store.save_day(day, [share(), share("NEW")], datetime(2026, 12, 24, 19))
-    found = nse_daily.basis(days[0], days, 20, frozenset(), days[0]).figures
+    found = nse_daily.basis(days[0], days, nse_daily.Back(20), frozenset(), days[0]).figures
     assert found["ABC"].average_volume == 1000.0
     assert found["NEW"].average_volume is None
     assert found["NEW"].moving_average is None
@@ -342,7 +342,9 @@ def test_a_share_is_left_out_while_a_bonus_is_inside_the_days_it_is_judged_on():
     def judged(ex_date, day=SCAN_DAY):
         store.db_session.query(store.NsePriceChange).delete()
         store.save_day(last_day, [share()], at(19, 0), [("ABC", ex_date, "BONUS 2:1")])
-        return "ABC" in nse_daily.basis(last_day, days, 20, frozenset(), day).figures
+        return (
+            "ABC" in nse_daily.basis(last_day, days, nse_daily.Back(20), frozenset(), day).figures
+        )
 
     assert judged(first_day) is True
     assert judged(first_day + timedelta(days=1)) is False

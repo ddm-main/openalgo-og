@@ -5,7 +5,8 @@ is the smallest thing a trader decides about: "tell me on Slack when a GTT
 fires" is a sensible choice, "tell me about gtt.modified but not gtt.placed"
 is not one anybody makes.
 
-Stock and option strategies adds the reason and amounts to the orders a running strategy sends.
+Stock and option strategies adds the reason and amounts to the orders a running strategy sends,
+and the result of each day.
 
 Two groups are not about an order. Needs you is something that waits on the
 trader, such as a bot's order waiting for approval, a question it asked, a
@@ -29,7 +30,7 @@ from dataclasses import dataclass
 
 from events.agent_events import NEEDS_YOU_TOPIC
 from events.channel_events import WHATSAPP_LOGGED_OUT_TOPIC
-from events.desk_events import SETUP_TRADE_TOPIC
+from events.desk_events import SETUP_DAY_TOPIC, SETUP_TRADE_TOPIC
 from events.update_events import RELEASE_TOPIC
 
 NEEDS_YOU = "needs_you"
@@ -102,8 +103,9 @@ CATEGORIES: tuple[AlertCategory, ...] = (
     AlertCategory(
         id=SETUP_TRADES,
         label="Stock and option strategies",
-        description="Each trade a running strategy opens or closes, with its reason and amount.",
-        topics=(SETUP_TRADE_TOPIC,),
+        description="Each trade a running strategy opens or closes, with its reason and amount, "
+        "and the day's result after the market closes.",
+        topics=(SETUP_TRADE_TOPIC, SETUP_DAY_TOPIC),
     ),
     AlertCategory(
         id=NEEDS_YOU,

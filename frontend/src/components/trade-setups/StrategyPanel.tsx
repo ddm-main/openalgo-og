@@ -1,5 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useState } from 'react'
 import {
+  RECORDS_KEY,
   type SavedSetup,
   SETUPS_KEY,
   type SetupKind,
@@ -28,6 +30,7 @@ import { showToast } from '@/utils/toast'
 import { FIELD } from './SettingField'
 import { SetupCostBand } from './SetupCost'
 import { SetupForm } from './SetupForm'
+import { StrategyHistory } from './StrategyHistory'
 import { copyName, hasEmptyNumber, isChanged, NAME_LENGTH, type StrategyDraft } from './setupDraft'
 
 /** Every setting of one strategy. The page holds the draft, so closing the panel keeps it. */
@@ -50,6 +53,7 @@ export function StrategyPanel({
   onChosen: (id: number | null) => void
 }) {
   const queryClient = useQueryClient()
+  const [showHistory, setShowHistory] = useState(false)
   const { name, config } = draft
   const unsaved = isChanged(setup, draft)
 
@@ -64,6 +68,7 @@ export function StrategyPanel({
     onSuccess: async () => {
       showToast.success('Strategy saved.')
       await refresh()
+      await queryClient.invalidateQueries({ queryKey: RECORDS_KEY })
       onDraft(null)
     },
     onError: failed('The strategy could not be saved. Try again.'),
@@ -135,6 +140,13 @@ export function StrategyPanel({
           <Button
             variant="outline"
             className={BAND_BUTTON}
+            onClick={() => setShowHistory(!showHistory)}
+          >
+            {showHistory ? 'Back to settings' : 'History'}
+          </Button>
+          <Button
+            variant="outline"
+            className={BAND_BUTTON}
             disabled={busy}
             onClick={() => copy.mutate()}
           >
@@ -146,21 +158,36 @@ export function StrategyPanel({
         </>
       }
     >
-      <label className={cn('flex flex-col items-start gap-1 py-3', INSET)}>
-        <span className={MICRO}>Name</span>
-        <Input
-          className={cn(FIELD, 'w-80 max-w-full')}
-          maxLength={NAME_LENGTH}
-          value={name}
-          onChange={(event) => onDraft({ name: event.target.value, config })}
+      {showHistory ? (
+        <StrategyHistory
+          kind={kind}
+          setupId={setup.id}
+          settings={settings}
+          onUse={(next) => {
+            onDraft({ name, config: next })
+            setShowHistory(false)
+            showToast.success('That version is back in the form. Press Save to use it.')
+          }}
         />
-      </label>
-      <SetupForm
-        settings={settings}
-        config={config}
-        onChange={(next) => onDraft({ name, config: next })}
-      />
-      <SetupCostBand kind={kind} config={config} />
+      ) : (
+        <>
+          <label className={cn('flex flex-col items-start gap-1 py-3', INSET)}>
+            <span className={MICRO}>Name</span>
+            <Input
+              className={cn(FIELD, 'w-80 max-w-full')}
+              maxLength={NAME_LENGTH}
+              value={name}
+              onChange={(event) => onDraft({ name: event.target.value, config })}
+            />
+          </label>
+          <SetupForm
+            settings={settings}
+            config={config}
+            onChange={(next) => onDraft({ name, config: next })}
+          />
+          <SetupCostBand kind={kind} config={config} />
+        </>
+      )}
     </SidePanel>
   )
 }

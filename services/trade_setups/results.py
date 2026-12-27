@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from datetime import date, timedelta
 from typing import Any
 
@@ -22,6 +22,11 @@ def date_of(day: int) -> str:
 def day_of(trade: Trade) -> int:
     """The day a trade opened, counted as candles count days."""
     return int((trade["entry_time"] + 19_800) // 86_400)
+
+
+def hour_of(trade: Trade) -> int:
+    """The hour of the day in IST that a trade opened in: 9 for 09:15 to 09:59."""
+    return int((trade["entry_time"] + 19_800) % 86_400 // 3_600)
 
 
 def _largest_fall(nets: Iterable[float]) -> float:
@@ -131,4 +136,22 @@ def summarise(
             for reason, count in sorted(missed.items(), key=lambda item: -item[1])
         ],
         "trades": sorted(trades, key=lambda trade: (trade["entry_time"], trade["symbol"])),
+    }
+
+
+def _with_hours(summary: Mapping[str, Any]) -> dict[str, Any]:
+    hours = _grouped(summary["trades"], hour_of)
+    return {**summary, "hours": [_brief("hour", hour, hours[hour]) for hour in sorted(hours)]}
+
+
+def by_hour(result: Mapping[str, Any]) -> dict[str, Any]:
+    """A saved test's result, each strategy's trades also added up by the hour they opened in.
+
+    Worked out from the trades when a test is read, so tests saved earlier show it too.
+    """
+    together = result.get("together")
+    return {
+        **result,
+        "setups": [_with_hours(summary) for summary in result["setups"]],
+        "together": None if together is None else _with_hours(together),
     }

@@ -1,4 +1,4 @@
-"""Events a running trade setup raises for the trader's alert channels."""
+"""Events the running trade setups raise for the trader's alert channels."""
 
 from dataclasses import dataclass
 
@@ -6,6 +6,8 @@ from utils.event_bus import Event
 
 #: The topic a setup's own trades are published on.
 SETUP_TRADE_TOPIC = "trade_desk.trade"
+#: The topic the day's result is published on.
+SETUP_DAY_TOPIC = "trade_desk.day"
 
 
 @dataclass
@@ -28,3 +30,17 @@ class SetupTradeEvent(Event):
     opened: bool = False
     more: bool = False
     text: str = ""
+
+
+@dataclass
+class SetupDayEvent(Event):
+    """What every setup of a trader did on a day that is over.
+
+    Attributes:
+        username: The trader it is for.
+        lines: The day's trades, profit and reasons, one line each.
+    """
+
+    topic: str = SETUP_DAY_TOPIC
+    username: str = ""
+    lines: tuple[str, ...] = ()

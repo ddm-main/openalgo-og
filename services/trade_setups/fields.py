@@ -725,7 +725,14 @@ def _swing_form() -> Form:
         **_without(ENTRY, *_WITHIN_THE_DAY),
         "candle": _choice("Candle size", "1d", ("1d", "1 day")),
         "direction": _choice("Trade", "buy", ("buy", "Buy only")),
-        "stocks": replace(ENTRY["stocks"], default="chosen"),
+        "stocks": replace(
+            ENTRY["stocks"],
+            default="chosen",
+            choices=(
+                ("filters", "The day's list from my swing filters"),
+                ("chosen", "Stocks I choose"),
+            ),
+        ),
     }
     exits = {
         **EXITS,

@@ -861,6 +861,18 @@ def test_the_latest_days_are_shown_apart():
     assert found["missed"] == [{"reason": "open", "count": 2}]
 
 
+def test_trades_are_added_up_by_the_hour_they_opened_in():
+    # 9:20, 10:00 and 10:59 in IST.
+    trades = [closed(10, 560), closed(-5, 600), closed(20, 659)]
+    saved = results.summarise(trades, [20_000], {}, {})
+    expected = [(9, 1, 1, 10), (10, 2, 1, 15)]
+    found = results.by_hour({"setups": [saved], "together": saved})
+    for summary in (found["setups"][0], found["together"]):
+        rows = [(row["hour"], row["trades"], row["wins"], row["net"]) for row in summary["hours"]]
+        assert rows == expected
+    assert results.by_hour({"setups": [saved]})["together"] is None
+
+
 # --- Routes ------------------------------------------------------------------
 
 
@@ -976,6 +988,15 @@ def test_a_test_is_started_listed_and_stopped(client, monkeypatch):
     assert client.get(f"{BASE}/tests/{test_id}").get_json()["data"]["status"] == "stopped"
     assert client.delete(f"{BASE}/tests/{test_id}").status_code == 200
     assert client.get(f"{BASE}/tests/{test_id}").status_code == 404
+
+
+def test_a_test_saved_without_the_hours_still_shows_them(client):
+    test_id = trade_setups_db.begin_test("me", {"days": 1}, STAMP)
+    summary = results.summarise([closed(10, 560), closed(-5, 600)], [20_000], {}, {})
+    assert "hours" not in summary
+    trade_setups_db.finish_test(test_id, "done", STAMP, {"setups": [{"name": "First", **summary}]})
+    shown = client.get(f"{BASE}/tests/{test_id}").get_json()["data"]["result"]["setups"][0]
+    assert [(row["hour"], row["net"]) for row in shown["hours"]] == [(9, 10), (10, -5)]
 
 
 def test_a_setting_added_in_an_update_takes_its_starting_value():

@@ -28,6 +28,10 @@ const clock = new Intl.DateTimeFormat('en-IN', {
   timeZone: 'Asia/Kolkata',
 })
 
+/** 13 as 1 pm. */
+const clockHour = (hour: number): string =>
+  `${hour > 12 ? hour - 12 : hour} ${hour < 12 ? 'am' : 'pm'}`
+
 /** Fewer trades than this say little about a strategy. */
 export const FEW_TRADES = 30
 
@@ -227,7 +231,7 @@ export function TradeTable({
 
 /** Where one strategy's result came from. */
 export function Breakdown({ result }: { result: SetupResult }) {
-  const { earlier, latest, latest_from } = result
+  const { earlier, latest, latest_from, hours } = result
   return (
     <>
       {earlier && latest && latest_from ? (
@@ -257,6 +261,19 @@ export function Breakdown({ result }: { result: SetupResult }) {
               }))}
             />
           </Section>
+          {hours.length > 1 ? (
+            <Section title="By time of entry">
+              <BriefTable
+                label="By time of entry"
+                first="Trades opened"
+                rows={hours.map((row) => ({
+                  ...row,
+                  id: String(row.hour),
+                  name: `${clockHour(row.hour)} to ${clockHour(row.hour + 1)}`,
+                }))}
+              />
+            </Section>
+          ) : null}
           <Section title="Buying and selling">
             <BriefTable
               label="Buying and selling"

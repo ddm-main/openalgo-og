@@ -2,7 +2,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { type PastTest, type SetupResult, TESTS_KEY, tradeSetupsApi } from '@/api/trade-setups'
 import { BAND_BUTTON } from '@/components/books-a/bookStyles'
+import { DownloadButton } from '@/components/stock-trading/DownloadButton'
 import { fullDayText, monthOf } from '@/components/stock-trading/dates'
+import { saveTestTrades } from '@/components/stock-trading/downloads'
 import { FigureBand, Money, Won } from '@/components/stock-trading/FigureBand'
 import { ResultCalendar } from '@/components/stock-trading/ResultCalendar'
 import { Loading, Problem, Section } from '@/components/stock-trading/Section'
@@ -153,7 +155,21 @@ export function FinishedTest({ test }: { test: PastTest }) {
               </TabsContent>
               <TabsContent value="trades">
                 {setup.trades.length > 0 ? (
-                  <TradeTable trades={setup.trades} />
+                  <>
+                    <div className={cn('flex justify-end border-b py-2', RULE_LINE, INSET)}>
+                      <DownloadButton
+                        what="every trade"
+                        onSave={() =>
+                          saveTestTrades(
+                            `past-test-${result.from}-to-${result.to}`,
+                            setup.trades,
+                            setup.name
+                          )
+                        }
+                      />
+                    </div>
+                    <TradeTable trades={setup.trades} />
+                  </>
                 ) : (
                   <p className={cn('text-text-2 py-3 text-sm', INSET)}>No trade was taken.</p>
                 )}

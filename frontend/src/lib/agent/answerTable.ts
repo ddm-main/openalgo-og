@@ -133,21 +133,23 @@ export function inertCell(cell: string): string {
   return cell
 }
 
-function delimited(model: AnswerTableModel, separator: string, quote: (cell: string) => string) {
+type TableCells = Pick<AnswerTableModel, 'headers' | 'rows'>
+
+function delimited(model: TableCells, separator: string, quote: (cell: string) => string) {
   return [model.headers, ...model.rows]
     .map((row) => row.map((cell) => quote(inertCell(cell))).join(separator))
     .join('\r\n')
 }
 
 /** The table as CSV, every cell as the answer wrote it, formulas made inert. */
-export function tableCsv(model: AnswerTableModel): string {
+export function tableCsv(model: TableCells): string {
   return delimited(model, ',', (cell) =>
     /[",\r\n]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell
   )
 }
 
 /** The table as tab-separated text, which a spreadsheet pastes into columns, formulas made inert. */
-export function tableTsv(model: AnswerTableModel): string {
+export function tableTsv(model: TableCells): string {
   return delimited(model, '\t', (cell) => cell.replace(/[\t\r\n]+/g, ' '))
 }
 

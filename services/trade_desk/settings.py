@@ -24,6 +24,7 @@ START: dict[str, Any] = {
     "option_open": 5,
     "save_options": True,
     "live_candles": True,
+    "day_message": True,
     "skip_held": False,
 }
 _MOST = 100_000_000

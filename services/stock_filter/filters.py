@@ -13,6 +13,9 @@ from dataclasses import dataclass
 from typing import Any, Literal, cast
 
 Side = Literal["buy", "sell"]
+#: The list of the day for intraday trades, and the one for trades kept for days.
+Kind = Literal["stock", "swing"]
+KINDS: tuple[Kind, ...] = ("stock", "swing")
 
 CRORE = 10_000_000
 
@@ -21,6 +24,9 @@ AVERAGE_DAYS = 30
 
 #: A share listed for fewer days than this has no average worth comparing with.
 MIN_HISTORY_DAYS = 20
+
+#: The most trading days a filter can look back over.
+MOST_DAYS_BACK = 60
 
 
 class FilterConfigError(ValueError):
@@ -61,11 +67,26 @@ FILTERS: dict[str, FilterRule] = {
         "Average traded value", False, {"min_crore": Field(10, 0, 1_000_000)}
     ),
     "moving_average": FilterRule(
-        "Moving average", False, {"days": Field(20, 2, AVERAGE_DAYS, whole=True)}
+        "Moving average", False, {"days": Field(20, 2, MOST_DAYS_BACK, whole=True)}
+    ),
+    "trend": FilterRule(
+        "Trend",
+        False,
+        {"min_pct": Field(5, 0, 500), "days": Field(20, 2, MOST_DAYS_BACK, whole=True)},
     ),
     "delivery": FilterRule("Delivery percentage", False, {"min_pct": Field(40, 0, 100)}),
     "pe": FilterRule("P/E", False, {"max": Field(40, 0.1, 10_000)}),
     "fno_only": FilterRule("F&O stocks only", False, {}),
+}
+
+#: A swing list starts from a stock that has been rising for weeks, not from one day's jump.
+_SWING_START: dict[str, dict[str, Any]] = {
+    "day_change": {"on": False},
+    "volume": {"on": False},
+    "year_range": {"on": True, "within_pct": 10},
+    "traded_value": {"on": True},
+    "moving_average": {"on": True, "days": 50},
+    "trend": {"on": True, "min_pct": 10},
 }
 
 DIRECTIONS = ("both", "buy", "sell")
@@ -77,7 +98,11 @@ _LATEST = "15:15"
 
 @dataclass(frozen=True, slots=True)
 class FilterConfig:
-    """The checked settings: what to filter on, and when."""
+    """The checked settings: what to filter on, and when.
+
+    A swing list is made once, from the closing prices of the day before, and
+    only to buy, so its times are not used.
+    """
 
     filters: Mapping[str, Mapping[str, Any]]
     direction: str
@@ -101,13 +126,18 @@ class FilterConfig:
         }
 
 
-def default_config() -> FilterConfig:
+def default_config(kind: Kind = "stock") -> FilterConfig:
+    start = _SWING_START if kind == "swing" else {}
     return FilterConfig(
         filters={
-            key: {"on": rule.on, **{name: field.default for name, field in rule.fields.items()}}
+            key: {
+                "on": rule.on,
+                **{name: field.default for name, field in rule.fields.items()},
+                **start.get(key, {}),
+            }
             for key, rule in FILTERS.items()
         },
-        direction="both",
+        direction="buy" if kind == "swing" else "both",
         scan_time="09:30",
         last_entry_time="14:30",
         recheck_minutes=15,
@@ -146,7 +176,7 @@ def _filter(key: str, raw: Any) -> dict[str, Any]:
     }
 
 
-def parse_config(raw: Any) -> FilterConfig:
+def parse_config(raw: Any, kind: Kind = "stock") -> FilterConfig:
     """Check a settings object from the page or the database.
 
     Raises:
@@ -165,12 +195,22 @@ def parse_config(raw: Any) -> FilterConfig:
         raise FilterConfigError("The lowest price is above the highest price.")
     if raw["direction"] not in DIRECTIONS:
         raise FilterConfigError("Choose buy, sell or both.")
+    if kind == "swing" and raw["direction"] != "buy":
+        raise FilterConfigError("A stock kept for days can only be bought. Choose buy.")
     scan_time = _time(raw["scan_time"], "Scan time")
     last_entry_time = _time(raw["last_entry_time"], "Last time to add a stock")
     if last_entry_time <= scan_time:
         raise FilterConfigError("The last time to add a stock must be after the scan time.")
     minutes = _number(raw["recheck_minutes"], "Check again every", Field(15, 5, 120, whole=True))
     return FilterConfig(filters, raw["direction"], scan_time, last_entry_time, int(minutes))
+
+
+def days_back(config: FilterConfig) -> int:
+    """The trading days before the day judged that these filters look at."""
+    asked = [
+        int(config.number(key, "days")) for key in ("moving_average", "trend") if config.on(key)
+    ]
+    return max([AVERAGE_DAYS, *asked])
 
 
 @dataclass(frozen=True, slots=True)
@@ -190,6 +230,8 @@ class DailyFigures:
     delivery_pct: float | None = None
     #: From the trader's own file; None for a company making a loss.
     pe: float | None = None
+    #: The closing price the Trend filter measures from.
+    trend_close: float | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -262,21 +304,46 @@ def _moving_average_passes(daily: DailyFigures, quote: Quote, side: Side) -> boo
     return quote.price < daily.moving_average
 
 
-def side_before_volume(daily: DailyFigures, quote: Quote, config: FilterConfig) -> Side | None:
-    """The side a stock passes every filter but volume for, or None."""
-    side = side_of(quote, config)
-    if side is None or not passes_daily(daily, config):
-        return None
+def trend_pct(daily: DailyFigures, quote: Quote) -> float | None:
+    """How far the price has moved over the Trend filter's days, in percent."""
+    return None if not daily.trend_close else _percent_from(quote.price, daily.trend_close)
+
+
+def _trend_passes(daily: DailyFigures, quote: Quote, side: Side, minimum: float) -> bool:
+    moved = trend_pct(daily, quote)
+    return moved is not None and (moved if side == "buy" else -moved) > minimum
+
+
+def _passes_for(daily: DailyFigures, quote: Quote, side: Side, config: FilterConfig) -> bool:
+    """Whether a price passes the filters that name one, for a side."""
+    change = day_change_pct(quote)
     checks = {
         "price": config.number("price", "min") <= quote.price <= config.number("price", "max"),
-        "day_change": abs(day_change_pct(quote)) > config.number("day_change", "min_pct"),
+        "day_change": (change if side == "buy" else -change)
+        > config.number("day_change", "min_pct"),
         "gap": _gap_passes(quote, side, config.number("gap", "min_pct")),
         "year_range": _year_range_passes(
             daily, quote, side, config.number("year_range", "within_pct")
         ),
         "moving_average": _moving_average_passes(daily, quote, side),
+        "trend": _trend_passes(daily, quote, side, config.number("trend", "min_pct")),
     }
-    return side if all(passed for key, passed in checks.items() if config.on(key)) else None
+    return all(passed for key, passed in checks.items() if config.on(key))
+
+
+def side_before_volume(daily: DailyFigures, quote: Quote, config: FilterConfig) -> Side | None:
+    """The side a stock passes every filter but volume for, or None."""
+    side = side_of(quote, config)
+    if side is None or not passes_daily(daily, config):
+        return None
+    return side if _passes_for(daily, quote, side, config) else None
+
+
+def swing_side(daily: DailyFigures, quote: Quote, config: FilterConfig) -> Side | None:
+    """``buy`` when a stock passes every swing filter but volume, whichever way its last day went."""
+    return (
+        "buy" if passes_daily(daily, config) and _passes_for(daily, quote, "buy", config) else None
+    )
 
 
 def volume_passes(volume: float, average: float | None, config: FilterConfig) -> bool:

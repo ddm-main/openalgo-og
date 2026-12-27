@@ -255,12 +255,14 @@ export function OpenTrades({ trades }: { trades: DeskTrade[] }) {
 export function ClosedTrades({
   trades,
   title = 'Closed today',
+  actions,
 }: {
   trades: DeskTrade[]
   title?: string
+  actions?: ReactNode
 }) {
   return (
-    <Section title={title}>
+    <Section title={title} actions={actions}>
       <Table className={cn(BOOK_TABLE, '[&_tbody_td]:py-1.5')} aria-label={title}>
         <TableHeader>
           <TableRow>

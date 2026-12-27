@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { SlidersHorizontal } from 'lucide-react'
 import { useState } from 'react'
 import {
+  type ListKind,
   STOCK_TRADING_KEY,
   type StockTradingState,
   stockTradingApi,
@@ -18,6 +19,7 @@ import { CompanyFigures } from './CompanyFigures'
 import { fullDayText } from './dates'
 import { FilterForm } from './FilterForm'
 import { configFrom, draftFrom, type FilterDraft } from './filterDraft'
+import { LIST_WORDS } from './listWords'
 import { Section } from './Section'
 import { SidePanel } from './SidePanel'
 import { StockTable } from './StockTable'
@@ -33,10 +35,12 @@ function nseDetail({ nse, running, config }: StockTradingState): string {
 
 /** The button that opens every setting of the day's list: filters, times and the data behind them. */
 export function FilterSheet({
+  kind,
   state,
   loading,
   onLoad,
 }: {
+  kind: ListKind
   state: StockTradingState
   loading: boolean
   onLoad: () => void
@@ -51,7 +55,7 @@ export function FilterSheet({
     mutationFn: (enabled: boolean) => {
       const config = configFrom(draft)
       if (!config) throw new Error('Fill in every number before saving.')
-      return stockTradingApi.save(config, enabled)
+      return stockTradingApi.save(kind, config, enabled)
     },
     onSuccess: () => {
       showToast.success('Filters saved.')
@@ -64,17 +68,18 @@ export function FilterSheet({
     mutationFn: () => {
       const config = configFrom(draft)
       if (!config) throw new Error('Fill in every number before trying the filters.')
-      return stockTradingApi.tryFilters(config)
+      return stockTradingApi.tryFilters(kind, config)
     },
     onSuccess: setTrial,
     onError: failed('The filters could not be tried. Try again.'),
   })
   const unsaved = JSON.stringify(draft) !== JSON.stringify(draftFrom(state.config))
   const { nse } = state
+  const words = LIST_WORDS[kind]
 
   return (
     <SidePanel
-      title="Configure intraday stocks"
+      title={words.configure}
       detail={
         unsaved
           ? 'You have changes that are not saved.'
@@ -109,7 +114,7 @@ export function FilterSheet({
     >
       <Section
         title="Run every trading day"
-        detail="Makes the list by itself at the scan time, then keeps adding stocks."
+        detail={words.daily}
         actions={
           <Switch
             aria-label="Run every trading day"
@@ -119,11 +124,11 @@ export function FilterSheet({
           />
         }
       />
-      <FilterForm rules={state.filters} draft={draft} onChange={setDraft} />
+      <FilterForm kind={kind} rules={state.filters} draft={draft} onChange={setDraft} />
       {trial ? (
         <Section
           title={`On ${fullDayText(trial.trade_date)}`}
-          detail={`${trial.stocks.length} of ${trial.checked} stocks passed at the day's close. A live scan uses the prices of its own time.`}
+          detail={`${trial.stocks.length} of ${trial.checked} stocks passed at the day's close.${words.trial}`}
         >
           {trial.stocks.length > 0 ? (
             <StockTable stocks={trial.stocks} label="Stocks that passed on the last trading day" />

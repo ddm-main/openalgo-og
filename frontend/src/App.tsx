@@ -97,6 +97,7 @@ const PythonStrategyGuide = lazy(() => import('@/pages/python-strategy/PythonStr
 
 // Strategy module: multi-leg options strategies with risk management
 const StockTrading = lazy(() => import('@/pages/stock-trading/StockTrading'))
+const OptionDays = lazy(() => import('@/pages/stock-trading/OptionDays'))
 const Strategies = lazy(() => import('@/pages/stock-trading/Strategies'))
 const PastTests = lazy(() => import('@/pages/stock-trading/PastTests'))
 const DayReplay = lazy(() => import('@/pages/stock-trading/DayReplay'))
@@ -219,7 +220,11 @@ function App() {
                 <Route path="/sandbox/calculator" element={<SandboxCalculator />} />
                 <Route path="/analyzer" element={<Analyzer />} />
                 <Route path="/tools" element={<Tools />} />
-                <Route path="/stock-trading" element={<StockTrading />} />
+                <Route path="/stock-trading" element={<StockTrading key="stock" kind="stock" />} />
+                <Route
+                  path="/stock-trading/swing"
+                  element={<StockTrading key="swing" kind="swing" />}
+                />
                 <Route
                   path="/stock-trading/setups"
                   element={<Strategies key="stock" section="stock" />}
@@ -236,6 +241,7 @@ function App() {
                   path="/stock-trading/run"
                   element={<RunStrategies key="stock" section="stock" />}
                 />
+                <Route path="/option-trading" element={<OptionDays />} />
                 <Route
                   path="/option-trading/setups"
                   element={<Strategies key="option" section="option" />}

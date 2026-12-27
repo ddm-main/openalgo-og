@@ -2,16 +2,23 @@
 """
 Migration: Stock Trading
 
-Adds the tables behind the Stock Trading pages to the main database: NSE's daily
-figures (nse_daily_files, nse_daily_shares, nse_price_changes, nse_day_ranges,
-nse_price_bands, nse_deliveries), company figures from an uploaded file (company_figures), the filters (stock_filter_settings)
-each day's list (stock_day_lists, stock_day_items), and trade setups with their past
-tests (trade_setups, trade_tests, trade_test_candles, nse_option_days), and the setups that are running
-(desk_runs, desk_trades, desk_orders, desk_events, desk_settings, desk_overrides,
-desk_reviews).
+Adds the tables behind the Stock Trading and Option Trading pages to the main
+database:
+
+- NSE's daily figures: nse_daily_files, nse_daily_shares, nse_price_changes,
+  nse_day_ranges, nse_price_bands, nse_deliveries, nse_option_days
+- company figures from an uploaded file: company_figures
+- the filters and each day's list, for intraday (stock_filter_settings,
+  stock_day_lists, stock_day_items) and for swing (swing_filter_settings,
+  swing_day_lists, swing_day_items)
+- strategies with their versions and past tests: trade_setups,
+  trade_setup_versions, trade_tests, trade_test_candles
+- the strategies that are running: desk_runs, desk_trades, desk_orders,
+  desk_events, desk_settings, desk_overrides, desk_reviews, desk_days
 
 They are new tables, so there is nothing to backfill. The app creates them at
-startup too; this script reaches installs that upgrade before restarting.
+startup too; this script reaches installs that upgrade before restarting, and
+adds whichever tables an install that ran an earlier version of it still lacks.
 
 This migration is idempotent - safe to run multiple times.
 
@@ -48,7 +55,11 @@ TABLES = (
     "stock_filter_settings",
     "stock_day_lists",
     "stock_day_items",
+    "swing_filter_settings",
+    "swing_day_lists",
+    "swing_day_items",
     "trade_setups",
+    "trade_setup_versions",
     "trade_tests",
     "trade_test_candles",
     "nse_option_days",
@@ -59,6 +70,7 @@ TABLES = (
     "desk_settings",
     "desk_overrides",
     "desk_reviews",
+    "desk_days",
 )
 
 

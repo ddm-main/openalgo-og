@@ -19,6 +19,7 @@ from services.stock_filter.filters import (
     Quote,
     Side,
     day_change_pct,
+    days_back,
     passes_daily,
     side_before_volume,
 )
@@ -70,8 +71,8 @@ def candidates(
     fno = scan.listed_symbols("NFO", "name") if config.on("fno_only") else frozenset()
     found = {}
     for day in days:
-        before = nse_daily.sessions_back_from(prev_trading_day(day), AVERAGE_DAYS, loaded)
-        basis = nse_daily.basis(before[0], before, scan.average_days(config), fno, day)
+        before = nse_daily.sessions_back_from(prev_trading_day(day), days_back(config), loaded)
+        basis = nse_daily.basis(before[0], before, scan.back_of(config), fno, day)
         ranges = stock_filter_db.ranges_on(day)
         found[day] = {
             row.symbol: Candidate(basis.figures[row.symbol], row.previous_close)

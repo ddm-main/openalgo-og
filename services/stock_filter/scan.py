@@ -18,9 +18,11 @@ from services.stock_filter.filters import (
     DailyFigures,
     FilterConfig,
     FilterConfigError,
+    Kind,
     Quote,
     Side,
     day_change_pct,
+    days_back,
     default_config,
     parse_config,
     passes_daily,
@@ -37,6 +39,8 @@ _MARKET_CLOSES_MINUTE = 15 * 60 + 30
 
 #: More stocks than this without a price means the list would mislead.
 _MOST_UNPRICED = 0.10
+
+FAULT = "The scan stopped because of a fault in OpenAlgo. The details are in its error log."
 
 #: Calendar days that hold 30 trading days.
 _HISTORY_CALENDAR_DAYS = 50
@@ -73,24 +77,24 @@ def claim(job: str) -> Iterator[bool]:
 
 
 def running_job() -> str | None:
-    """``load``, ``scan`` or ``recheck`` while one runs."""
+    """``load``, ``scan``, ``recheck`` or ``swing`` while one runs."""
     return _job
 
 
 # --- Settings --------------------------------------------------------------
 
 
-def settings_for(user_id: str) -> tuple[FilterConfig, bool]:
-    """The trader's filters and whether the daily scan is on; the starting set when never saved."""
-    found = store.get_settings(user_id)
+def settings_for(user_id: str, kind: Kind = "stock") -> tuple[FilterConfig, bool]:
+    """The trader's filters and whether the daily list is on; the starting set when never saved."""
+    found = store.get_settings(user_id, kind)
     if found is None:
-        return default_config(), False
+        return default_config(kind), False
     stored_config, enabled = found
-    start = default_config().to_dict()
+    start = default_config(kind).to_dict()
     # A filter added in an update is absent from settings saved before it, and
     # takes its starting value.
     filters = {**start["filters"], **stored_config["filters"]}
-    return parse_config({**start, **stored_config, "filters": filters}), enabled
+    return parse_config({**start, **stored_config, "filters": filters}, kind), enabled
 
 
 # --- Inputs from the broker ------------------------------------------------
@@ -102,6 +106,18 @@ def listed_symbols(exchange: str, column: str) -> frozenset[str]:
     field = getattr(SymToken, column)
     rows = db_session.query(field).filter(SymToken.exchange == exchange).distinct()
     return frozenset(value for (value,) in rows if value)
+
+
+def broker_stocks() -> frozenset[str]:
+    """The NSE stocks the broker lists, which are the only ones that can be traded.
+
+    Raises:
+        ScanError: When the broker's list is not downloaded.
+    """
+    listed = listed_symbols("NSE", "symbol")
+    if not listed:
+        raise ScanError("Your broker's stock list is not downloaded. Open Master Contract.")
+    return listed
 
 
 def api_key_for(user_id: str) -> str:
@@ -243,8 +259,10 @@ def item_of(daily: DailyFigures, quote: Quote, side: Side, match: VolumeMatch) -
     }
 
 
-def average_days(config: FilterConfig) -> int:
-    return int(config.number("moving_average", "days"))
+def back_of(config: FilterConfig, delivered: date | None = None) -> nse_daily.Back:
+    """How far back these filters look. ``delivered`` is the day whose delivery figures count."""
+    trend = int(config.number("trend", "days")) if config.on("trend") else 0
+    return nse_daily.Back(int(config.number("moving_average", "days")), trend, delivered)
 
 
 def _build(
@@ -252,16 +270,14 @@ def _build(
 ) -> tuple[list[dict[str, Any]], tuple[int, int]]:
     """The stocks that qualify now, and how many were checked and could not be."""
     newest = prev_trading_day(now.date())
-    sessions = nse_daily.sessions_back_from(newest, AVERAGE_DAYS, store.loaded_dates())
+    sessions = nse_daily.sessions_back_from(newest, days_back(config), store.loaded_dates())
     need_extras(config, sessions[:1])
     fno = listed_symbols("NFO", "name") if config.on("fno_only") else frozenset()
-    basis = nse_daily.basis(sessions[0], sessions, average_days(config), fno, now.date())
+    basis = nse_daily.basis(sessions[0], sessions, back_of(config), fno, now.date())
     wanted = [daily for daily in basis.figures.values() if passes_daily(daily, config)]
     if not wanted:
         return [], (0, 0)
-    listed = listed_symbols("NSE", "symbol")
-    if not listed:
-        raise ScanError("Your broker's stock list is not downloaded. Open Master Contract.")
+    listed = broker_stocks()
     quotes = _live_quotes([daily.symbol for daily in wanted if daily.symbol in listed], api_key)
     unpriced = len(wanted) - len(quotes)
     if unpriced > len(wanted) * _MOST_UNPRICED:
@@ -309,12 +325,7 @@ def run_scan(user_id: str, *, first: bool) -> None:
         return
     except Exception:
         logger.exception("Stock scan failed")
-        store.record_failure(
-            user_id,
-            today,
-            "The scan stopped because of a fault in OpenAlgo. The details are in its error log.",
-            stored(now_ist()),
-        )
+        store.record_failure(user_id, today, FAULT, stored(now_ist()))
         return
     save = store.save_list if first else store.add_to_list
     save(user_id, today, items, counts, stored(now_ist()))
@@ -334,6 +345,29 @@ def need_extras(config: FilterConfig, days: Iterable[date]) -> None:
 # --- On past data ----------------------------------------------------------
 
 
+def newest_loaded(loaded: Mapping[date, int], now: datetime) -> date:
+    """The newest day with figures, or the one that should have some."""
+    return max((day for day, shares in loaded.items() if shares > 0), default=None) or (
+        nse_daily.newest_expected(now)
+    )
+
+
+def judge_closed_day(
+    config: FilterConfig, sessions: list[date], judged: date, delivered: date
+) -> list[tuple[DailyFigures, Quote]]:
+    """Every share's figures and closing price on the newest of these days.
+
+    Averages stop the day before, as they would have on that day.
+    """
+    fno = listed_symbols("NFO", "name") if config.on("fno_only") else frozenset()
+    back = back_of(config, delivered)
+    basis = nse_daily.basis(sessions[0], sessions[1:], back, fno, judged)
+    return [
+        (basis.figures[row.symbol], Quote(row.close, row.previous_close, row.open, row.volume))
+        for row in basis.rows
+    ]
+
+
 def try_on_last_day(config: FilterConfig, now: datetime) -> dict[str, Any]:
     """What the filters would have listed on NSE's newest loaded day, at its close.
 
@@ -342,20 +376,15 @@ def try_on_last_day(config: FilterConfig, now: datetime) -> dict[str, Any]:
         ScanError: When a filter's own figures are not here.
     """
     loaded = store.loaded_dates()
-    days = [day for day, shares in loaded.items() if shares > 0]
-    newest = max(days) if days else nse_daily.newest_expected(now)
-    sessions = nse_daily.sessions_back_from(newest, nse_daily.DAYS_NEEDED, loaded)
+    newest = newest_loaded(loaded, now)
+    sessions = nse_daily.sessions_back_from(newest, days_back(config) + 1, loaded)
     need_extras(config, sessions[1:2])
-    fno = listed_symbols("NFO", "name") if config.on("fno_only") else frozenset()
-    # Averages stop the day before, as they would have on that day.
-    basis = nse_daily.basis(newest, sessions[1:], average_days(config), fno, newest)
+    judged = judge_closed_day(config, sessions, newest, sessions[1])
     items = []
-    for row in basis.rows:
-        daily = basis.figures[row.symbol]
-        quote = Quote(row.close, row.previous_close, row.open, row.volume)
+    for daily, quote in judged:
         side = side_before_volume(daily, quote, config)
         match = match_volume(daily, quote, config, None) if side is not None else None
         if side is not None and match is not None:
             items.append(item_of(daily, quote, side, match))
     items.sort(key=lambda item: -abs(item["change_pct"]))
-    return {"trade_date": newest.isoformat(), "checked": len(basis.rows), "stocks": items}
+    return {"trade_date": newest.isoformat(), "checked": len(judged), "stocks": items}

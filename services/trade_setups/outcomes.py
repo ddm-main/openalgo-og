@@ -51,7 +51,7 @@ def summary(user_id: str, test: Mapping[str, Any]) -> dict[str, Any] | None:
     return _short(user_id, test["id"], test["finished_at"])
 
 
-def _done(user_id: str, kind: str) -> list[tuple[dict[str, Any], dict[str, Any]]]:
+def finished(user_id: str, kind: str) -> list[tuple[dict[str, Any], dict[str, Any]]]:
     """The finished tests of one kind that traded setups as they are, newest first, in short."""
     found = []
     for test in store.list_tests(user_id):
@@ -66,7 +66,7 @@ def _done(user_id: str, kind: str) -> list[tuple[dict[str, Any], dict[str, Any]]
 def on_day(user_id: str, kind: str, day: date) -> list[dict[str, Any]]:
     """What past tests traded on a day: each setup once, from the newest test that covers the day."""
     wanted, seen, rows = day.isoformat(), set(), []
-    for test, short in _done(user_id, kind):
+    for test, short in finished(user_id, kind):
         new = [setup["name"] for setup in short["setups"] if setup["name"] not in seen]
         if not new or wanted not in {row["date"] for row in short["by_day"]}:
             continue
@@ -84,7 +84,7 @@ def on_day(user_id: str, kind: str, day: date) -> list[dict[str, Any]]:
 def records(user_id: str, kind: str) -> dict[int, dict[str, Any]]:
     """Each saved setup's own results: its newest past test, and what it made in Sandbox and Live."""
     traded = trade_desk_db.records(user_id)
-    tests = [pair for pair in _done(user_id, kind) if not pair[0]["request"].get("replay")]
+    tests = [pair for pair in finished(user_id, kind) if not pair[0]["request"].get("replay")]
     found = {}
     for setup in store.list_setups(user_id, kind):
         config = complete(setup["config"], kind)

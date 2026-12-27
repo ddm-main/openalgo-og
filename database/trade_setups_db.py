@@ -1,4 +1,4 @@
-"""Storage for saved trade setups, past tests of them, and the candles those tests used."""
+"""Storage for saved trade setups and their versions, past tests, and the candles those used."""
 
 from __future__ import annotations
 
@@ -32,6 +32,8 @@ db_session = scoped_session(sessionmaker(autocommit=False, autoflush=False, bind
 #: Finished tests kept for each trader, and stocks whose candles are kept.
 KEEP_TESTS = 50
 KEEP_CANDLES = 2500
+#: Versions kept of each setup, the newest ones.
+KEEP_VERSIONS = 50
 #: Option contracts whose candles are kept.
 KEEP_OPTION_CANDLES = 15_000
 OPTION_EXCHANGE = "NFO"
@@ -53,6 +55,17 @@ class TradeSetup(Base):
     name: Mapped[str] = mapped_column(String(60), nullable=False)
     config: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+
+
+class SetupVersion(Base):
+    """A setup's settings from the moment they were saved until the next version."""
+
+    __tablename__ = "trade_setup_versions"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    setup_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
+    config: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    saved_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
 
 
 class TradeTest(Base):
@@ -146,7 +159,41 @@ def get_setup(user_id: str, setup_id: int) -> dict[str, Any] | None:
     row = db_session.query(TradeSetup).filter_by(user_id=user_id, id=setup_id).first()
     if row is None:
         return None
-    return {"id": row.id, "kind": row.kind, "name": row.name, "config": row.config}
+    return {
+        "id": row.id,
+        "kind": row.kind,
+        "name": row.name,
+        "config": row.config,
+        "updated_at": row.updated_at,
+    }
+
+
+def _keep_version(row: TradeSetup, before: tuple[dict[str, Any], datetime] | None) -> None:
+    """Add a setup's settings to its versions, in the transaction that saves them.
+
+    Args:
+        row: The setup with its new settings.
+        before: Its settings until now and when they were saved, or None for a new setup.
+    """
+    versions = db_session.query(SetupVersion).filter_by(setup_id=row.id)
+    if before is not None and versions.first() is None:
+        # Saved before versions were kept, or this first change would lose them.
+        db_session.add(SetupVersion(setup_id=row.id, config=before[0], saved_at=before[1]))
+    db_session.add(SetupVersion(setup_id=row.id, config=row.config, saved_at=row.updated_at))
+    db_session.flush()
+    kept = versions.order_by(SetupVersion.id.desc()).limit(KEEP_VERSIONS)
+    oldest = min(version.id for version in kept)
+    versions.filter(SetupVersion.id < oldest).delete(synchronize_session=False)
+
+
+def list_versions(setup: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """A setup's versions, the newest first. One never changed has the one it was saved with."""
+    rows = db_session.query(SetupVersion).filter_by(setup_id=setup["id"])
+    found = [
+        {"id": row.id, "config": row.config, "saved_at": row.saved_at}
+        for row in rows.order_by(SetupVersion.id.desc())
+    ]
+    return found or [{"id": 0, "config": setup["config"], "saved_at": setup["updated_at"]}]
 
 
 def save_setup(  # noqa: PLR0913 - a row is these six values
@@ -158,6 +205,7 @@ def save_setup(  # noqa: PLR0913 - a row is these six values
     setup_id: int | None = None,
 ) -> int | None:
     """Add a setup, or change one. Returns its id, or None when it is not there or the name is taken."""
+    before = None
     if setup_id is None:
         row = TradeSetup(user_id=user_id, kind=kind)
         db_session.add(row)
@@ -166,12 +214,16 @@ def save_setup(  # noqa: PLR0913 - a row is these six values
         existing = found.first()
         if existing is None:
             return None
-        row = existing
+        row, before = existing, (existing.config, existing.updated_at)
     row.name, row.config, row.updated_at = name, dict(config), now
     try:
+        db_session.flush()
+        if before is None or before[0] != row.config:
+            _keep_version(row, before)
         _commit()
     except IntegrityError:
         # The unique name decides, so two saves at once cannot both win.
+        db_session.rollback()
         logger.debug("Strategy name already used", exc_info=True)
         return None
     return row.id
@@ -179,6 +231,8 @@ def save_setup(  # noqa: PLR0913 - a row is these six values
 
 def delete_setup(user_id: str, setup_id: int) -> bool:
     gone = db_session.query(TradeSetup).filter_by(user_id=user_id, id=setup_id).delete()
+    if gone:
+        db_session.query(SetupVersion).filter_by(setup_id=setup_id).delete()
     _commit()
     return gone > 0
 

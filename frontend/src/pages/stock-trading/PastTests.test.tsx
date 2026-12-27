@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { PastTest, SetupResult, TestResult, Totals } from '@/api/trade-setups'
+import { installBlobText } from '@/test/axiosAnswer'
 import { renderWithQuery } from '@/test/queryRender'
+import { savedFiles } from '@/test/savedFiles'
 import { fireEvent, screen, userEvent, waitFor, within } from '@/test/test-utils'
 import PastTests from './PastTests'
 import { savedSetup, settings } from './setupFixture'
@@ -61,6 +63,7 @@ const setupResult = (name: string, changes: Partial<SetupResult> = {}): SetupRes
   stocks: [],
   exits: [],
   sides: [],
+  hours: [],
   missed: [],
   trades: [],
   ...changes,
@@ -126,6 +129,49 @@ async function openForm(section: 'stock' | 'option' = 'stock') {
 }
 
 describe('PastTests', () => {
+  it('adds the trades up by the hour they opened in', async () => {
+    const hours = [
+      { hour: 9, trades: 3, wins: 1, net: -200 },
+      { hour: 12, trades: 2, wins: 2, net: 350 },
+    ]
+    api.test.mockResolvedValue({ ...past(), result: { ...result, setups: [{ ...traded, hours }] } })
+    serve([past()])
+    renderWithQuery(<PastTests />)
+    await userEvent.click(await screen.findByRole('tab', { name: 'What made the result' }))
+    const table = within(screen.getByRole('table', { name: 'By time of entry' }))
+    expect(table.getByRole('row', { name: /9 am to 10 am 3 1 -200/ })).toBeVisible()
+    expect(table.getByRole('row', { name: /12 pm to 1 pm 2 2 350/ })).toBeVisible()
+  })
+
+  it('leaves the hours out when every trade opened in the same one', async () => {
+    api.test.mockResolvedValue({
+      ...past(),
+      result: {
+        ...result,
+        setups: [{ ...traded, hours: [{ hour: 9, trades: 5, wins: 3, net: 150 }] }],
+      },
+    })
+    serve([past()])
+    renderWithQuery(<PastTests />)
+    await userEvent.click(await screen.findByRole('tab', { name: 'What made the result' }))
+    expect(screen.getByRole('heading', { name: 'Buying and selling' })).toBeVisible()
+    expect(screen.queryByRole('table', { name: 'By time of entry' })).toBeNull()
+  })
+
+  it("saves a test's trades for Excel", async () => {
+    installBlobText()
+    const files = savedFiles()
+    api.test.mockResolvedValue({ ...past(), result: { ...result, setups: [traded] } })
+    serve([past()])
+    renderWithQuery(<PastTests />)
+    await userEvent.click(await screen.findByRole('tab', { name: 'Every trade' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Download every trade for Excel' }))
+    expect(files.map((file) => file.name)).toEqual(['past-test-2026-12-10-to-2026-12-24.csv'])
+    const [headers, trade] = await files[0].lines()
+    expect(headers).toMatch(/^Strategy,Mode,Symbol,Side,Quantity,Entry time/)
+    expect(trade).toMatch(/^First,Past test,ABC,Buy,10,2026-12-22 /)
+  })
+
   it('shows all strategies together first, then each one alone', async () => {
     const { name: _name, ...both } = traded
     const trade = { ...traded.trades[0], setup: 'Second' }

@@ -74,7 +74,7 @@ export function SettingField({
     )
   }
   return (
-    <span className="text-text-2 flex flex-wrap items-center gap-2 text-sm">
+    <span className="text-text-2 flex max-w-full min-w-0 flex-wrap items-center gap-2 text-sm">
       {setting.label}
       {setting.kind === 'choice' ? (
         <NativeSelect

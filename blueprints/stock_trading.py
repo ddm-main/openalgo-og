@@ -10,11 +10,14 @@ from flask.typing import ResponseReturnValue
 
 from database import stock_filter_db as store
 from limiter import limiter
-from services.stock_filter import delivery, details, fundamentals, nse_daily, scan, schedule
+from services.stock_filter import delivery, details, fundamentals, nse_daily, scan, schedule, swing
 from services.stock_filter.clock import iso, month_of, now_ist, stored
 from services.stock_filter.filters import (
     FILTERS,
+    KINDS,
     FilterConfigError,
+    Kind,
+    days_back,
     default_config,
     parse_config,
 )
@@ -39,6 +42,20 @@ def _body() -> dict[str, Any]:
     if not isinstance(payload, dict):
         raise FilterConfigError("The request could not be read. Reload the page and try again.")
     return payload
+
+
+def _kind() -> Kind:
+    """Which list a request is about (``?kind=swing``); the intraday one when it does not say."""
+    asked = request.args.get("kind", "stock")
+    for kind in KINDS:
+        if asked == kind:
+            return kind
+    raise FilterConfigError("Choose intraday or swing stocks. Reload the page.")
+
+
+@stock_trading_bp.errorhandler(FilterConfigError)
+def _wrong_request(error: FilterConfigError) -> ResponseReturnValue:
+    return _error(str(error), 400)
 
 
 def _list_reply(found: dict[str, Any] | None) -> dict[str, Any] | None:
@@ -74,18 +91,18 @@ def _file_reply(found: tuple[int, datetime] | None) -> dict[str, Any] | None:
 @_api_limit
 def state() -> ResponseReturnValue:
     """Everything the page shows: settings, NSE's figures and what is running."""
-    user = session["user"]
+    user, kind = session["user"], _kind()
     now = now_ist()
     problem = None
     try:
-        config, enabled = scan.settings_for(user)
+        config, enabled = scan.settings_for(user, kind)
     except FilterConfigError:
         logger.exception("Stored stock filters cannot be read")
-        config, enabled = default_config(), False
+        config, enabled = default_config(kind), False
         problem = "Your saved filters could not be read, so the starting set is shown. Save again."
     loaded = store.loaded_dates()
     held = sorted((day for day, shares in loaded.items() if shares > 0), reverse=True)
-    newest = nse_daily.newest_expected(now)
+    newest, needed = nse_daily.newest_expected(now), days_back(config) + 1
     return jsonify(
         {
             "status": "success",
@@ -105,12 +122,12 @@ def state() -> ResponseReturnValue:
                     for key, rule in FILTERS.items()
                 ],
                 "nse": {
-                    "ready": not nse_daily.missing_dates(newest, loaded),
+                    "ready": not nse_daily.missing_dates(newest, loaded, needed),
                     "delivery_ready": not delivery.missing(delivery.newest_days(loaded)),
                     "latest": held[0].isoformat() if held else None,
                     "expected": newest.isoformat(),
-                    "days": min(len(held), nse_daily.DAYS_NEEDED),
-                    "days_needed": nse_daily.DAYS_NEEDED,
+                    "days": min(len(held), needed),
+                    "days_needed": needed,
                     "problem": schedule.load_problem(),
                 },
                 "company_file": _file_reply(store.fundamentals_file()),
@@ -133,7 +150,7 @@ def show_days() -> ResponseReturnValue:
     except ValueError:
         return _error("Choose the month again. It could not be read.", 400)
     last = min(last, now_ist().date())
-    listed = store.listed_between(session["user"], first, last)
+    listed = store.listed_between(session["user"], first, last, _kind())
     days = [first + timedelta(days=count) for count in range((last - first).days + 1)]
     return jsonify(
         {
@@ -159,19 +176,15 @@ def _day(text: str) -> date:
 @_api_limit
 def show_day(day: str) -> ResponseReturnValue:
     """The list of one day, and whether it is being worked out."""
-    user = session["user"]
-    try:
-        chosen = _day(day)
-    except FilterConfigError as error:
-        return _error(str(error), 400)
-    making = past_list.progress_of(user)
+    user, kind, chosen = session["user"], _kind(), _day(day)
+    making = past_list.progress_of(user, kind)
     return jsonify(
         {
             "status": "success",
             "data": {
                 "date": chosen.isoformat(),
                 "trading_day": is_trading_day(chosen),
-                "list": _list_reply(store.get_list(user, chosen)),
+                "list": _list_reply(store.get_list(user, chosen, kind)),
                 "making": None
                 if making is None
                 else {
@@ -192,9 +205,7 @@ def show_day(day: str) -> ResponseReturnValue:
 def make_past_list(day: str) -> ResponseReturnValue:
     """Work out which stocks the saved filters would have listed on a day that is over."""
     try:
-        started = past_list.start(session["user"], _day(day))
-    except FilterConfigError as error:
-        return _error(str(error), 400)
+        started = past_list.start(session["user"], _day(day), _kind())
     except scan.ScanError as error:
         return _error(str(error), 409)
     if not started:
@@ -207,15 +218,12 @@ def make_past_list(day: str) -> ResponseReturnValue:
 @_api_limit
 def save_settings() -> ResponseReturnValue:
     """Save the filters and whether they run every trading day."""
-    try:
-        payload = _body()
-        enabled = payload.get("enabled")
-        if not isinstance(enabled, bool):
-            raise FilterConfigError("Run every trading day must be on or off.")
-        config = parse_config(payload.get("config"))
-    except FilterConfigError as error:
-        return _error(str(error), 400)
-    store.save_settings(session["user"], config.to_dict(), enabled, stored(now_ist()))
+    kind, payload = _kind(), _body()
+    enabled = payload.get("enabled")
+    if not isinstance(enabled, bool):
+        raise FilterConfigError("Run every trading day must be on or off.")
+    config = parse_config(payload.get("config"), kind)
+    store.save_settings(session["user"], config.to_dict(), enabled, stored(now_ist()), kind)
     return jsonify({"status": "success"})
 
 
@@ -224,19 +232,18 @@ def save_settings() -> ResponseReturnValue:
 @_api_limit
 def try_filters() -> ResponseReturnValue:
     """Run the filters on the page, saved or not, over NSE's last loaded day."""
+    kind = _kind()
+    config = parse_config(_body().get("config"), kind)
+    attempt = swing.try_on_last_day if kind == "swing" else scan.try_on_last_day
     try:
-        config = parse_config(_body().get("config"))
-    except FilterConfigError as error:
-        return _error(str(error), 400)
-    try:
-        result = scan.try_on_last_day(config, now_ist())
+        result = attempt(config, now_ist())
     except (nse_daily.NseDataError, scan.ScanError) as error:
         return _error(str(error), 409)
     return jsonify({"status": "success", "data": result})
 
 
-def _start(job: schedule.Job) -> ResponseReturnValue:
-    if not schedule.start_now(job, session["user"]):
+def _start(job: schedule.Job, kind: Kind) -> ResponseReturnValue:
+    if not schedule.start_now(job, session["user"], kind):
         return _error("OpenAlgo is already loading or scanning. Wait for it to finish.", 409)
     return jsonify({"status": "success"}), 202
 
@@ -246,7 +253,7 @@ def _start(job: schedule.Job) -> ResponseReturnValue:
 @_api_limit
 def load_nse() -> ResponseReturnValue:
     """Download the NSE days a scan still needs."""
-    return _start("load")
+    return _start("load", _kind())
 
 
 @stock_trading_bp.route("/api/scan", methods=["POST"])
@@ -254,7 +261,8 @@ def load_nse() -> ResponseReturnValue:
 @_api_limit
 def scan_now() -> ResponseReturnValue:
     """Make today's list again from the saved filters."""
-    return _start("scan")
+    kind = _kind()
+    return _start("swing" if kind == "swing" else "scan", kind)
 
 
 @stock_trading_bp.route("/api/stocks/<int:item_id>", methods=["PATCH"])
@@ -262,13 +270,10 @@ def scan_now() -> ResponseReturnValue:
 @_api_limit
 def change_stock(item_id: int) -> ResponseReturnValue:
     """Take a stock off today's list, or put it back. Body: ``{"removed": true|false}``."""
-    try:
-        removed = _body().get("removed")
-        if not isinstance(removed, bool):
-            raise FilterConfigError("The request could not be read. Reload the page and try again.")
-    except FilterConfigError as error:
-        return _error(str(error), 400)
-    if not store.set_removed(session["user"], item_id, removed):
+    kind, removed = _kind(), _body().get("removed")
+    if not isinstance(removed, bool):
+        raise FilterConfigError("The request could not be read. Reload the page and try again.")
+    if not store.set_removed(session["user"], item_id, removed, kind):
         return _error("That stock is not on your list.", 404)
     return jsonify({"status": "success"})
 
@@ -292,7 +297,7 @@ def upload_company_figures() -> ResponseReturnValue:
     """Replace the company figures. Body: ``{"text": "<the CSV file's text>"}``."""
     try:
         found = fundamentals.parse_file(_body().get("text"))
-    except (FilterConfigError, fundamentals.FileRefused) as error:
+    except fundamentals.FileRefused as error:
         return _error(str(error), 400)
     store.save_fundamentals(found, stored(now_ist()))
     with_pe = sum(1 for values in found.values() if fundamentals.pe_of(values) is not None)

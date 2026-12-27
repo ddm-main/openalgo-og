@@ -68,6 +68,7 @@ export function StockTable<T extends ListedStock>({
   isMuted?: (stock: T) => boolean
   columns?: StockColumn<T>[]
 }) {
+  const trends = stocks.some((stock) => typeof stock.trend_pct === 'number')
   return (
     <Table className={BOOK_TABLE} aria-label={label}>
       <TableHeader>
@@ -75,6 +76,7 @@ export function StockTable<T extends ListedStock>({
           <TableHead>Stock</TableHead>
           <TableHead>For</TableHead>
           <TableHead className="text-right">Price</TableHead>
+          {trends ? <TableHead className="text-right">Trend</TableHead> : null}
           <TableHead className="text-right">Day change</TableHead>
           <TableHead className="text-right">Volume</TableHead>
           <TableHead className="text-right">Market cap (Cr)</TableHead>
@@ -98,6 +100,11 @@ export function StockTable<T extends ListedStock>({
               </Badge>
             </TableCell>
             <TableCell className="text-right font-mono">{paise.format(stock.price)}</TableCell>
+            {trends ? (
+              <TableCell className={cn('text-right font-mono', signTone(stock.trend_pct ?? 0))}>
+                {typeof stock.trend_pct === 'number' ? signed(stock.trend_pct) : MISSING}
+              </TableCell>
+            ) : null}
             <TableCell className={cn('text-right font-mono', signTone(stock.change_pct))}>
               {signed(stock.change_pct)}
             </TableCell>

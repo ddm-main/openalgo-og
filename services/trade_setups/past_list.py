@@ -3,7 +3,8 @@
 It asks the same question a past test does: which stocks the saved filters
 would have listed at each scan of that day, from the prices known by then. The
 stocks' minutes come from what tests have saved, else from the broker, so it
-runs in the background and the page reads how far it is.
+runs in the background and the page reads how far it is. A swing list needs
+only NSE's closing figures of the day before.
 """
 
 from __future__ import annotations
@@ -11,21 +12,23 @@ from __future__ import annotations
 import threading
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from typing import Any
 
 from apscheduler.triggers.date import DateTrigger
 
 from database import stock_filter_db
-from services.stock_filter import nse_daily, scan
+from services.stock_filter import nse_daily, scan, swing
 from services.stock_filter.clock import now_ist, stored
-from services.stock_filter.filters import FilterConfig, FilterConfigError
+from services.stock_filter.filters import FilterConfig, FilterConfigError, Kind
+from services.stock_filter.schedule import SWING_FROM
 from services.trade_setups import day_lists, past_candles
 from services.trade_setups.nse_checks import TestRefused
 from services.trade_setups.past_test import Job
 from services.trade_setups.request import MOST_DAYS, TestRequest, trading_days
 from utils.db_sessions import remove_all_scoped_sessions
 from utils.logging import get_logger
+from utils.trading_calendar import prev_trading_day
 
 logger = get_logger(__name__)
 
@@ -45,6 +48,7 @@ class Progress:
 
     user_id: str
     day: date
+    kind: Kind = "stock"
     stage: str = "Starting"
     done: int = 0
     total: int = 0
@@ -65,10 +69,11 @@ def _note(progress: Progress | None) -> None:
         _latest = progress
 
 
-def progress_of(user_id: str) -> Progress | None:
-    """The trader's list that is being worked out, or the one that could not be."""
+def progress_of(user_id: str, kind: Kind = "stock") -> Progress | None:
+    """The trader's list of a kind that is being worked out, or the one that could not be."""
     found = _latest
-    return found if found is not None and found.user_id == user_id else None
+    mine = found is not None and found.user_id == user_id and found.kind == kind
+    return found if mine else None
 
 
 class _DayJob(Job):
@@ -81,7 +86,7 @@ class _DayJob(Job):
         self.looked_at = 0
 
     def progress(self, stage: str, done: int = 0, total: int = 0) -> None:
-        _note(Progress(self.user_id, self.day, stage, done, total))
+        _note(Progress(self.user_id, self.day, "stock", stage, done, total))
 
     def _listed(
         self,
@@ -108,23 +113,40 @@ class _DayJob(Job):
         return rows, (self.looked_at - missing, missing)
 
 
-def _make(user_id: str, day: date) -> None:
+def _swing_items(user_id: str, day: date) -> tuple[list[dict[str, Any]], tuple[int, int]]:
+    """A day's swing rows, from the closing figures of the day before."""
+    config, _enabled = scan.settings_for(user_id, "swing")
+    _note(Progress(user_id, day, "swing", "Loading NSE's daily figures"))
+    closed = prev_trading_day(day)
+    back = sum(known >= closed for known in trading_days(MOST_DAYS + 1, now_ist()))
+    with scan.claim("load") as won:
+        if not won:
+            raise scan.ScanError("OpenAlgo is loading or scanning stocks. Try again after it.")
+        loaded = swing.load_for(config, [closed], back)
+    rows, checked = swing.for_day(config, day, loaded)
+    morning = datetime.combine(day, time.fromisoformat(SWING_FROM))
+    return [{**row, "joined_at": morning} for row in rows], (checked, 0)
+
+
+def _make(user_id: str, day: date, kind: Kind) -> None:
     """Work the list out and store it. Runs on a scheduler thread."""
     problem = None
     try:
-        rows, counts = _DayJob(user_id, day).items()
-        stock_filter_db.save_past_list(user_id, day, rows, counts, stored(now_ist()))
+        rows, counts = (
+            _swing_items(user_id, day) if kind == "swing" else _DayJob(user_id, day).items()
+        )
+        stock_filter_db.save_past_list(user_id, day, rows, counts, stored(now_ist()), kind)
     except _KNOWN as error:
         problem = str(error)
     except Exception:
         logger.exception("The list of a past day could not be worked out")
         problem = "The list could not be made because of a fault in OpenAlgo. The details are in its error log."
     finally:
-        _note(None if problem is None else Progress(user_id, day, problem=problem))
+        _note(None if problem is None else Progress(user_id, day, kind, problem=problem))
         remove_all_scoped_sessions()
 
 
-def start(user_id: str, day: date) -> bool:
+def start(user_id: str, day: date, kind: Kind = "stock") -> bool:
     """Begin working out a day's list. False while another is being made.
 
     Raises:
@@ -141,12 +163,12 @@ def start(user_id: str, day: date) -> bool:
     with _lock:
         if _latest is not None and _latest.running:
             return False
-        _latest = Progress(user_id, day)
+        _latest = Progress(user_id, day, kind)
     try:
         scheduler.start().add_job(
             _make,
             trigger=DateTrigger(run_date=now_ist()),
-            args=(user_id, day),
+            args=(user_id, day, kind),
             id="stock-filter:past-list",
             name="List of a past day",
             replace_existing=True,

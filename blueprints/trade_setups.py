@@ -13,7 +13,16 @@ from database import trade_setups_db as store
 from limiter import limiter
 from services.stock_filter.clock import iso, now_ist, stored
 from services.stock_filter.scan import ScanError
-from services.trade_setups import cost, option_days, outcomes, past_candles, past_test
+from services.trade_setups import (
+    cost,
+    index_moves,
+    option_days,
+    outcomes,
+    past_candles,
+    past_test,
+    results,
+    versions,
+)
 from services.trade_setups import request as asked
 from services.trade_setups.saved import setups_of
 from services.trade_setups.settings import (
@@ -26,6 +35,7 @@ from services.trade_setups.settings import (
 )
 from utils.logging import get_logger
 from utils.session import check_session_validity
+from utils.trading_calendar import is_trading_day, prev_trading_day
 
 logger = get_logger(__name__)
 
@@ -148,6 +158,19 @@ def delete_setup(setup_id: int) -> ResponseReturnValue:
     return jsonify({"status": "success"})
 
 
+@trade_setups_bp.route("/api/setups/<int:setup_id>/versions", methods=["GET"])
+@check_session_validity
+@_api_limit
+def show_versions(setup_id: int) -> ResponseReturnValue:
+    """A setup's settings each time they were changed, the newest first, and what each made."""
+    user = session["user"]
+    setup = store.get_setup(user, setup_id)
+    if setup is None:
+        return _error("That strategy is no longer saved. Reload the page.", 404)
+    rows = [{**row, "saved_at": iso(row["saved_at"])} for row in versions.history(user, setup)]
+    return jsonify({"status": "success", "data": rows})
+
+
 @trade_setups_bp.route("/api/costs", methods=["POST"])
 @check_session_validity
 @_api_limit
@@ -160,16 +183,50 @@ def setup_costs() -> ResponseReturnValue:
     return jsonify({"status": "success", "data": found})
 
 
+def _day(text: str) -> date:
+    try:
+        return date.fromisoformat(text)
+    except ValueError:
+        raise SetupError("Choose the day again. It could not be read.") from None
+
+
+@trade_setups_bp.route("/api/today", methods=["GET"])
+@check_session_validity
+@_api_limit
+def show_today() -> ResponseReturnValue:
+    """Today's date on the exchange's calendar, and the trading day before it."""
+    today = now_ist().date()
+    return jsonify(
+        {
+            "status": "success",
+            "data": {
+                "today": today.isoformat(),
+                "trading_day": is_trading_day(today),
+                "last_trading_day": prev_trading_day(today).isoformat(),
+            },
+        }
+    )
+
+
+@trade_setups_bp.route("/api/indexes/<day>", methods=["GET"])
+@check_session_validity
+@_api_limit
+def show_indexes(day: str) -> ResponseReturnValue:
+    """How each index the trader's option setups follow moved on a day."""
+    chosen, now = _day(day), now_ist()
+    if chosen > now.date():
+        raise SetupError("Choose today or a day before it.")
+    rows, problem = index_moves.moves(session["user"], chosen, now)
+    return jsonify({"status": "success", "data": {"indexes": rows, "problem": problem}})
+
+
 @trade_setups_bp.route("/api/days/<day>", methods=["GET"])
 @check_session_validity
 @_api_limit
 def show_day(day: str) -> ResponseReturnValue:
     """What past tests traded on a day (``?kind=stock``), from the newest test of each setup."""
     kind = _kind(request.args.get("kind", "stock"))
-    try:
-        chosen = date.fromisoformat(day)
-    except ValueError:
-        raise SetupError("Choose the day again. It could not be read.") from None
+    chosen = _day(day)
     return jsonify({"status": "success", "data": outcomes.on_day(session["user"], kind, chosen)})
 
 
@@ -248,7 +305,8 @@ def get_test(test_id: int) -> ResponseReturnValue:
     test = store.get_test(session["user"], test_id)
     if test is None:
         return _error("That test is no longer saved.", 404)
-    return jsonify({"status": "success", "data": _test_reply(test)})
+    result = test["result"] and results.by_hour(test["result"])
+    return jsonify({"status": "success", "data": {**_test_reply(test), "result": result}})
 
 
 @trade_setups_bp.route("/api/tests/<int:test_id>/prices", methods=["GET"])

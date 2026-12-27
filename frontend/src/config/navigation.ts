@@ -5,6 +5,7 @@ import {
   BookOpen,
   Bot,
   Boxes,
+  CalendarDays,
   CandlestickChart,
   ChartNoAxesCombined,
   CirclePlay,
@@ -104,10 +105,12 @@ export const profileMenuItems: NavItem[] = [
 // Pages listed in the side rail and the phone menu only.
 export const sectionItems: NavItem[] = [
   { href: '/stock-trading', label: 'Intraday Stocks', icon: ListFilter },
+  { href: '/stock-trading/swing', label: 'Swing Stocks', icon: ListFilter },
   { href: '/stock-trading/setups', label: 'Stock Strategies', icon: SlidersHorizontal },
   { href: '/stock-trading/past-tests', label: 'Past Tests', icon: History },
   { href: '/stock-trading/replay', label: 'Day Replay', icon: Rewind },
   { href: '/stock-trading/run', label: 'Run Stock Strategies', icon: CirclePlay },
+  { href: '/option-trading', label: 'Option Days', icon: CalendarDays },
   { href: '/option-trading/setups', label: 'Option Strategies', icon: SlidersHorizontal },
   { href: '/option-trading/past-tests', label: 'Option Past Tests', icon: History },
   { href: '/option-trading/replay', label: 'Option Day Replay', icon: Rewind },
@@ -168,6 +171,7 @@ export const navGroups: NavGroup[] = [
     icon: ChartNoAxesCombined,
     items: [
       entry('/stock-trading'),
+      entry('/stock-trading/swing'),
       entry('/stock-trading/setups'),
       entry('/stock-trading/past-tests'),
       entry('/stock-trading/replay'),
@@ -178,6 +182,7 @@ export const navGroups: NavGroup[] = [
     label: 'Option Trading',
     icon: Sigma,
     items: [
+      entry('/option-trading'),
       entry('/option-trading/setups'),
       entry('/option-trading/past-tests'),
       entry('/option-trading/replay'),

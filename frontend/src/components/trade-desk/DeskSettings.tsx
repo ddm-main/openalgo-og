@@ -19,6 +19,7 @@ const SWITCHES: {
     | 'live_option'
     | 'save_options'
     | 'live_candles'
+    | 'day_message'
     | 'skip_held'
   label: string
 }[] = [
@@ -27,6 +28,10 @@ const SWITCHES: {
   {
     id: 'review_exit',
     label: "Then close this section's own trades that the review says to exit",
+  },
+  {
+    id: 'day_message',
+    label: 'Send the result of the day to your alert channels after 15:35',
   },
   { id: 'skip_held', label: 'Do not trade a stock you already hold for delivery' },
   { id: 'live_stock', label: 'Allow stock strategies to start in Live, with real money' },

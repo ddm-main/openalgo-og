@@ -95,11 +95,16 @@ def _stocks(asked: Asked) -> Check:
         if unknown:
             return Check("Stocks", False, f"NSE has no stock called {unknown[0]}.")
         return Check("Stocks", True, f"{len(watched)} chosen.")
-    _config, daily = scan.settings_for(asked.user_id)
+    swing = asked.kind == "swing"
+    _config, daily = scan.settings_for(asked.user_id, "swing" if swing else "stock")
     if not daily:
-        return Check("Stocks", False, "Turn on the daily scan on the Intraday Stocks page.")
+        page = "Swing Stocks" if swing else "Intraday Stocks"
+        return Check(
+            "Stocks", False, f"Turn on Run every trading day in Configure on the {page} page."
+        )
     if not watched:
-        return Check("Stocks", True, "Today's list is empty so far. It fills after the scan.")
+        when = "It is made at 8 AM on trading days." if swing else "It fills after the scan."
+        return Check("Stocks", True, f"Today's list is empty so far. {when}")
     return Check("Stocks", True, f"{len(watched)} on today's list.")
 
 

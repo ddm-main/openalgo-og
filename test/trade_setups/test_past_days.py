@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from datetime import date, datetime, timedelta
 from typing import Any
 
@@ -69,7 +70,7 @@ def share(symbol: str, **changes: Any) -> dict[str, Any]:
     }
 
 
-def minutes(prices: list[float], volume: int) -> list[dict[str, Any]]:
+def minutes(prices: Sequence[float], volume: int) -> list[dict[str, Any]]:
     """The day's minutes, from prices five minutes apart."""
     opens = datetime(LAST.year, LAST.month, LAST.day, 9, 15, tzinfo=IST)
     return [
@@ -160,7 +161,7 @@ DAYS = "/stock-trading/api/days"
 
 
 def day_of(client: FlaskClient, day: date = LAST) -> dict[str, Any]:
-    return client.get(f"{DAYS}/{day}").json["data"]
+    return client.get(f"{DAYS}/{day}").get_json()["data"]
 
 
 def test_a_past_day_is_worked_out_from_the_prices_known_at_each_scan(client, later):
@@ -227,7 +228,7 @@ def test_a_list_that_cannot_be_made_says_why_and_can_be_asked_again(client, late
 
 def test_the_list_a_scan_made_on_the_day_is_kept(client, later):
     on_the_day = datetime(2026, 12, 24, 9, 31)
-    row = stock_filter_db._day_row(USER, LAST, on_the_day)
+    row = stock_filter_db._day_row(USER, LAST, on_the_day, "stock")
     row.scanned_at = row.checked_at = row.attempted_at = on_the_day
     stock_filter_db.db_session.commit()
     client.post(f"{DAYS}/{LAST}/list")

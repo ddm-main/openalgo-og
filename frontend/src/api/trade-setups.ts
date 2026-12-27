@@ -15,6 +15,9 @@ export const SETUPS_KEY = ['trade-setups', 'setups'] as const
 export const setupsKey = (kind: SetupKind) => [...SETUPS_KEY, kind] as const
 export const TESTS_KEY = ['trade-setups', 'tests'] as const
 export const RECORDS_KEY = ['trade-setups', 'records'] as const
+export const versionsKey = (id: number) => [...RECORDS_KEY, 'versions', id] as const
+export const TODAY_KEY = ['trade-setups', 'today'] as const
+export const indexesKey = (date: string) => ['trade-setups', 'indexes', date] as const
 /** What past tests traded on a day; it changes when a test ends. */
 export const TESTED_DAY_KEY = [...TESTS_KEY, 'day'] as const
 
@@ -154,6 +157,8 @@ export interface SetupResult {
   stocks: ({ symbol: string } & Brief)[]
   exits: ({ reason: string } & Brief)[]
   sides: ({ side: 'buy' | 'sell' } & Brief)[]
+  /** By the hour trades opened in, 9 for 09:15 to 09:59. */
+  hours: ({ hour: number } & Brief)[]
   missed: { reason: string; count: number }[]
   trades: TestTrade[]
   /** Each day's events, in a replay. */
@@ -272,11 +277,32 @@ export interface SetupRecord {
   running?: ('sandbox' | 'live')[]
 }
 
+/** A strategy's settings from when they were saved until the next version. */
+export interface SetupVersion {
+  id: number
+  saved_at: string
+  config: SetupConfig
+  /** The newest past test of exactly these settings. */
+  test: (BriefTotals & { id: number; from: string; to: string; days: number }) | null
+  sandbox: Brief | null
+  live: Brief | null
+}
+
 /** One strategy's trades on a day, from the newest past test of it that covers the day. */
 export interface TestedDay {
   test_id: number
   setup: string
   trades: TestTrade[]
+}
+
+/** An index on a day. A figure is null when your broker did not give it. */
+export interface IndexMove {
+  index: string
+  /** Its last price, for today. */
+  close: number | null
+  previous_close: number | null
+  high: number | null
+  low: number | null
 }
 
 export interface PastTest {
@@ -399,6 +425,21 @@ export const tradeSetupsApi = {
       })
     ).data.data,
 
+  today: async (): Promise<{ today: string; trading_day: boolean; last_trading_day: string }> =>
+    (
+      await webClient.get<
+        Envelope<{ today: string; trading_day: boolean; last_trading_day: string }>
+      >(`${BASE}/today`)
+    ).data.data,
+
+  /** The indexes the option strategies follow, on a day. */
+  indexes: async (date: string): Promise<{ indexes: IndexMove[]; problem: string | null }> =>
+    (
+      await webClient.get<Envelope<{ indexes: IndexMove[]; problem: string | null }>>(
+        `${BASE}/indexes/${date}`
+      )
+    ).data.data,
+
   testedDay: async (kind: SetupKind, date: string): Promise<TestedDay[]> =>
     (await webClient.get<Envelope<TestedDay[]>>(`${BASE}/days/${date}`, { params: { kind } })).data
       .data,
@@ -410,6 +451,10 @@ export const tradeSetupsApi = {
   change: async (id: number, name: string, config: SetupConfig): Promise<void> => {
     await webClient.put(`${BASE}/setups/${id}`, { name, config })
   },
+
+  /** Its settings each time they were changed, the newest first. */
+  versions: async (id: number): Promise<SetupVersion[]> =>
+    (await webClient.get<Envelope<SetupVersion[]>>(`${BASE}/setups/${id}/versions`)).data.data,
 
   cost: async (
     kind: SetupKind,

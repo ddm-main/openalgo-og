@@ -18,7 +18,7 @@ channel in one place:
 | Positions closed | One position, or every open position |
 | Basket, split and options orders | Orders sent together, with how many went through |
 | GTT orders | GTT orders placed, modified, cancelled, triggered or expired |
-| Stock and option strategies | Each trade a running strategy opens or closes, in Sandbox or Live, with its reason, amount and result |
+| Stock and option strategies | Each trade a running strategy opens or closes, in Sandbox or Live, with its reason, amount and result, and the result of the day |
 | Needs you | What waits on you in the Agent's Inbox: an order or call to approve, a bot's question, a sign-in a run waits on, a routine that could not run, and an engine its safety test switched off |
 | OpenAlgo updates | A newer OpenAlgo release, once per version, with the steps to update this install |
 
@@ -49,8 +49,14 @@ what it did in one line: how many of what at which price, the amount, why the
 signal came, the stop loss, the target and the money at risk; or, when it
 closes, why and what it made or lost after charges. The orders themselves still
 raise Orders placed, so untick that group if both are too many. A signal that
-was not traded is not sent; the reason is on Run Stock Strategies or Run Option Strategies. A channel whose groups
-were saved before this group existed has it ticked once by
+was not traded is not sent; the reason is on Run Stock Strategies or Run Option Strategies.
+
+After 15:35 on a trading day the same group gets one more message, titled "Your strategies
+today": what the day's closed trades made after charges, Live and Sandbox apart, each trade with
+the reason it closed, what is still open, and the strategies that took no trade. A computer that
+was off sends it when it is on again the same day. Turn it off in the settings of either Run page.
+
+A channel whose groups were saved before this group existed has it ticked once by
 `upgrade/migrate_alert_setup_trades.py`, as for OpenAlgo updates.
 
 An OpenAlgo updates alert names the new version and the one this install

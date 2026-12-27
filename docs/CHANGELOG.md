@@ -32,6 +32,13 @@ below that point to them have no file here.
   until then. It keeps checking until 14:30 and adds a stock as it qualifies.
   Both times can be changed. A live scan needs your broker to be logged in.
 - **Try on the last trading day** shows what your filters would have found.
+- **Swing Stocks is a list of its own**, with its own filters, such as how far a
+  stock has moved over the days you choose. Once you turn on its daily list it is
+  made at 8:00 each trading morning from the last closing prices. Swing strategies
+  and their past tests now use this list instead of the intraday one, so an
+  older swing test can give other trades when run again.
+- **Option Days** shows one day of your option strategies: how the index moved, the
+  option each strategy bought, and what it made. A calendar opens any past day.
 - **OpenAlgo downloads NSE's daily file** for market cap and 30-day volume: 31
   days the first time, then one each trading evening while the daily scan is on.
   A past test downloads as many more days as it covers.
@@ -54,6 +61,10 @@ below that point to them have no file here.
   profit after charges, in its newest past test, in Sandbox and in Live. It
   says when you changed the strategy after that test. Configure, Test and Run are
   on its row. New strategy starts from one you have saved, under a new name.
+- **Each strategy keeps its history**, the last 50 versions: when it was changed,
+  each setting's old and new value, and what each version made in its newest past
+  test, in Sandbox and in Live. Use this version puts an older one back in the
+  form, and Save uses it. Changes made before this update are not in it.
 - **Run Strategies** trades a saved strategy by itself, in Sandbox. A check comes
   first. OpenAlgo must be running and your broker logged in. It buys and sells,
   watches the stop loss and target, keeps a stop order with the exchange as a
@@ -79,6 +90,14 @@ below that point to them have no file here.
 - **Every trade says why it was opened**, its amount and the money at risk, on
   the Run page, in Past Tests and in a new Stock and option strategies alert group
   for WhatsApp and the other channels. Run `migrate_all.py` to tick it on channels you saved.
+- **One message after the market closes** goes to the same alert group from 15:35:
+  what the day made after charges, Live and Sandbox apart, each trade with the
+  reason it closed, what is still open, and the strategies that did not trade. It is
+  on at first and can be switched off in the settings on the Run page.
+- **Excel** beside a day's stocks, a day's trades and a past test's trades saves them
+  as a CSV file that Excel opens.
+- **Past Tests add up trades by the hour they opened in**, so you can see which hours
+  make money. Tests you ran before this update show it too.
 - **Buy more in a winning trade**, off to start with, is a new part of Exit in
   every strategy. Once a trade has gained as much as its first stop loss would
   have lost, and its entry rules still agree, OpenAlgo buys more of the same

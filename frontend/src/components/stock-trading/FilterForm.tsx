@@ -1,4 +1,4 @@
-import type { FilterKey, FilterRule } from '@/api/stock-trading'
+import type { FilterKey, FilterRule, ListKind } from '@/api/stock-trading'
 import { Input } from '@/components/ui/input'
 import { Segmented } from '@/components/ui/segmented'
 import { Switch } from '@/components/ui/switch'
@@ -34,6 +34,10 @@ const WORDS: Record<FilterKey, Record<string, { before: string; after: string; n
   moving_average: {
     days: { before: 'Beyond the', after: '-day average price', name: 'Moving average days' },
   },
+  trend: {
+    min_pct: { before: 'Moved more than', after: '%', name: 'Trend in percent' },
+    days: { before: 'over', after: 'trading days', name: 'Trend days' },
+  },
   delivery: {
     min_pct: {
       before: 'More than',
@@ -54,10 +58,12 @@ const DIRECTIONS = [
 const FIELD = 'h-11 md:h-9 xl:h-8'
 
 export function FilterForm({
+  kind,
   rules,
   draft,
   onChange,
 }: {
+  kind: ListKind
   rules: FilterRule[]
   draft: FilterDraft
   onChange: (draft: FilterDraft) => void
@@ -117,48 +123,50 @@ export function FilterForm({
           )
         })}
       </ul>
-      <div className={cn('flex flex-wrap items-end gap-x-6 gap-y-3 py-3', INSET)}>
-        <div className="flex flex-col gap-1">
-          <span className={MICRO}>List stocks to</span>
-          <Segmented
-            aria-label="List stocks to"
-            value={draft.direction}
-            options={DIRECTIONS}
-            onValueChange={(value) =>
-              onChange({ ...draft, direction: value as FilterDraft['direction'] })
-            }
-          />
+      {kind === 'stock' ? (
+        <div className={cn('flex flex-wrap items-end gap-x-6 gap-y-3 py-3', INSET)}>
+          <div className="flex flex-col gap-1">
+            <span className={MICRO}>List stocks to</span>
+            <Segmented
+              aria-label="List stocks to"
+              value={draft.direction}
+              options={DIRECTIONS}
+              onValueChange={(value) =>
+                onChange({ ...draft, direction: value as FilterDraft['direction'] })
+              }
+            />
+          </div>
+          <label className="flex flex-col gap-1">
+            <span className={MICRO}>Scan at</span>
+            <Input
+              type="time"
+              className={cn(FIELD, 'w-32')}
+              value={draft.scan_time}
+              onChange={(event) => onChange({ ...draft, scan_time: event.target.value })}
+            />
+          </label>
+          <label className="flex flex-col gap-1">
+            <span className={MICRO}>Check again every (minutes)</span>
+            <Input
+              type="number"
+              min={5}
+              max={120}
+              className={cn(FIELD, 'w-32 font-mono')}
+              value={draft.recheck_minutes}
+              onChange={(event) => onChange({ ...draft, recheck_minutes: event.target.value })}
+            />
+          </label>
+          <label className="flex flex-col gap-1">
+            <span className={MICRO}>Stop adding stocks at</span>
+            <Input
+              type="time"
+              className={cn(FIELD, 'w-32')}
+              value={draft.last_entry_time}
+              onChange={(event) => onChange({ ...draft, last_entry_time: event.target.value })}
+            />
+          </label>
         </div>
-        <label className="flex flex-col gap-1">
-          <span className={MICRO}>Scan at</span>
-          <Input
-            type="time"
-            className={cn(FIELD, 'w-32')}
-            value={draft.scan_time}
-            onChange={(event) => onChange({ ...draft, scan_time: event.target.value })}
-          />
-        </label>
-        <label className="flex flex-col gap-1">
-          <span className={MICRO}>Check again every (minutes)</span>
-          <Input
-            type="number"
-            min={5}
-            max={120}
-            className={cn(FIELD, 'w-32 font-mono')}
-            value={draft.recheck_minutes}
-            onChange={(event) => onChange({ ...draft, recheck_minutes: event.target.value })}
-          />
-        </label>
-        <label className="flex flex-col gap-1">
-          <span className={MICRO}>Stop adding stocks at</span>
-          <Input
-            type="time"
-            className={cn(FIELD, 'w-32')}
-            value={draft.last_entry_time}
-            onChange={(event) => onChange({ ...draft, last_entry_time: event.target.value })}
-          />
-        </label>
-      </div>
+      ) : null}
     </div>
   )
 }

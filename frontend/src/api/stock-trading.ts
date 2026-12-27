@@ -8,10 +8,15 @@ import { webClient } from './client'
 
 const BASE = '/stock-trading/api'
 
+/** The day's list for intraday trades, or the one for trades kept for days. */
+export type ListKind = 'stock' | 'swing'
+
+/** Both lists' settings; `stateKey(kind)` is one list's. */
 export const STOCK_TRADING_KEY = ['stock-trading', 'state'] as const
-/** Every stored day; `dayKey(date)` is one of them. */
+export const stateKey = (kind: ListKind) => [...STOCK_TRADING_KEY, kind] as const
+/** Every stored day of both lists; `dayKey(kind, date)` is one of them. */
 export const DAYS_KEY = ['stock-trading', 'days'] as const
-export const dayKey = (date: string) => [...DAYS_KEY, 'day', date] as const
+export const dayKey = (kind: ListKind, date: string) => [...DAYS_KEY, 'day', kind, date] as const
 
 export type FilterKey =
   | 'price'
@@ -22,6 +27,7 @@ export type FilterKey =
   | 'year_range'
   | 'traded_value'
   | 'moving_average'
+  | 'trend'
   | 'delivery'
   | 'pe'
   | 'fno_only'
@@ -56,6 +62,8 @@ export interface ListedStock {
   compared_volume: number | null
   volume_rule: 'by_time' | 'full_day' | 'off'
   market_cap: number | null
+  /** How far it moved over the Trend filter's days. Swing lists only. */
+  trend_pct?: number | null
 }
 
 export interface DayStock extends ListedStock {
@@ -119,7 +127,7 @@ export interface StockTradingState {
   trading_day: boolean
   /** The last trading day before today. */
   last_trading_day: string
-  running: 'load' | 'scan' | 'recheck' | null
+  running: 'load' | 'scan' | 'recheck' | 'swing' | null
   /** The last file of company figures uploaded, or null without one. */
   company_file: { companies: number; uploaded_at: string } | null
 }
@@ -162,34 +170,43 @@ interface Envelope<T> {
 }
 
 export const stockTradingApi = {
-  state: async (): Promise<StockTradingState> =>
-    (await webClient.get<Envelope<StockTradingState>>(`${BASE}/state`)).data.data,
+  state: async (kind: ListKind): Promise<StockTradingState> =>
+    (await webClient.get<Envelope<StockTradingState>>(`${BASE}/state`, { params: { kind } })).data
+      .data,
 
   /** The trading days of a month such as 2026-12, up to today. */
-  days: async (month: string): Promise<MarketDay[]> =>
-    (await webClient.get<Envelope<MarketDay[]>>(`${BASE}/days`, { params: { month } })).data.data,
+  days: async (kind: ListKind, month: string): Promise<MarketDay[]> =>
+    (await webClient.get<Envelope<MarketDay[]>>(`${BASE}/days`, { params: { kind, month } })).data
+      .data,
 
-  day: async (date: string): Promise<StockDay> =>
-    (await webClient.get<Envelope<StockDay>>(`${BASE}/days/${date}`)).data.data,
+  day: async (kind: ListKind, date: string): Promise<StockDay> =>
+    (await webClient.get<Envelope<StockDay>>(`${BASE}/days/${date}`, { params: { kind } })).data
+      .data,
 
   /** Work out a past day's list from the saved filters. */
-  makeList: async (date: string): Promise<void> => {
-    await webClient.post(`${BASE}/days/${date}/list`)
+  makeList: async (kind: ListKind, date: string): Promise<void> => {
+    await webClient.post(`${BASE}/days/${date}/list`, undefined, { params: { kind } })
   },
 
-  save: async (config: FilterConfig, enabled: boolean): Promise<void> => {
-    await webClient.put(`${BASE}/settings`, { config, enabled })
+  save: async (kind: ListKind, config: FilterConfig, enabled: boolean): Promise<void> => {
+    await webClient.put(`${BASE}/settings`, { config, enabled }, { params: { kind } })
   },
 
-  tryFilters: async (config: FilterConfig): Promise<TrialResult> =>
-    (await webClient.post<Envelope<TrialResult>>(`${BASE}/try`, { config })).data.data,
+  tryFilters: async (kind: ListKind, config: FilterConfig): Promise<TrialResult> =>
+    (await webClient.post<Envelope<TrialResult>>(`${BASE}/try`, { config }, { params: { kind } }))
+      .data.data,
 
-  loadNse: async (): Promise<void> => {
-    await webClient.post(`${BASE}/load`)
+  loadNse: async (kind: ListKind): Promise<void> => {
+    await webClient.post(`${BASE}/load`, undefined, { params: { kind } })
   },
 
-  scan: async (): Promise<void> => {
-    await webClient.post(`${BASE}/scan`)
+  /** Make today's list again. */
+  scan: async (kind: ListKind): Promise<void> => {
+    await webClient.post(`${BASE}/scan`, undefined, { params: { kind } })
+  },
+
+  setRemoved: async (kind: ListKind, id: number, removed: boolean): Promise<void> => {
+    await webClient.patch(`${BASE}/stocks/${id}`, { removed }, { params: { kind } })
   },
 
   details: async (symbol: string): Promise<StockDetails> =>
@@ -203,8 +220,4 @@ export const stockTradingApi = {
         { text }
       )
     ).data.data,
-
-  setRemoved: async (id: number, removed: boolean): Promise<void> => {
-    await webClient.patch(`${BASE}/stocks/${id}`, { removed })
-  },
 }

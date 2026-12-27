@@ -130,7 +130,9 @@ def parse_request(
     last_day = _last_day(raw.get("last_day"), days, now or now_ist())
     symbols = parse_symbols(raw.get("symbols"))
     if kind == "option" and symbols:
-        raise SetupError("An option strategy trades the index it names, so no stocks can be chosen.")
+        raise SetupError(
+            "An option strategy trades the index it names, so no stocks can be chosen."
+        )
     return TestRequest(setups, days, symbols, float(worse), kind, last_day, replay, compare)
 
 

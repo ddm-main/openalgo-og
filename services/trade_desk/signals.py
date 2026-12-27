@@ -125,7 +125,8 @@ def watched(run: Mapping[str, Any], setup: Mapping[str, Any], day: date) -> dict
         return {(index, INDEXES[index][1]): "both"}
     if setup["entry"]["stocks"] == "chosen":
         return {(symbol, "NSE"): "both" for symbol in split_symbols(setup["entry"]["symbols"])}
-    listed = stock_filter_db.get_list(run["user_id"], day)
+    kind = "swing" if run["kind"] == "swing" else "stock"
+    listed = stock_filter_db.get_list(run["user_id"], day, kind)
     stocks = [] if listed is None else listed["stocks"]
     return {(row["symbol"], "NSE"): row["side"] for row in stocks if not row["removed"]}
 

@@ -20,9 +20,9 @@ from apscheduler.triggers.date import DateTrigger
 
 from database import stock_filter_db, trade_setups_db
 from services.risk.day_limits import DayEnd
-from services.stock_filter import delivery, nse_daily, price_bands, scan
+from services.stock_filter import delivery, nse_daily, price_bands, scan, swing
 from services.stock_filter.clock import now_ist, stored
-from services.stock_filter.filters import AVERAGE_DAYS, FilterConfig, FilterConfigError
+from services.stock_filter.filters import FilterConfig, FilterConfigError, days_back
 from services.trade_desk import settings as desk_settings
 from services.trade_setups import comparison, day_lists, keeping, past_candles, results, simulate
 from services.trade_setups import request as asked
@@ -174,18 +174,60 @@ class Job:
         watched = [simulate.Watched(symbol, "both", MARKET_OPEN) for symbol in candles]
         return candles, dict.fromkeys(days, watched)
 
-    def _filtered(self, days: Sequence[date]) -> Stocks:
-        """The stocks the saved Intraday Stocks filters would have listed each day."""
-        config, _enabled = scan.settings_for(self.user_id)
+    def _caution(self, config: FilterConfig) -> None:
         self.cautions = [
             name for name, used in (("pe", "pe"), ("fno", "fno_only")) if config.on(used)
         ]
+
+    def _swing_filtered(self, days: Sequence[date]) -> Stocks:
+        """The stocks the saved Swing Stocks filters find at each day's close.
+
+        They are the next morning's list, and a swing setup reads its signals at the close.
+        """
+        if len(days) > MOST_DAYS:
+            raise TestRefused(
+                f"Your swing filters can be tested on up to {MOST_DAYS} trading days. Choose fewer "
+                "days, or name the stocks."
+            )
+        config, _enabled = scan.settings_for(self.user_id, "swing")
+        self._caution(config)
         self.progress("Loading NSE's daily figures")
         with scan.claim("load") as won:
             if not won:
                 raise TestRefused("OpenAlgo is loading or scanning stocks. Test again after it.")
             back = sum(day >= days[0] for day in trading_days(MOST_DAYS, now_ist()))
-            nse_daily.load_missing(now_ist(), back + AVERAGE_DAYS, back)
+            loaded = swing.load_for(config, days, back)
+        most = max(setup["entry"]["most_stocks"] for setup in self.request.setups.values())
+        found: dict[date, list[str]] = {}
+        sessions = [day for day in days if loaded.get(day, 0) > 0]
+        for number, day in enumerate(sessions):
+            self.progress("Finding each day's stocks", number, len(sessions))
+            rows, _checked = swing.at_close(config, day, loaded)
+            found[day] = [row["symbol"] for row in rows[:most]]
+            time.sleep(0)  # Lets other requests run between two days.
+        candles: dict[str, Candles] = {}
+        symbols = dict.fromkeys(symbol for listed in found.values() for symbol in listed)
+        spans = dict.fromkeys(symbols, (days[0], days[-1]))
+        self._download(spans, candles.__setitem__, MOST_LEFT_OUT)
+        return candles, {
+            day: [
+                simulate.Watched(symbol, "buy", MARKET_OPEN)
+                for symbol in listed
+                if symbol in candles
+            ]
+            for day, listed in found.items()
+        }
+
+    def _filtered(self, days: Sequence[date]) -> Stocks:
+        """The stocks the saved Intraday Stocks filters would have listed each day."""
+        config, _enabled = scan.settings_for(self.user_id)
+        self._caution(config)
+        self.progress("Loading NSE's daily figures")
+        with scan.claim("load") as won:
+            if not won:
+                raise TestRefused("OpenAlgo is loading or scanning stocks. Test again after it.")
+            back = sum(day >= days[0] for day in trading_days(MOST_DAYS, now_ist()))
+            nse_daily.load_missing(now_ist(), back + days_back(config), back)
             if config.on("delivery"):
                 held = stock_filter_db.loaded_dates()
                 delivery.load(
@@ -264,10 +306,9 @@ class Job:
         symbols = self.request.symbols or (
             tuple(split_symbols(entry["symbols"])) if entry["stocks"] == "chosen" else ()
         )
-        if not symbols and self.request.kind == "swing":
-            raise TestRefused("Name the stocks for a swing test, here or in the strategy.")
         if symbols not in self._known:
-            self._known[symbols] = self._chosen(days, symbols) if symbols else self._filtered(days)
+            listed = self._swing_filtered if self.request.kind == "swing" else self._filtered
+            self._known[symbols] = self._chosen(days, symbols) if symbols else listed(days)
         candles, lists = self._known[symbols]
         if (symbols, by_volume) not in self._good:
             self._good[symbols, by_volume] = self._checked(candles, lists, checks, by_volume)

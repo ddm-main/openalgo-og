@@ -59,10 +59,12 @@ RELEASE_NOTICE = "releasenotice"
 #: The ``api_type`` of WhatsApp logging OpenAlgo's linked device out.
 WHATSAPP_LOGGED_OUT = "whatsapploggedout"
 SETUP_TRADE = "setuptrade"
+SETUP_DAY = "setupday"
 #: Alerts that are not about an order: no mode banner, and their words escaped.
 #: OpenAlgo writes their ``request_data`` itself, so its ``skip`` can be trusted.
-NOTICE_TYPES = frozenset({BOT_REPORT, RELEASE_NOTICE, WHATSAPP_LOGGED_OUT, SETUP_TRADE})
+NOTICE_TYPES = frozenset({BOT_REPORT, RELEASE_NOTICE, WHATSAPP_LOGGED_OUT, SETUP_TRADE, SETUP_DAY})
 RELEASE_TITLE = "OpenAlgo Update Available"
+SETUP_DAY_TITLE = "Your strategies today"
 WHATSAPP_LOGGED_OUT_TITLE = "WhatsApp Logged Out"
 
 #: A needs-you ping's title for each kind of item.
@@ -146,6 +148,8 @@ def build_message(
         return release_message(request)
     if api_type == SETUP_TRADE:
         return setup_trade_message(request, now)
+    if api_type == SETUP_DAY:
+        return AlertMessage(title=SETUP_DAY_TITLE, lines=tuple(request.get("lines") or ()))
     if api_type == WHATSAPP_LOGGED_OUT:
         return logged_out_message(request, now)
     title = TITLES.get(api_type, DEFAULT_TITLE)
