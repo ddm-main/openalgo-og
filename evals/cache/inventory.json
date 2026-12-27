@@ -26,11 +26,6 @@
    "why": "Strategy configurations, owned here and saved to their JSON file by save_configs."
   },
   {
-   "id": "blueprints/websocket_example.py:socketio_subscribers",
-   "role": "registry",
-   "why": "Socket.IO subscribers by session id."
-  },
-  {
    "id": "broker/*/api/order_api.py:_POSITION_BOOK",
    "role": "cache",
    "owner": "broker order api",
@@ -1857,6 +1852,11 @@
    "id": "services/trade_desk/signals.py:_read",
    "role": "state",
    "why": "The candle each running setup last read, so one is not acted on twice; one job reads and writes it, and entries older than 15 days are dropped."
+  },
+  {
+   "id": "services/trade_desk/schedule.py:_options_saved",
+   "role": "state",
+   "why": "The last day each trader's option prices were saved, one entry a trader; one job reads and writes it, and losing it costs one quick look."
   },
   {
    "id": "services/telegram_bot_service.py:_eventlet_installed",
