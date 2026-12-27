@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, timedelta
 from typing import Any
 
 from flask import Blueprint, jsonify, request, session
@@ -32,6 +32,8 @@ trade_setups_bp = Blueprint("trade_setups_bp", __name__, url_prefix="/trade-setu
 
 _api_limit = limiter.shared_limit("120 per minute", scope="trade_setups_api")
 
+#: Calendar days shown before a swing replay begins.
+_CHART_DAYS_BEFORE = 60
 _KIND_ERROR = "Choose stocks, swing or options. Reload the page."
 
 
@@ -156,6 +158,7 @@ def list_tests() -> ResponseReturnValue:
                 "most_symbols": past_test.MOST_SYMBOLS,
                 "fewest_compared_days": past_test.FEWEST_COMPARED_DAYS,
                 "most_replay_days": past_test.MOST_REPLAY_DAYS,
+                "most_replay_swing_days": past_test.MOST_REPLAY_SWING_DAYS,
             },
         }
     )
@@ -211,14 +214,23 @@ def get_test(test_id: int) -> ResponseReturnValue:
 @check_session_validity
 @_api_limit
 def get_prices(test_id: int) -> ResponseReturnValue:
-    """A stock's 1-minute candles on a day of a test (``?symbol=SBIN&day=2026-12-24``)."""
-    if store.get_test(session["user"], test_id) is None:
+    """A stock's 1-minute candles on a day of a test (``?symbol=SBIN&day=2026-12-24``).
+
+    For a swing test, its daily candles up to that day, with some from before the test.
+    """
+    test = store.get_test(session["user"], test_id)
+    if test is None:
         return _error("That test is no longer saved.", 404)
     try:
         day = date.fromisoformat(request.args.get("day", ""))
     except ValueError:
         return _error("Choose the day again. It could not be read.", 400)
-    candles = past_candles.saved_day(request.args.get("symbol", ""), day)
+    symbol = request.args.get("symbol", "")
+    if test["request"].get("kind") == "swing":
+        back = timedelta(days=_CHART_DAYS_BEFORE + 2 * test["request"]["days"])
+        candles = past_candles.saved_days(symbol, day - back, day)
+    else:
+        candles = past_candles.saved_day(symbol, day)
     if candles is None or not len(candles):
         return _error("The prices of that day are no longer saved. Run the replay again.", 404)
     names = ("time", "open", "high", "low", "close", "volume")

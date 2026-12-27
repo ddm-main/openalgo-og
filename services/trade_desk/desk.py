@@ -11,12 +11,13 @@ from services.risk import Side
 from services.risk.day_limits import DayEnd, DayState, judge_money, stricter
 from services.stock_filter import scan
 from services.stock_filter.clock import now_ist
-from services.trade_desk import book, closing, market, opening, signals
+from services.trade_desk import adding, book, carrying, closing, market, opening, signals
 from services.trade_desk.context import Context, Row, judged, open_gain
 from services.trade_desk.opening import Want
 from services.trade_desk.settings import total_limit
 from services.trade_desk.signals import Reading
 from services.trade_setups import manage
+from services.trade_setups.keeping import is_kept
 from services.trade_setups.manage import ExitReason
 from services.trade_setups.rules import MARKET_OPEN
 from services.trade_setups.settings import SetupError
@@ -52,7 +53,7 @@ def start_day(ctx: Context) -> None:
             setup = None
         if run["day"] != today:
             week = store.net_between(ctx.user_id, run["setup_id"], run["mode"], monday, midnight)
-            state = DayState(open_trades=len(ctx.of_run(run_id)), week_before=week)
+            state = DayState(open_trades=len(ctx.today_of(run_id)), week_before=week)
             run.update(day=today, state=book.state_to_dict(state), limits=None)
             store.change_run(run_id, day=today, state=run["state"], limits=None)
         if run["state"].get("ended") is not None:
@@ -97,7 +98,7 @@ def judge_days(ctx: Context) -> None:
     """The day's money for each run, and closing its trades when the setup says so."""
     over = _over_total(ctx)
     for run_id, run in ctx.runs.items():
-        rows = [row for row in ctx.of_run(run_id) if row["held"]]
+        rows = [row for row in ctx.today_of(run_id) if row["held"]]
         open_now = sum(row["gross"] - row["charges"] + open_gain(row) for row in rows)
         before = ctx.day(run_id)
         state = judge_money(before, ctx.limits(run_id), open_now)
@@ -151,14 +152,16 @@ def settle_orders(ctx: Context) -> set[int]:
             # "sending" can only be left by a stop in the middle of sending.
             closing.look_into(ctx, row, order)
             waiting = True
-        if waiting and order["kind"] != "stop":
+        # While more is being bought, what is already held is still watched.
+        watched = order["kind"] == "add" and order["status"] == "working" and row["held"] > 0
+        if waiting and order["kind"] != "stop" and not watched:
             busy.add(row["id"])
     return busy
 
 
-def read_prices(ctx: Context, wants: list[Want]) -> None:
+def read_prices(ctx: Context, wants: list[Want], to_keep: list[Row]) -> None:
     wanted = {want.instrument for want in (*wants, *_flips.values())}
-    for row in ctx.trades:
+    for row in (*ctx.trades, *to_keep):
         wanted |= {judged(row), (row["symbol"], row["exchange"])}
     ctx.prices = market.prices(wanted, ctx.api_key)
 
@@ -174,7 +177,7 @@ def hear(ctx: Context, reading: Reading) -> Want | None:
         if (row["signal_symbol"], row["signal_exchange"]) == reading.instrument
     ]
     for row in held:
-        if row["status"] == "open":
+        if row["status"] == "open" and not is_kept(row["config"]):
             _hear_open(ctx, row, reading)
     if held or reading.side is None:
         return None
@@ -201,6 +204,8 @@ def _hear_open(ctx: Context, row: Row, reading: Reading) -> None:
         if judged(row) == reading.instrument:
             manage.follow_line(trade, price, reading.line)
             ctx.keep(row, trade, levels)
+        if reading.still_buy if bought else reading.still_sell:
+            ctx.agreeing.append(row)
         return
     if reason is ExitReason.OPPOSITE and row["config"].get("option", {}).get("flip"):
         _flips[row["id"]] = Want(
@@ -230,7 +235,8 @@ def _answers(ctx: Context) -> None:
         answer = (row["change_asked"] or {}).get("held")
         if row["status"] != "check" or answer is None:
             continue
-        for order in store.orders_of([row["id"]], "unknown", "sending"):
+        unread = store.orders_of([row["id"]], "unknown", "sending")
+        for order in unread:
             store.change_order(order["id"], status="cancelled", note="Answered by you.")
         ctx.change(row, change_asked=None)
         price = row["last_price"] or row["entry_price"]
@@ -242,6 +248,9 @@ def _answers(ctx: Context) -> None:
             closing.opened(ctx, row, row["quantity"], price)
         else:
             ctx.change(row, status="open", note="")
+            for order in unread:
+                if order["kind"] == "add":
+                    adding.answered(ctx, row, order)
 
 
 def _pass(ctx: Context) -> None:
@@ -250,6 +259,7 @@ def _pass(ctx: Context) -> None:
     busy = settle_orders(ctx)
     readings = [reading for _ in range(len(signals.found)) for reading in signals.found.popleft()]
     mine = [reading for reading in readings if reading.run_id in ctx.runs]
+    to_keep = carrying.closed_to_keep(ctx)
     read_prices(
         ctx,
         [
@@ -257,6 +267,7 @@ def _pass(ctx: Context) -> None:
             for each in mine
             if each.side is not None
         ],
+        to_keep,
     )
     wants = [want for each in mine if (want := hear(ctx, each)) is not None]
     # Equals keep the order they were read in.
@@ -265,6 +276,13 @@ def _pass(ctx: Context) -> None:
         if row["status"] == "open" and row["id"] not in busy:
             closing.follow(ctx, row)
     judge_days(ctx)
+    # Before another is judged, so that one between its two orders is counted as kept.
+    for row in to_keep:
+        carrying.buy_again(ctx, row)
+    carrying.judge(ctx, busy)
+    # A trade that is winning gets the money before a new one does.
+    for row in ctx.agreeing:
+        adding.take(ctx, row)
     wants += _flipped(ctx)
     for want in wants:
         opening.take(ctx, want)

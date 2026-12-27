@@ -17,6 +17,7 @@ from services.strategy_module.order_dispatch import BrokerBinding
 from services.trade_desk import book, settings
 from services.trade_desk.market import Instrument, Price
 from services.trade_desk.orders import Account
+from services.trade_setups.keeping import is_kept
 from services.trade_setups.manage import Levels, Trade
 from utils.event_bus import bus
 
@@ -65,6 +66,8 @@ class Context:
         self.setups: dict[int, dict[str, Any]] = {}
         #: Runs whose day had already ended when the pass began.
         self.was_over: set[int] = set()
+        #: Open trades whose entry rules still agreed when their candle closed.
+        self.agreeing: list[Row] = []
         self.config = settings.load(user_id)
 
     @property
@@ -76,8 +79,8 @@ class Context:
     def say(self, run_id: int | None, words: str) -> None:
         store.add_event(self.user_id, run_id, "info", words, self.at)
 
-    def tell(self, run_id: int, words: str, *, opened: bool) -> None:
-        """Log a trade that opened or closed and send it to the trader's alert channels."""
+    def tell(self, run_id: int, words: str, *, opened: bool = False, more: bool = False) -> None:
+        """Log a trade that opened, grew or closed and send it to the trader's alert channels."""
         self.say(run_id, words)
         run = self.runs[run_id]
         bus.publish(
@@ -86,6 +89,7 @@ class Context:
                 setup=run["name"],
                 mode=run["mode"],
                 opened=opened,
+                more=more,
                 text=words,
             )
         )
@@ -125,7 +129,9 @@ class Context:
     def keep(self, row: Row, trade: Trade, levels: Levels) -> None:
         """Save a trade as it is managed now, if anything about it changed."""
         kept = {
-            name: row["state"][name] for name in ("closing", "flip", "why") if name in row["state"]
+            name: row["state"][name]
+            for name in ("closing", "flip", "why", "no_money", "judged")
+            if name in row["state"]
         }
         state = {**book.trade_to_dict(trade, levels), **kept}
         if state != row["state"]:
@@ -135,7 +141,8 @@ class Context:
         self.change(row, state={**row["state"], name: value})
 
     def clock(self, row: Mapping[str, Any]) -> float:
-        return book.clock(self.runs[row["run_id"]]["kind"], self.now)
+        kind = "swing" if is_kept(row["config"]) else self.runs[row["run_id"]]["kind"]
+        return book.clock(kind, self.now)
 
     # --- The day ---
 
@@ -153,6 +160,10 @@ class Context:
 
     def of_run(self, run_id: int) -> list[Row]:
         return [row for row in self.trades if row["run_id"] == run_id]
+
+    def today_of(self, run_id: int) -> list[Row]:
+        """A run's trades that its day's limits count. Those kept for swing have their own rules."""
+        return [row for row in self.of_run(run_id) if not is_kept(row["config"])]
 
     def section(self, run_id: int) -> settings.Section:
         return settings.section(self.config, self.runs[run_id]["kind"])

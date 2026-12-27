@@ -550,11 +550,12 @@ def test_too_few_days_before_the_chosen_one_is_refused(broker):
         ask(days=2, last_day=first.isoformat())
 
 
-def test_swing_setups_are_not_replayed():
-    with pytest.raises(SetupError, match="intraday setups"):
-        past_test.parse_request(
-            {"days": 1, "symbols": [], "worse_pct": 0, "replay": True}, {"A": {}}, "swing"
-        )
+def test_a_swing_replay_can_hold_more_days():
+    body = {"symbols": [], "worse_pct": 0, "replay": True}
+    asked = past_test.parse_request({**body, "days": 60}, {"A": {}}, "swing")
+    assert (asked.replay, asked.days) == (True, 60)
+    with pytest.raises(SetupError, match="up to 60 days"):
+        past_test.parse_request({**body, "days": 61}, {"A": {}}, "swing")
 
 
 def test_the_page_gets_the_saved_minutes_of_a_day(broker, client):
@@ -574,6 +575,61 @@ def test_the_page_gets_the_saved_minutes_of_a_day(broker, client):
         assert client.get(path, query_string=query).status_code == code
     other = client.get("/trade-setups/api/tests/999/prices", query_string={"symbol": "AAA"})
     assert other.status_code == 404
+
+
+class DailyToo(Broker):
+    """A broker whose daily candles are a rising or falling line up to the days it has."""
+
+    def __init__(self, step):
+        super().__init__()
+        self.step = step
+
+    def get_history(self, symbol, exchange, interval, start, end, **kwargs):
+        if interval != "D":
+            return super().get_history(symbol, exchange, interval, start, end, **kwargs)
+        self.asked.append((symbol, interval, start, end))
+        days = [LAST - timedelta(days=back) for back in range(90, -1, -1)]
+        rows = [
+            day_rows(day, [100 + self.step * at], 1, 1)[0]
+            for at, day in enumerate(days)
+            if day.weekday() < 5 and start <= day.isoformat() <= end
+        ]
+        return True, {"data": rows}, 200
+
+
+@pytest.mark.parametrize(("step", "kept"), [(0.5, True), (-0.5, False)])
+def test_a_winning_trade_is_kept_only_in_a_stock_whose_days_rise(broker, monkeypatch, step, kept):
+    daily = DailyToo(step)
+    monkeypatch.setattr(history_service, "get_history", daily.get_history)
+    before = prev_trading_day(LAST)
+    daily.rows["AAA"] = day_rows(before, UP_DAY) + day_rows(LAST, [104] * 75)
+    setup = breakout_setup()
+    setup["exits"]["target"]["on"] = False
+    setup["exits"]["keep"].update(on=True, target_pct=0)
+    raw = {"days": 2, "symbols": ["AAA"], "worse_pct": 0, "replay": True}
+    result = run(past_test.parse_request(raw, {"A": parse_setup(setup)}))["result"]
+    trades = result["setups"][0]["trades"]
+    reasons = [trade["exits"][-1]["reason"] for trade in trades]
+    assert reasons == (["kept", "test_end"] if kept else ["square_off"])
+    if kept:
+        assert trades[1]["exits"][0]["price"] == 104
+        # One request covers every day of the test.
+        assert [asked[1] for asked in daily.asked].count("D") == 1
+
+
+def test_a_swing_replay_shows_the_days_before_it_too(broker, client):
+    rows = [day_rows(LAST - timedelta(days=back), [100 + back], 1, 1)[0] for back in range(30)]
+    broker.rows["AAA"] = rows[::-1]
+    raw = {"days": 5, "symbols": ["AAA"], "worse_pct": 0, "replay": True}
+    setup = starting_setup("average_cross", "swing")
+    setup["entry"].update(stocks="chosen", symbols="AAA")
+    request = past_test.parse_request(raw, {"A": parse_setup(setup, "swing")}, "swing")
+    test = run(request)
+    assert [len(test["result"]["setups"][0]["replay"])] == [5]
+    path = f"/trade-setups/api/tests/{test['id']}/prices"
+    found = client.get(path, query_string={"symbol": "AAA", "day": LAST.isoformat()}).get_json()
+    assert len(found["data"]["time"]) == 30
+    assert found["data"]["close"][-1] == 100
 
 
 # --- Every entry rule ----------------------------------------------------------
@@ -1062,6 +1118,25 @@ def test_a_swing_trade_is_judged_on_smaller_candles_while_it_is_open():
     assert [trade["exits"][0]["reason"] for trade in walk.trades] == ["target"]
     assert asked == [("AAA", int(wide.day[1]))]
     assert walk.rough == 0
+
+
+def test_small_candles_that_disagree_with_the_daily_one_are_not_used():
+    """A broker that adjusts only one of them for a split would show a profit that never was."""
+    setup = simple_setup("swing")
+    setup["entry"].update(most_run_pct=0)
+    setup["exits"]["target"].update(on=True, type="percent", value=4)
+    simulated, prepared, blank = walk_of(setup, [100, 100, 100], "swing", past_candles.WHOLE_DAY)
+    buy = blank.copy()
+    buy[0] = True
+    prepared = dataclasses.replace(prepared, buy=buy, sell=blank, last_close=np.full(3, 100.0))
+    doubled = past_candles.clean(day_rows(LAST, [200, 210, 200]), 5)
+    walk = simulated.Walk(
+        setup, {"AAA": prepared}, lambda _a, _v: 0.0, 0, inside=lambda _symbol, _day: doubled
+    )
+    for number in prepared.candles.day.tolist():
+        walk.day(number, [simulate.Watched("AAA", "both", 0)])
+    assert walk.trades == []
+    assert walk.rough == 2
 
 
 def test_options_are_not_tested_on_past_days(client, broker):

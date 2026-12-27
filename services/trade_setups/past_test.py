@@ -34,7 +34,7 @@ from services.stock_filter.filters import (
     side_before_volume,
 )
 from services.trade_desk import settings as desk_settings
-from services.trade_setups import comparison, past_candles, results, simulate
+from services.trade_setups import comparison, keeping, past_candles, results, simulate
 from services.trade_setups.data_check import NseDay, check_day, session_minutes, volume_off
 from services.trade_setups.replay import story
 from services.trade_setups.rules import MARKET_OPEN, Candles, larger
@@ -52,6 +52,8 @@ logger = get_logger(__name__)
 
 MOST_DAYS = 60
 MOST_REPLAY_DAYS = 5
+#: A swing replay goes on a day at a time, so it can hold more of them.
+MOST_REPLAY_SWING_DAYS = 60
 #: Fewer days than this leave too few to keep apart when entry rules are compared.
 FEWEST_COMPARED_DAYS = 30
 #: A swing test reads one candle a day, so it can go back further.
@@ -143,8 +145,9 @@ def parse_request(
     replay, compare = raw.get("replay", False), raw.get("compare", False)
     if not isinstance(replay, bool) or not isinstance(compare, bool) or (replay and compare):
         raise SetupError("The request could not be read. Reload the page and try again.")
-    if replay and (kind != "stock" or days > MOST_REPLAY_DAYS):
-        raise SetupError(f"A replay takes intraday setups and up to {MOST_REPLAY_DAYS} days.")
+    longest = MOST_REPLAY_SWING_DAYS if kind == "swing" else MOST_REPLAY_DAYS
+    if replay and days > longest:
+        raise SetupError(f"A replay of these setups takes up to {longest} days.")
     if compare and (len(setups) != 1 or days < FEWEST_COMPARED_DAYS):
         raise SetupError(
             f"Choose one setup and at least {FEWEST_COMPARED_DAYS} trading days to try every "
@@ -308,7 +311,8 @@ class _Job:
         self.minutes = past_candles.WHOLE_DAY if request.kind == "swing" else 1
         self.warm_up = SWING_WARM_UP_DAYS if request.kind == "swing" else WARM_UP_DAYS
         self.charge_for = _charges(request.kind)
-        self.last_day = now_ist().date()
+        self.last_day = self.first_day = now_ist().date()
+        self._daily: dict[str, Candles | None] = {}
         self._months: dict[tuple[str, int, int], Candles | None] = {}
         #: Candles and daily lists by the stocks asked for, and the lists that passed the check.
         self._known: dict[tuple[str, ...], _Stocks] = {}
@@ -480,15 +484,16 @@ class _Job:
         return good
 
     def _inside(self, symbol: str, day: int) -> Candles | None:
-        """A swing trade's day in 5-minute candles, downloaded only while a trade is open."""
+        """A day of a trade held for days in smaller candles, downloaded only while it is open."""
         when = _EPOCH + timedelta(days=day)
         month = (symbol, when.year, when.month)
         if month not in self._months:
             first = when.replace(day=1)
+            size = _LIST_MINUTES if self.request.kind == "swing" else self.minutes
             last = (first + timedelta(days=31)).replace(day=1) - timedelta(days=1)
-            self.progress(f"Reading {symbol}'s 5-minute prices"[:80])
+            self.progress(f"Reading {symbol}'s prices within the day"[:80])
             self._months[month] = past_candles.load(
-                ("NSE", symbol, _LIST_MINUTES), first, min(last, self.last_day), self.api_key
+                ("NSE", symbol, size), first, min(last, self.last_day), self.api_key
             )
         found = self._months[month]
         return None if found is None else past_candles.between(found, when, when)
@@ -513,6 +518,28 @@ class _Job:
             time.sleep(0)  # Lets other requests run between two stocks.
         return _Ready(setup, stocks, lists, nifty)
 
+    def _daily_up(self, symbol: str, day: int) -> bool | None:
+        """Whether a stock's daily Supertrend was up before a day began."""
+        if symbol not in self._daily:
+            first = self.first_day - timedelta(days=SWING_WARM_UP_DAYS)
+            whole = ("NSE", symbol, past_candles.WHOLE_DAY)
+            self.progress(f"Reading {symbol}'s daily prices"[:80])
+            self._daily[symbol] = past_candles.load(whole, first, self.last_day, self.api_key)
+        candles = self._daily[symbol]
+        if candles is None:
+            return None
+        before = _EPOCH + timedelta(days=day - 1)
+        return keeping.daily_up(past_candles.between(candles, _EPOCH, before))
+
+    def _kept_day(self, symbol: str, day: int) -> Candles | None:
+        """A kept trade's stock on a later day, unless its prices do not agree with NSE's."""
+        found = self._inside(symbol, day)
+        if found is None or not len(found):
+            return None
+        truth = nse_day(_EPOCH + timedelta(days=day)).get(symbol)
+        wrong = truth is not None and check_day(found, truth, session_minutes(found.time), False)
+        return None if wrong else found
+
     def _shared(self) -> simulate.Shared:
         """The money, open trades and loss limit the section's running setups share."""
         config = desk_settings.load(self.user_id)
@@ -523,6 +550,7 @@ class _Job:
         """Trade the days with these setups side by side, under the limits they share."""
         shared = self._shared()
         inside = self._inside if self.request.kind == "swing" else None
+        delivery = simulate.Delivery(_charges("swing"), self._daily_up, self._kept_day)
         walks = [
             simulate.Walk(
                 each.setup,
@@ -532,6 +560,7 @@ class _Job:
                 each.nifty,
                 shared,
                 inside,
+                delivery if keeping.settings_of(each.setup) else None,
             )
             for each in ready
         ]
@@ -621,7 +650,7 @@ class _Job:
 
     def run(self) -> dict[str, Any]:
         days = _trading_days(self.request.days, now_ist(), self.request.last_day)
-        self.last_day = days[-1]
+        self.first_day, self.last_day = days[0], days[-1]
         if self.request.compare:
             return self._compare(days)
         nifty = self._nifty(days)

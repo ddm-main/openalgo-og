@@ -141,6 +141,7 @@ function serve(tests: PastTest[]) {
     most_setups: 4,
     most_symbols: 50,
     most_replay_days: 5,
+    most_replay_swing_days: 60,
     fewest_compared_days: 30,
   })
 }
@@ -228,6 +229,56 @@ describe('DayReplay', () => {
         worse_pct: 0.05,
         replay: true,
         last_day: DAY,
+      })
+    )
+  })
+
+  it('plays a swing replay day by day', async () => {
+    const swing = { ...replay().request, days: 2, kind: 'swing' as const }
+    serve([replay({ request: swing })])
+    const next = opensAt('2026-12-28')
+    const told = setup.replay?.[0].events ?? []
+    const days = [
+      { date: DAY, events: told.slice(0, 2) },
+      { date: '2026-12-28', events: [{ ...told[3], time: next + 600 }] },
+    ]
+    const trades = [
+      { ...setup.trades[0], exits: [{ ...setup.trades[0].exits[0], time: next + 600 }] },
+    ]
+    api.test.mockResolvedValue({
+      ...replay({ request: swing }),
+      result: { ...result, setups: [{ ...setup, replay: days, trades }] },
+    })
+    renderWithQuery(<DayReplay />)
+    await userEvent.click(await screen.findByRole('button', { name: 'Next day' }))
+    const decisions = screen.getByRole('table', { name: 'Decisions' })
+    expect(within(decisions).getByRole('row', { name: /24 Dec SBIN Buy 100/ })).toBeVisible()
+    expect(screen.getByRole('table', { name: 'Open trades' })).toBeVisible()
+    expect(api.dayPrices).toHaveBeenCalledWith(8, '2026-12-28', 'SBIN')
+    await press('Next day')
+    expect(within(decisions).getByRole('row', { name: /28 Dec SBIN Closed 100/ })).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Next day' })).toBeDisabled()
+  })
+
+  it('asks for a number of days for swing setups', async () => {
+    serve([])
+    api.startTest.mockResolvedValue(9)
+    api.setups.mockImplementation(async (kind: string) => ({
+      setups: kind === 'swing' ? [savedSetup(7, 'Daily trend')] : setups,
+      settings,
+    }))
+    renderWithQuery(<DayReplay />)
+    await userEvent.click(await screen.findByRole('radio', { name: 'Swing' }))
+    expect(await screen.findByLabelText('Trading days (up to 60)')).toHaveValue(20)
+    await press('Start replay')
+    await waitFor(() =>
+      expect(api.startTest).toHaveBeenCalledWith({
+        setup_ids: [7],
+        days: 20,
+        symbols: [],
+        worse_pct: 0.05,
+        replay: true,
+        last_day: null,
       })
     )
   })

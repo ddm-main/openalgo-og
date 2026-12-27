@@ -192,8 +192,9 @@ def report_message(report: dict[str, Any], now: datetime | None = None) -> Alert
 def setup_trade_message(trade: dict[str, Any], now: datetime | None = None) -> AlertMessage:
     """A running setup's trade as an alert: what it did, why, and for how much."""
     mode = "Live" if trade.get("mode") == "live" else "Sandbox"
+    done = "made bigger" if trade.get("more") else "opened" if trade.get("opened") else "closed"
     return AlertMessage(
-        title=f"{mode}: trade {'opened' if trade.get('opened') else 'closed'}",
+        title=f"{mode}: trade {done}",
         lines=(
             f"Setup: {trade.get('setup') or 'Trade setups'}",
             str(trade.get("text") or ""),

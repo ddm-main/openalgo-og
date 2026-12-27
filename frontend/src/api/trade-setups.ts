@@ -114,7 +114,11 @@ export interface TestTrade {
   side: 'buy' | 'sell'
   /** Epoch seconds. */
   entry_time: number
+  /** The average, once more was bought. */
   entry_price: number
+  /** The first buy's own price, and each one after it. Missing in older tests. */
+  first_price?: number
+  more?: { time: number; price: number; quantity: number }[]
   /** Missing in tests run before reasons were kept. */
   why?: string
   /** Which setup traded it, in the figures of all setups together. */
@@ -126,6 +130,8 @@ export interface TestTrade {
   gross: number
   charges: number
   net: number
+  /** An intraday trade bought again for delivery, to be held for days. */
+  kept?: boolean
 }
 
 interface Brief {
@@ -229,6 +235,7 @@ export interface TestList {
   most_setups: number
   most_symbols: number
   most_replay_days: number
+  most_replay_swing_days: number
   fewest_compared_days: number
 }
 
@@ -245,7 +252,7 @@ export interface TestRequest {
   last_day?: string | null
 }
 
-/** One day's 1-minute candles, a column for each figure. */
+/** One day's 1-minute candles, or a swing test's daily ones, a column for each figure. */
 export interface DayPrices {
   /** Epoch seconds of each candle's start. */
   time: number[]
@@ -266,6 +273,13 @@ export type ReplayEvent = { time: number; setup?: string } & (
       price: number
       quantity: number
       why: string
+    }
+  | {
+      kind: 'more'
+      symbol: string
+      side: 'buy' | 'sell'
+      price: number
+      quantity: number
     }
   | {
       kind: 'part' | 'closed'

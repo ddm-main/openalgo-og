@@ -10,7 +10,7 @@ import pytest
 from desk_world import USER, World, plain, start, trades
 
 from services.stock_filter.clock import IST
-from services.trade_desk import signals
+from services.trade_desk import carrying, signals
 from services.trade_desk.market import Instrument, Price
 from services.trade_setups import past_candles, rules, simulate
 from services.trade_setups.rules import Candles
@@ -62,20 +62,40 @@ def setup_for(name: str) -> dict[str, Any]:
     return parse_setup(setup, "stock")
 
 
-@pytest.mark.parametrize("name", ["average_cross", "opening_range"])
+@pytest.mark.parametrize(
+    ("name", "extra", "first_seed", "keep_at"),
+    [
+        ("average_cross", "none", SEED, "15:00"),
+        ("average_cross", "add", SEED, "15:00"),
+        ("opening_range", "none", SEED, "15:00"),
+        ("opening_range", "add", SEED, "15:00"),
+        # Prices in which a trade has earned it when it is decided.
+        ("average_cross", "keep", 12, "14:00"),
+        ("opening_range", "keep", 7, "12:00"),
+    ],
+)
 def test_a_running_setup_makes_the_trades_of_its_past_test(
-    world: World, monkeypatch: pytest.MonkeyPatch, name: str
+    world: World,
+    monkeypatch: pytest.MonkeyPatch,
+    name: str,
+    extra: str,
+    first_seed: int,
+    keep_at: str,
 ) -> None:
     days = [day for back in range(14, -1, -1) if (day := LAST - timedelta(days=back)).weekday() < 5]
-    small = {symbol: random_walk(seed, days) for seed, symbol in enumerate(SYMBOLS, SEED)}
+    small = {symbol: random_walk(seed, days) for seed, symbol in enumerate(SYMBOLS, first_seed)}
     large = {symbol: rules.larger(candles, 5)[0] for symbol, candles in small.items()}
     setup = setup_for(name)
+    setup["exits"]["add"].update(on=extra == "add", after=0.5)
+    setup["exits"]["keep"].update(on=extra == "keep", at=keep_at, most=1)
+    monkeypatch.setattr(carrying, "daily_up", lambda *_args: True)
     number = (LAST - date(1970, 1, 1)).days
     walk = simulate.Walk(
         setup,
         {symbol: simulate.for_days(setup, candles, {number}) for symbol, candles in small.items()},
         lambda _action, _value: 1.0,
         0,
+        delivery=simulate.Delivery(lambda *_args: 1.0, lambda *_args: True, lambda *_args: None),
     )
     walk.day(number, [simulate.Watched(symbol, "both", 0) for symbol in SYMBOLS])
 
@@ -111,11 +131,23 @@ def test_a_running_setup_makes_the_trades_of_its_past_test(
             int(t["opened_at"].replace(tzinfo=IST).timestamp()) // 300,
         ): t
         for t in trades()
+        if t["status"] == "closed"
     }
     assert len(tested) >= 3
     assert tested.keys() == ran.keys()
+    assert any(trade["more"] for trade in tested.values()) is (extra == "add")
+    kept = {symbol: found.trade for symbol, found in walk.kept.items()}
+    carried = {row["symbol"]: row for row in trades() if row["product"] == "CNC"}
+    carried = {symbol: row for symbol, row in carried.items() if row["status"] == "open"}
+    assert carried.keys() == kept.keys()
+    assert bool(kept) is (extra == "keep")
+    for symbol, held in kept.items():
+        assert carried[symbol]["quantity"] == held.quantity
+        # The engine buys a few seconds after it has sold.
+        assert carried[symbol]["entry_price"] == pytest.approx(held.risk.entry_price, rel=0.003)
     for key, trade in tested.items():
         assert ran[key]["entry_price"] == pytest.approx(trade["entry_price"], abs=0.01)
+        assert ran[key]["quantity"] == trade["quantity"]
         assert ran[key]["exit_reason"] == trade["exits"][-1]["reason"]
         closed = ran[key]["closed_at"].replace(tzinfo=IST).timestamp()
         assert 0 <= closed - trade["exits"][-1]["time"] < 120

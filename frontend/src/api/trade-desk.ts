@@ -51,6 +51,10 @@ export interface DeskTrade {
   risked: number | null
   /** Why the trade was opened, or empty. */
   why: string
+  /** How many times more was bought. */
+  added: number
+  /** An intraday trade bought again for delivery, to be held for days. */
+  kept: boolean
   stop: number | null
   target: number | null
   money: number

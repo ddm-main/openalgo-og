@@ -73,6 +73,12 @@ def entry_is_over(option: Mapping[str, Any], expiry: date, now: datetime) -> boo
     return expiry == now.date() and minute > minutes_of(option["last_entry_expiry"])
 
 
+def may_buy_now(symbol: str, option: Mapping[str, Any], now: datetime) -> bool:
+    """Whether more of an option may be bought: not after the last entry time of its expiry day."""
+    expires_today = symbol.startswith(f"{option['index']}{now.strftime('%d%b%y').upper()}")
+    return not (expires_today and entry_is_over(option, now.date(), now))
+
+
 def _code(value: float) -> str:
     return f"{value:g}" if value % 1 else str(int(value))
 

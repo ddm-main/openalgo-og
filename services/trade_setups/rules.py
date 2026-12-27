@@ -374,20 +374,35 @@ def confirms(rule: Mapping[str, Any], candles: Candles) -> tuple[Flags, Flags]:
     return signal.up[finished] & known, signal.down[finished] & known
 
 
-def entries(entry: Mapping[str, Any], candles: Candles) -> tuple[Flags, Flags]:
-    """The candles at whose close the setup says buy, and those where it says sell."""
+@dataclass(frozen=True, slots=True)
+class Entries:
+    """Where a setup says buy or sell, and where its entry rules still agree with one."""
+
+    buy: Flags
+    sell: Flags
+    still_buy: Flags
+    still_sell: Flags
+
+
+def entries(entry: Mapping[str, Any], candles: Candles) -> Entries:
+    """What a setup's entry rules say at each candle's close."""
     if not len(candles):
         nothing = np.zeros(0, dtype=bool)
-        return nothing, nothing
+        return Entries(nothing, nothing, nothing, nothing)
     trigger = judge(entry["trigger"], candles)
     votes = [confirms(rule, candles) for rule in entry["confirmations"]]
     needed = entry["needed"] or len(votes)
     buy, sell = trigger.turns_up.copy(), trigger.turns_down.copy()
+    still_buy, still_sell = trigger.up.copy(), trigger.down.copy()
     if votes:
-        buy &= np.sum([up for up, _down in votes], axis=0) >= needed
-        sell &= np.sum([down for _up, down in votes], axis=0) >= needed
+        enough_up = np.sum([up for up, _down in votes], axis=0) >= needed
+        enough_down = np.sum([down for _up, down in votes], axis=0) >= needed
+        buy &= enough_up
+        sell &= enough_down
+        still_buy &= enough_up
+        still_sell &= enough_down
     if entry["direction"] == "buy":
         sell[:] = False
     elif entry["direction"] == "sell":
         buy[:] = False
-    return buy, sell
+    return Entries(buy, sell, still_buy, still_sell)

@@ -25,6 +25,7 @@ from services.strategy_module.order_dispatch import resolve_session
 from services.trade_desk import book, checks, schedule, settings
 from services.trade_desk.closing import levels_make_sense, risk_of
 from services.trade_desk.context import judged, open_gain
+from services.trade_setups.keeping import is_kept
 from services.trade_setups.saved import setups_of
 from services.trade_setups.settings import FORMS, SetupError, complete, parse_setup
 from utils.logging import get_logger
@@ -88,6 +89,8 @@ def _trade_reply(row: Mapping[str, Any]) -> dict[str, Any]:
         else _money(row["entry_price"] * row["quantity"]),
         "risked": None if risked is None else _money(risked),
         "why": row["state"].get("why", ""),
+        "added": (row["state"].get("buys") or {}).get("added", 0),
+        "kept": is_kept(row["config"]),
         "stop": risk.get("stop_price"),
         "target": risk.get("target_price"),
         "money": _money(row["gross"] - row["charges"] + open_gain(row)),

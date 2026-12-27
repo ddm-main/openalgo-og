@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from datetime import datetime, timedelta
+from datetime import datetime
 from typing import Any
 
 from database import trade_desk_db as store
@@ -11,19 +11,15 @@ from services.risk import Side
 from services.stock_filter import scan
 from services.stock_filter.clock import stored
 from services.strategy_module.order_dispatch import resolve_session
-from services.trade_desk import book, settings
+from services.trade_desk import book, carrying, settings
 from services.trade_desk.context import judged
-from services.trade_setups import past_candles, rules
+from services.trade_setups import past_candles
 from utils.logging import get_logger
-from utils.trading_calendar import prev_trading_day
 
 logger = get_logger(__name__)
 
-#: The daily Supertrend the review looks at.
-SUPERTREND = (10, 3.0)
 #: Positions looked at. A broker gives about one stock's candles a second.
 MOST = 60
-_BACK_DAYS = 200
 _STOCK_EXCHANGES = ("NSE", "BSE")
 
 
@@ -51,17 +47,6 @@ def _positions(mode: str, api_key: str) -> list[dict[str, Any]] | None:
         holdings = holdings.get("holdings") or []
     rows = [*(positions.get("data") or []), *({"product": "CNC", **row} for row in holdings)]
     return [row for row in rows if float(row.get("quantity") or 0) != 0]
-
-
-def _daily_up(symbol: str, exchange: str, now: datetime, api_key: str) -> bool | None:
-    """Whether a stock's daily Supertrend is up, or None when it is not known."""
-    last = prev_trading_day(now.date())
-    candles = past_candles.load(
-        (exchange, symbol, past_candles.WHOLE_DAY), last - timedelta(days=_BACK_DAYS), last, api_key
-    )
-    if candles is None or len(candles) < SUPERTREND[0] * 3:
-        return None
-    return bool(rules.supertrend(candles, *SUPERTREND)[1][-1])
 
 
 def _own_exit(trade: Mapping[str, Any], price: float | None, now: datetime) -> str | None:
@@ -110,7 +95,7 @@ class _Review:
         reason = None if own is None else _own_exit(own, judged_price, self.now)
         advice = "exit" if reason else "keep"
         if reason is None and exchange in _STOCK_EXCHANGES:
-            up = _daily_up(symbol, exchange, self.now, self.api_key)
+            up = carrying.daily_up(symbol, exchange, self.now, self.api_key)
             if up is None:
                 advice, reason = "unknown", "Its daily prices could not be read."
             elif up != (quantity > 0):

@@ -14,6 +14,7 @@ from services.trade_desk import book, market, orders
 from services.trade_desk.context import Context, Row, account_of, direction, judged
 from services.trade_desk.orders import Order, Outcome
 from services.trade_setups import manage
+from services.trade_setups.keeping import is_kept
 from services.trade_setups.manage import ExitReason
 from services.trade_setups.settings import minutes_of
 from utils.logging import get_logger
@@ -35,6 +36,10 @@ _POSITION_SETTLES = 60
 _OPTION_STOP_ROOM_PCT = 10
 
 
+#: The orders that make a trade bigger: the one that opens it, and any that buy more.
+_BUYS = ("entry", "add")
+
+
 def _other(action: str) -> str:
     return "SELL" if action == "BUY" else "BUY"
 
@@ -52,16 +57,21 @@ def words_for(reason: str) -> str:
         "by_hand": "you closed it",
         "elsewhere": "it was closed outside this setup",
         "review": "the morning review said to exit",
+        "kept": "it is winning and is bought again to keep for swing",
+        "daily_trend": "the daily Supertrend turned down",
     }.get(reason, reason)
 
 
 def risk_of(row: Mapping[str, Any]) -> float | None:
-    """What the whole trade loses at its first stop loss, before charges, when that is known."""
+    """What the whole trade loses at its first stop loss, or the one set when more was bought."""
     if row["entry_price"] is None or row["first_stop"] is None:
         return None
     if judged(row) != (row["symbol"], row["exchange"]):
         # An index level does not say what the option would then cost.
         return None
+    buys = row["state"].get("buys")
+    if buys and buys["added"]:
+        return float(buys["risk"])
     lost = (row["entry_price"] - row["first_stop"]) * row["quantity"] * direction(row)
     return float(max(lost, 0.0))
 
@@ -117,9 +127,50 @@ def opened(ctx: Context, row: Row, quantity: int, average: float | None) -> None
     ctx.tell(row["run_id"], opened_words(row), opened=True)
 
 
+def grew(ctx: Context, row: Row, quantity: int, average: float | None) -> None:
+    """More of an open trade was filled: one average price and one stop loss for all of it."""
+    trade, levels = ctx.trade(row)
+    paid = average or row["last_price"] or row["entry_price"]
+    own = judged(row) == (row["symbol"], row["exchange"])
+    seen = ctx.prices.get(judged(row))
+    price = paid if own else (seen.last if seen is not None else trade.risk.entry_price)
+    manage.add(trade, price, quantity)
+    held = row["held"] + quantity
+    ctx.change(
+        row,
+        quantity=row["quantity"] + quantity,
+        held=held,
+        entry_price=(row["entry_price"] * row["held"] + paid * quantity) / held,
+        last_price=paid,
+        charges=row["charges"]
+        + market.charge(
+            (row["symbol"], row["exchange"]), row["product"], row["action"], paid * quantity
+        ),
+        note="",
+    )
+    ctx.keep(row, trade, levels)
+    ctx.tell(row["run_id"], _grew_words(row, quantity, paid), more=True)
+
+
+def _grew_words(row: Mapping[str, Any], quantity: int, paid: float) -> str:
+    done = "Bought" if row["action"] == "BUY" else "Sold"
+    follows, stop = judged(row), row["state"]["risk"]["stop_price"]
+    on = "" if follows == (row["symbol"], row["exchange"]) else f" on {follows[0]}"
+    at_risk = risk_of(row)
+    risked = "" if at_risk is None else f", {indian_grouped(round(at_risk))} rupees at risk"
+    return (
+        f"{done} {quantity} more {row['symbol']} at {paid:.2f} "
+        f"({indian_grouped(round(paid * quantity))} rupees) because the trade is winning and its "
+        f"entry rules still agree. Now {row['held']} at an average of {row['entry_price']:.2f}. "
+        f"Stop loss {stop:.2f}{on}{risked}."
+    )
+
+
 def never_opened(ctx: Context, row: Row, words: str) -> None:
     """The entry did not fill, so it does not count towards the day."""
-    state = trade_undone(ctx.day(row["run_id"]), row["signal_symbol"])
+    state = ctx.day(row["run_id"])
+    if not is_kept(row["config"]):
+        state = trade_undone(state, row["signal_symbol"])
     values = {"status": "missed", "note": words[:500], "closed_at": ctx.at, "held": 0}
     _end(ctx, row, state, values)
     ctx.say(row["run_id"], f"Did not open {row['symbol']}: {words}")
@@ -144,22 +195,39 @@ def reduced(ctx: Context, row: Row, quantity: int, price: float, reason: str) ->
     )
     held = row["held"] - quantity
     done = f"Closed {quantity} {row['symbol']} at {price:.2f} because {words_for(reason)}."
-    if held > 0:
+    buying = held == 0 and _add_is_out(row)
+    if held > 0 or buying:
         trade, levels = ctx.trade(row)
         trade.quantity = held
         ctx.change(row, held=held, gross=gross, charges=charges, last_price=price)
         ctx.keep(row, trade, levels)
-        ctx.tell(row["run_id"], done, opened=False)
+        if buying:
+            # What that order still buys has to be closed too, so the trade does not end yet.
+            ctx.mark(row, "closing", reason)
+        ctx.tell(row["run_id"], done)
         return
-    run_id, net = row["run_id"], gross - charges
-    state = trade_closed(
-        ctx.day(run_id),
-        ctx.limits(run_id),
-        row["signal_symbol"],
-        net,
-        reason in manage.STOP_EXITS,
-        ctx.clock(row),
-    )
+    row.update(gross=gross, charges=charges, last_price=price)
+    _finish(ctx, row, reason, done)
+
+
+def _add_is_out(row: Row) -> bool:
+    out = store.orders_of([row["id"]], "sending", "working", "unknown")
+    return any(order["kind"] == "add" for order in out)
+
+
+def _finish(ctx: Context, row: Row, reason: str, done: str) -> None:
+    """Nothing of a trade is left: end it and count it towards the day."""
+    run_id, net = row["run_id"], row["gross"] - row["charges"]
+    state = ctx.day(run_id)
+    if not is_kept(row["config"]):
+        state = trade_closed(
+            state,
+            ctx.limits(run_id),
+            row["signal_symbol"],
+            net,
+            reason in manage.STOP_EXITS,
+            ctx.clock(row),
+        )
     _end(
         ctx,
         row,
@@ -167,29 +235,39 @@ def reduced(ctx: Context, row: Row, quantity: int, price: float, reason: str) ->
         {
             "status": "closed",
             "held": 0,
-            "gross": gross,
-            "charges": charges,
-            "last_price": price,
+            "gross": row["gross"],
+            "charges": row["charges"],
+            "last_price": row["last_price"],
             "exit_reason": reason,
             "closed_at": ctx.at,
             "close_asked": False,
         },
     )
     ended = f"made {net:.2f}" if net >= 0 else f"lost {-net:.2f}"
-    ctx.tell(run_id, f"{done} It {ended} rupees after charges.", opened=False)
+    ctx.tell(run_id, f"{done} It {ended} rupees after charges.")
+
+
+def not_grown(ctx: Context, row: Row, why: str) -> None:
+    """An order to buy more did not fill. The trade carries on, or ends if the rest has closed."""
+    ctx.say(row["run_id"], f"Did not buy more {row['symbol']}: {why}")
+    if row["held"] == 0:
+        _finish(ctx, row, row["state"]["closing"], f"{row['symbol']} is closed.")
 
 
 # --- Orders that are out -----------------------------------------------------------
 
 
-def _settle_entry(ctx: Context, row: Row, order: Row, outcome: Outcome) -> None:
+def _settle_buy(ctx: Context, row: Row, order: Row, outcome: Outcome) -> None:
+    """An order that opens a trade, or buys more of one."""
     if outcome.status != "working":
+        filled, missed = (grew, not_grown) if order["kind"] == "add" else (opened, never_opened)
         if outcome.filled > 0:
-            opened(ctx, row, outcome.filled, outcome.average)
+            filled(ctx, row, outcome.filled, outcome.average)
         else:
-            never_opened(ctx, row, outcome.problem or "the order was not filled in time.")
+            missed(ctx, row, outcome.problem or "the order was not filled in time.")
         return
     stopping = ctx.runs[row["run_id"]]["status"] != "on" or row["close_asked"]
+    stopping = stopping or bool(row["state"].get("closing"))
     late = order["cancel_at"] is not None and ctx.at >= order["cancel_at"]
     # Part of a limit order is a position without a stop loss, so the rest is not waited for.
     if outcome.filled > 0 or stopping or late:
@@ -237,14 +315,14 @@ def settle(ctx: Context, row: Row, order: Row) -> Outcome | None:
         note=(outcome.problem or order["note"])[:500],
     )
     order["status"] = outcome.status
-    if order["kind"] == "entry":
-        _settle_entry(ctx, row, order, outcome)
+    if order["kind"] in _BUYS:
+        _settle_buy(ctx, row, order, outcome)
     else:
         _settle_exit(ctx, row, order, outcome)
     return outcome
 
 
-def _net(ctx: Context, row: Mapping[str, Any]) -> int | None:
+def net_now(ctx: Context, row: Mapping[str, Any]) -> int | None:
     account = account_of(ctx.runs[row["run_id"]], ctx.api_key)
     held = market.net_held(account.mode, row["product"], ctx.api_key, account.binding)
     return None if held is None else held[row["symbol"], row["exchange"]]
@@ -259,21 +337,25 @@ def look_into(ctx: Context, row: Row, order: Row) -> None:
     age = ctx.seconds_since(order["sent_at"])
     if age < RETRY_EXIT_AFTER or int(age) % RETRY_EXIT_AFTER > 3:  # noqa: PLR2004 - one pass in five
         return
-    net = _net(ctx, row)
+    net = net_now(ctx, row)
     change = None if net is None else (net - ctx.expected_net(row)) * direction(row)
     price = row["last_price"] or order["price"]
-    entry = order["kind"] == "entry"
+    entry = order["kind"] in _BUYS
     if change == (order["quantity"] if entry else -order["quantity"]) and price:
         store.change_order(order["id"], status="filled", filled=order["quantity"], average=price)
         ctx.change(row, status="open")
         if entry:
-            opened(ctx, row, order["quantity"], price)
+            filled = grew if order["kind"] == "add" else opened
+            filled(ctx, row, order["quantity"], price)
         else:
             reduced(ctx, row, order["quantity"], price, order["reason"] or ExitReason.STOP.value)
         return
     if change == 0 and order["pricetype"] == "MARKET":
         store.change_order(order["id"], status="refused")
-        if entry:
+        if order["kind"] == "add":
+            ctx.change(row, status="open")
+            not_grown(ctx, row, "your broker did not carry out the order.")
+        elif entry:
             never_opened(ctx, row, "your broker has no such position.")
         else:
             ctx.change(row, status="open")
@@ -290,14 +372,16 @@ def look_into(ctx: Context, row: Row, order: Row) -> None:
 # --- Sending -------------------------------------------------------------------------
 
 
-def _stop_is_gone(ctx: Context, row: Row) -> bool:
-    """Take the stop order back from the exchange before closing, so both cannot fill."""
+def _nothing_else_out(ctx: Context, row: Row) -> bool:
+    """Take back the stop order, and an order buying more, before closing: neither may fill after."""
     for order in store.orders_of([row["id"]], "working"):
-        if order["kind"] != "stop":
+        if order["kind"] not in ("stop", "add"):
             continue
         orders.cancel(order, account_of(ctx.runs[row["run_id"]], ctx.api_key))
         outcome = settle(ctx, row, order)
         if outcome is None or outcome.status == "working":
+            if order["kind"] == "add":
+                return False
             if ctx.seconds_since(order["sent_at"]) > MOVE_STOP_AFTER:
                 ctx.alert_once(
                     row,
@@ -310,16 +394,24 @@ def _stop_is_gone(ctx: Context, row: Row) -> bool:
 
 def _still_there(ctx: Context, row: Row, quantity: int) -> int | None:
     """How much of a trade the account really holds, or None when it cannot be known."""
-    if row["opened_at"] is not None and ctx.seconds_since(row["opened_at"]) < _POSITION_SETTLES:
+    bought = [
+        order["sent_at"]
+        for order in store.orders_of([row["id"]], "filled", "cancelled")
+        if order["kind"] == "add" and order["filled"] > 0
+    ]
+    latest = max(
+        [*bought, *([row["opened_at"]] if row["opened_at"] is not None else [])], default=None
+    )
+    if latest is not None and ctx.seconds_since(latest) < _POSITION_SETTLES:
         return quantity
-    net = _net(ctx, row)
+    net = net_now(ctx, row)
     if net is None:
         return None
     gone = max(0, (ctx.expected_net(row) - net) * direction(row))
     return max(0, min(quantity, row["held"] - gone))
 
 
-def _refused_lately(row: Row, ctx: Context, kind: str, seconds: int) -> bool:
+def refused_lately(row: Row, ctx: Context, kind: str, seconds: int) -> bool:
     last = [order for order in store.orders_of([row["id"]], "refused") if order["kind"] == kind]
     return bool(last) and ctx.seconds_since(last[-1]["sent_at"]) < seconds
 
@@ -345,7 +437,7 @@ def _closed_elsewhere(ctx: Context, row: Row) -> None:
 
 def send_exit(ctx: Context, row: Row, quantity: int, reason: str) -> bool:
     """Send the order that closes some or all of a trade. True once the broker has it."""
-    if _refused_lately(row, ctx, "exit", RETRY_EXIT_AFTER) or not _stop_is_gone(ctx, row):
+    if refused_lately(row, ctx, "exit", RETRY_EXIT_AFTER) or not _nothing_else_out(ctx, row):
         return False
     there = _still_there(ctx, row, quantity)
     if there == 0:
@@ -390,10 +482,16 @@ def keep_stop_order(ctx: Context, row: Row) -> None:
         worth = trigger * _WORTH_MOVING_PCT / 100
         # Only the trader widens a stop loss, and the old order would close the trade too early.
         widened = moved < -step
-        if widened or (moved > worth and ctx.seconds_since(out[-1]["sent_at"]) > MOVE_STOP_AFTER):
+        # After more was bought, the order at the exchange covers too few.
+        too_few = out[-1]["quantity"] != row["held"]
+        if (
+            too_few
+            or widened
+            or (moved > worth and ctx.seconds_since(out[-1]["sent_at"]) > MOVE_STOP_AFTER)
+        ):
             orders.cancel(out[-1], account)
         return
-    if _refused_lately(row, ctx, "stop", RETRY_STOP_AFTER):
+    if refused_lately(row, ctx, "stop", RETRY_STOP_AFTER):
         return
     option = "option" in row["config"]
     limit = market.to_step(trigger * (1 - _OPTION_STOP_ROOM_PCT / 100), step, up=False)

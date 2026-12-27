@@ -69,6 +69,9 @@ class Reading:
     #: Why the side was signalled, and how strongly it asks to go before others.
     why: str = ""
     strength: float = 0.0
+    #: Whether the entry rules still agree with an open buy, or with an open sell.
+    still_buy: bool = False
+    still_sell: bool = False
 
 
 #: The candle each setup last read for each stock, so one is not acted on twice.
@@ -261,6 +264,8 @@ class _Pass:
             line=_known(prepared.line[-1]),
             why="" if side is None else reasons.why(entry, candles, len(candles) - 1, side),
             strength=simulate.first_strength(entry, prepared, len(candles) - 1),
+            still_buy=bool(prepared.still_buy[-1]),
+            still_sell=bool(prepared.still_sell[-1]),
         )
 
 

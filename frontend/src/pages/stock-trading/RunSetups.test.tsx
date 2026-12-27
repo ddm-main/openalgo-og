@@ -55,6 +55,7 @@ const trade: DeskTrade = {
   amount: 10_000,
   risked: 100,
   why: 'Supertrend turned up',
+  added: 0,
   stop: 99,
   target: 102,
   money: 99,
@@ -177,6 +178,11 @@ describe('RunSetups', () => {
     expect(
       screen.getByText('Opened because Supertrend turned up. ₹10,000.00 used, ₹100.00 at risk')
     ).toBeVisible()
+  })
+
+  it('says when more of a trade was bought', async () => {
+    await open({ open: [{ ...trade, added: 2 }] })
+    expect(screen.getByText(/Bought more 2 times\. ₹10,000\.00 used/)).toBeVisible()
   })
 
   it('saves the money and the most open trades of each section', async () => {

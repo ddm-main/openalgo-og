@@ -12,7 +12,14 @@ from services.trade_setups.simulate import Walk, Watched
 Event = dict[str, Any]
 
 #: What comes first when several things happen in one minute.
-_ORDER = {"watching": 0, "closed": 1, "part": 1, "opened": 2, "skipped": 3, "ended": 4}
+_ORDER = {"watching": 0, "more": 1, "closed": 2, "part": 2, "opened": 3, "skipped": 4, "ended": 5}
+
+
+def _place(event: Event) -> tuple[int, float]:
+    """Where an event goes among a day's: by its time, then by kind."""
+    order: float = _ORDER[event["kind"]]
+    # A trade that opened and closed in one minute is told in that order.
+    return event["time"], order + 1.5 if event.pop("just_opened", False) else order
 
 
 def _midnight(day: int) -> int:
@@ -37,17 +44,19 @@ def _of_trade(trade: Mapping[str, Any]) -> list[Event]:
             **about,
             "time": trade["entry_time"],
             "kind": "opened",
-            "price": trade["entry_price"],
-            "quantity": trade["quantity"],
+            "price": trade["first_price"],
+            "quantity": trade["quantity"] - sum(buy["quantity"] for buy in trade["more"]),
             "why": trade["why"],
         }
     ]
+    events += [{**about, **buy, "kind": "more"} for buy in trade["more"]]
     last = len(trade["exits"]) - 1
     for place, part in enumerate(trade["exits"]):
         closed = place == last
         events.append(
             {
                 **about,
+                "just_opened": part["time"] == trade["entry_time"],
                 "time": part["time"],
                 "kind": "closed" if closed else "part",
                 "price": part["price"],
@@ -86,7 +95,7 @@ def story(
                 for event in own
                 if first <= event["time"] < first + 86_400
             ]
-        events.sort(key=lambda event: (event["time"], _ORDER[event["kind"]]))
+        events.sort(key=_place)
         told.append({"date": date_of(day), "events": events})
     return told
 

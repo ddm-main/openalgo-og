@@ -173,9 +173,13 @@ function OpenActions({ trade }: { trade: DeskTrade }) {
 function Why({ trade }: { trade: DeskTrade }) {
   if (trade.amount === null) return null
   const risked = trade.risked === null ? '' : `, ₹${priceText(trade.risked)} at risk`
+  const bigger = trade.action === 'BUY' ? 'Bought more' : 'Sold more'
+  const added =
+    trade.added === 0 ? '' : `${bigger} ${trade.added === 1 ? 'once' : `${trade.added} times`}. `
   return (
     <span className="text-text-2 block text-xs">
-      {trade.why ? `Opened because ${trade.why}. ` : null}₹{priceText(trade.amount)} used{risked}
+      {trade.why ? `Opened because ${trade.why}. ` : null}
+      {added}₹{priceText(trade.amount)} used{risked}
     </span>
   )
 }
@@ -184,7 +188,8 @@ function stateOf(trade: DeskTrade): string {
   if (trade.note) return trade.note
   if (trade.status === 'check') return 'Needs you'
   if (trade.closing) return 'Closing'
-  return trade.status === 'open' ? 'Open' : 'Order sent'
+  if (trade.status !== 'open') return 'Order sent'
+  return trade.kept ? 'Kept for swing' : 'Open'
 }
 
 export function OpenTrades({ trades }: { trades: DeskTrade[] }) {

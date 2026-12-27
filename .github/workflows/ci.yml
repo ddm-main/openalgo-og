@@ -134,11 +134,15 @@ jobs:
             test/test_whatsapp_pairing_reasons.py \
             test/test_kotak_nse_series.py \
             test/test_stock_filter.py \
+            test/trade_setups/test_adding.py \
+            test/trade_setups/test_keeping.py \
             test/trade_setups/test_trade_rules.py \
             test/trade_setups/test_past_test.py \
             test/trade_setups/test_comparison.py \
             test/trade_setups/test_reasons.py \
             test/test_stock_extra_data.py \
+            test/trade_desk/test_buying_more.py \
+            test/trade_desk/test_kept_for_swing.py \
             test/trade_desk/test_desk.py \
             test/trade_desk/test_kinds.py \
             test/trade_desk/test_routes.py \

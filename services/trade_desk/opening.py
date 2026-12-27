@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
 from copy import deepcopy
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import timedelta
 from typing import Any
 
@@ -92,7 +92,7 @@ def _allowed_now(ctx: Context, want: Want, setup: Mapping[str, Any]) -> None:
         raise Skip(f"the most open {section.name} trades allowed is {section.most_open}.")
 
 
-def _spread_allows(entry: Mapping[str, Any], price: Price) -> None:
+def spread_allows(entry: Mapping[str, Any], price: Price) -> None:
     if not entry["spread_pct"]:
         return
     if price.spread_pct is None:
@@ -156,10 +156,10 @@ def _used(rows: Iterable[Mapping[str, Any]]) -> float:
     )
 
 
-def _free_money(ctx: Context, want: Want, setup: Mapping[str, Any]) -> tuple[float, bool]:
-    """What a new trade may use, and whether the section's money is what limits it."""
-    own = float(setup["quantity"]["capital"]) - _used(ctx.of_run(want.run_id))
-    shared = ctx.section(want.run_id).money - _used(ctx.of_section(want.run_id))
+def free_money(ctx: Context, run_id: int, setup: Mapping[str, Any]) -> tuple[float, bool]:
+    """What a buy may use, and whether the section's money is what limits it."""
+    own = float(setup["quantity"]["capital"]) - _used(ctx.of_run(run_id))
+    shared = ctx.section(run_id).money - _used(ctx.of_section(run_id))
     return min(own, shared), shared < own
 
 
@@ -167,7 +167,7 @@ def _plan(
     ctx: Context, want: Want, setup: Mapping[str, Any], buying: _Buying, price: float
 ) -> Trade:
     clock = book.clock(ctx.runs[want.run_id]["kind"], ctx.now)
-    free, by_section = _free_money(ctx, want, setup)
+    free, by_section = free_money(ctx, want.run_id, setup)
     name = ctx.section(want.run_id).name
     symbol = want.instrument[0]
     if "option" not in setup:
@@ -211,6 +211,28 @@ def _not_against_another(ctx: Context, want: Want, buying: _Buying) -> None:
             raise Skip("another setup holds the other side of it.")
 
 
+def place(ctx: Context, values: Mapping[str, Any], state: Mapping[str, Any], order: Order) -> None:
+    """Save a new trade with its run's counts for the day, then send the order that opens it."""
+    run = ctx.runs[values["run_id"]]
+    trade_id = store.add_trade(values, state)
+    run["state"] = state
+    row = store.get_trade(ctx.user_id, trade_id)
+    if row is None:
+        raise RuntimeError(f"Trade {trade_id} was not saved")
+    ctx.trades.append(row)
+    sent = orders.send(row, order, account_of(run, ctx.api_key), ctx.at)
+    if sent.unknown:
+        ctx.change(row, status="check")
+        ctx.alert_once(
+            row,
+            f"Your broker did not answer the order for {row['symbol']}. OpenAlgo is checking "
+            "whether it went through. Check your broker's positions too.",
+        )
+    elif not sent.ok:
+        never_opened(ctx, row, sent.problem)
+        ctx.alert(run["id"], f"The order for {row['symbol']} was refused: {sent.problem}")
+
+
 def _product(kind: str) -> str:
     return "CNC" if kind == "swing" else "MIS"
 
@@ -221,7 +243,7 @@ def _open(ctx: Context, want: Want) -> None:
     own = store.get_overrides(ctx.user_id, ctx.at.date()).get(want.instrument[0])
     setup = with_override(setup, own if run["kind"] != "option" else None)
     buying = _choose(ctx, want, setup)
-    _spread_allows(setup["entry"], buying.price)
+    spread_allows(setup["entry"], buying.price)
     _not_against_another(ctx, want, buying)
     blank, price = _entry_order(ctx, want, setup["entry"], buying)
     trade = _plan(ctx, want, setup, buying, price)
@@ -245,32 +267,8 @@ def _open(ctx: Context, want: Want) -> None:
         "state": {**book.trade_to_dict(trade, want.levels), "why": want.why},
         "created_at": ctx.at,
     }
-    trade_id = store.add_trade(values, state)
-    run["state"] = state
-    row = store.get_trade(ctx.user_id, trade_id)
-    if row is None:
-        raise RuntimeError(f"Trade {trade_id} was not saved")
-    ctx.trades.append(row)
-    order = Order(
-        blank.kind,
-        blank.action,
-        trade.quantity,
-        blank.reason,
-        blank.pricetype,
-        blank.price,
-        cancel_at=blank.cancel_at,
-    )
-    sent = orders.send(row, order, account_of(run, ctx.api_key), ctx.at)
-    if sent.unknown:
-        ctx.change(row, status="check")
-        ctx.alert_once(
-            row,
-            f"Your broker did not answer the order for {row['symbol']}. OpenAlgo is checking "
-            "whether it went through. Check your broker's positions too.",
-        )
-    elif not sent.ok:
-        never_opened(ctx, row, sent.problem)
-        ctx.alert(run["id"], f"The order for {row['symbol']} was refused: {sent.problem}")
+    order = replace(blank, quantity=trade.quantity)
+    place(ctx, values, state, order)
 
 
 def take(ctx: Context, want: Want) -> None:

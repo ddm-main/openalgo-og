@@ -14,6 +14,7 @@ from enum import StrEnum
 from typing import Any
 
 from services.risk import BreachReason, PositionRisk, Side, TrailMode, evaluate_position
+from services.risk.adding import after_adding, has_gained
 from services.risk.day_limits import DayLimits
 from services.risk.trade_exits import stop_to_entry, tighter_stop, time_limit_reached
 
@@ -35,6 +36,8 @@ class ExitReason(StrEnum):
     BY_HAND = "by_hand"
     ELSEWHERE = "elsewhere"
     REVIEW = "review"
+    KEPT = "kept"
+    DAILY_TREND = "daily_trend"
 
 
 #: The exits a "stop losses hit" limit counts, when they lose money.
@@ -64,6 +67,22 @@ class Exit:
     reason: ExitReason
 
 
+@dataclass(frozen=True, slots=True)
+class Buys:
+    """How a trade was built up: what buying more of it is judged by. The same for a trade sold short."""
+
+    #: The first quantity, and how far from its price the first stop loss was.
+    first: int
+    distance: float
+    #: The price of the latest buy, and the quantity of all of them.
+    latest: float
+    total: int
+    #: What all of it would lose at the stop loss it had after the latest buy, before charges.
+    risk: float
+    #: How many times more was bought.
+    added: int = 0
+
+
 @dataclass(slots=True)
 class Trade:
     """A trade being managed. ``quantity`` is what is still open."""
@@ -74,6 +93,8 @@ class Trade:
     opened_at: float
     #: Partial exits still to come: the price, and how many to close there.
     parts: list[tuple[float, int]] = field(default_factory=list)
+    #: None for a trade opened before OpenAlgo could buy more of one.
+    buys: Buys | None = None
 
     @property
     def is_long(self) -> bool:
@@ -183,6 +204,7 @@ def _made(  # noqa: PLR0913 - a trade is these facts and the setup
         quantity=quantity,
         opened_at=now,
         parts=_parts(exits["partial"], side, price, quantity, lot),
+        buys=Buys(quantity, abs(price - stop), price, quantity, abs(price - stop) * quantity),
     )
 
 
@@ -227,6 +249,18 @@ def open_lots(  # noqa: PLR0913 - a trade is these facts and the setup
     return _made(setup, symbol, side, price, now, stop, lots * lot, lot)
 
 
+def open_kept(
+    setup: Values, symbol: str, price: float, now: float, quantity: int
+) -> Trade | NoTrade:
+    """A trade bought again for delivery: the quantity it had, with the wider stop loss."""
+    stop = stop_price(setup["exits"]["stop"], Side.BUY, price, Levels())
+    if stop is None:
+        return NoTrade.NO_STOP
+    if quantity < 1:
+        return NoTrade.TOO_SMALL
+    return _made(setup, symbol, Side.BUY, price, now, stop, quantity)
+
+
 def at_fill(  # noqa: PLR0913 - what was planned, what was filled, and the setup
     setup: Values,
     planned: Trade,
@@ -246,6 +280,52 @@ def at_fill(  # noqa: PLR0913 - what was planned, what was filled, and the setup
     if stop is None:
         stop = planned.stop if planned.stop is not None else price
     return _made(setup, planned.symbol, side, price, now, stop, quantity, lot)
+
+
+def may_add(trade: Trade, price: float, exits: Values) -> bool:
+    """Whether a trade has gained enough at a price to buy more of it.
+
+    Not once part of it has closed, because buying back what was just sold
+    only pays charges twice.
+    """
+    add, buys = exits.get("add"), trade.buys
+    if add is None or not add["on"] or buys is None or trade.quantity != buys.total:
+        return False
+    return buys.added < add["times"] and has_gained(
+        trade.risk, buys.latest, price, add["after"] * buys.distance
+    )
+
+
+def shares_to_add(setup: Values, trade: Trade, price: float, free_money: float) -> int:
+    """How many more shares to buy: a share of the first quantity, within the money allowed."""
+    if trade.buys is None:
+        return 0
+    sizing = setup["quantity"]
+    in_one = sizing["capital"] * sizing["most_in_one_pct"] / 100
+    room = min(in_one - trade.risk.entry_price * trade.quantity, free_money)
+    wanted = trade.buys.first * setup["exits"]["add"]["share_pct"] / 100
+    return max(0, math.floor(min(wanted, room / price) + 1e-9))
+
+
+def lots_to_add(setup: Values, lot: int, price: float, free_money: float) -> int:
+    """How many more of an option to buy, or none when the money left does not cover them."""
+    quantity = int(setup["exits"]["add"]["lots"]) * lot
+    return quantity if quantity * price <= free_money else 0
+
+
+def add(trade: Trade, price: float, quantity: int) -> None:
+    """More of a trade was filled: one average price and one stop loss for all of it."""
+    buys = trade.buys
+    if buys is None:
+        raise ValueError("This trade does not know how it was built up")
+    trade.risk = after_adding(
+        trade.risk, trade.quantity, price, quantity, buys.distance, buys.first * buys.distance
+    )
+    trade.quantity += quantity
+    lost = 0.0 if trade.stop is None else -trade.gain_at(trade.stop) * trade.quantity
+    trade.buys = replace(
+        buys, latest=price, total=buys.total + quantity, risk=max(0.0, lost), added=buys.added + 1
+    )
 
 
 def _move_stop_to_entry(trade: Trade, extra: float) -> None:

@@ -1,7 +1,13 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Rewind } from 'lucide-react'
 import { useState } from 'react'
-import { type PastTest, setupsKey, TESTS_KEY, tradeSetupsApi } from '@/api/trade-setups'
+import {
+  type PastTest,
+  type SetupKind,
+  setupsKey,
+  TESTS_KEY,
+  tradeSetupsApi,
+} from '@/api/trade-setups'
 import { BAND_BUTTON } from '@/components/books-a/bookStyles'
 import { DayPlayer } from '@/components/day-replay/DayPlayer'
 import { Loading, Problem, Section } from '@/components/stock-trading/Section'
@@ -68,6 +74,7 @@ function Replay({ test }: { test: PastTest }) {
   const setup = results[at]
   const days = setup?.replay?.map((told) => told.date) ?? []
   const chosen = day !== null && days.includes(day) ? day : days[0]
+  const byDay = test.request.kind === 'swing'
   return (
     <>
       <Section
@@ -101,7 +108,12 @@ function Replay({ test }: { test: PastTest }) {
                 onValueChange={(value) => setShown(Number(value))}
               />
             ) : null}
-            {days.length > 1 ? (
+            {byDay ? (
+              <span className="text-sm">
+                {dayText.format(new Date(days[0]))} to{' '}
+                {dayText.format(new Date(days[days.length - 1]))}
+              </span>
+            ) : days.length > 1 ? (
               <Segmented
                 aria-label="Day to play"
                 className="inline-flex max-w-full overflow-x-auto"
@@ -123,7 +135,7 @@ function Replay({ test }: { test: PastTest }) {
           // Another day or setup starts at the opening again.
           key={`${test.id}-${at}-${chosen}`}
           testId={test.id}
-          day={chosen}
+          line={{ days: byDay ? days : [chosen], byDay }}
           result={setup}
           limits={result.account}
         />
@@ -142,9 +154,12 @@ function Replay({ test }: { test: PastTest }) {
 
 export default function DayReplay() {
   const [chosenId, setChosenId] = useState<number | null>(null)
+  const [kind, setKind] = useState<SetupKind>('stock')
   const setups = useQuery({
-    queryKey: setupsKey('stock'),
-    queryFn: () => tradeSetupsApi.setups('stock'),
+    queryKey: setupsKey(kind),
+    queryFn: () => tradeSetupsApi.setups(kind),
+    // The page stays as it is while the other kind loads.
+    placeholderData: keepPreviousData,
   })
   const tests = useQuery({
     queryKey: TESTS_KEY,
@@ -192,8 +207,11 @@ export default function DayReplay() {
         </div>
       ) : null}
       <NewTest
+        // The other kind starts a form of its own, once its setups are here.
+        key={setups.data.setups[0].id}
         replay
-        kind="stock"
+        kind={kind}
+        onKind={setKind}
         setups={setups.data.setups}
         limits={tests.data}
         running={running !== undefined}

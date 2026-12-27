@@ -30,18 +30,29 @@ import { cn } from '@/lib/utils'
 import {
   type Account,
   accountAt,
-  clockAt,
-  DAY_MINUTES,
   eventsBy,
+  eventsOf,
   type HeldTrade,
-  minutesToNext,
+  momentAt,
+  stepsIn,
+  stepsToNext,
+  type Timeline,
+  tradesOf,
 } from './playback'
 import { ReplayChart } from './ReplayChart'
 
-/** Market seconds played each second. */
+/** Market seconds played each second, or days. */
 const SPEEDS = ['1', '10', '60', '300']
+const DAY_SPEEDS = ['1', '2', '5']
 
 const clockText = (seconds: number): string => timeText(new Date(seconds * 1000).toISOString())
+
+const dateText = new Intl.DateTimeFormat('en-IN', {
+  day: 'numeric',
+  month: 'short',
+  timeZone: 'Asia/Kolkata',
+})
+const dayText = (seconds: number): string => dateText.format(new Date(seconds * 1000))
 
 const sideText = (side: 'buy' | 'sell'): string => (side === 'buy' ? 'Buy' : 'Sell')
 
@@ -54,6 +65,11 @@ function wordsFor(event: ReplayEvent): { what: string; why: string } {
       return {
         what: `${sideText(event.side)} ${event.quantity} at ${priceText(event.price)}`,
         why: `${event.why}. ${rupees.format(event.price * event.quantity)} used`,
+      }
+    case 'more':
+      return {
+        what: `${sideText(event.side)} ${event.quantity} more at ${priceText(event.price)}`,
+        why: `The trade is winning and its entry rules still agree. ${rupees.format(event.price * event.quantity)} used`,
       }
     case 'part':
     case 'closed': {
@@ -69,6 +85,12 @@ function wordsFor(event: ReplayEvent): { what: string; why: string } {
       }
     }
     case 'skipped':
+      if (event.reason === 'no_money_to_add') {
+        return {
+          what: 'Nothing more bought',
+          why: 'The trade is winning, but the money you allow leaves no room',
+        }
+      }
       return {
         what: `${sideText(event.side)} signal not traded`,
         why: `${MISSED[event.reason] ?? event.reason}. The signal: ${event.why || 'none kept'}`,
@@ -78,7 +100,7 @@ function wordsFor(event: ReplayEvent): { what: string; why: string } {
   }
 }
 
-function Decisions({ events }: { events: ReplayEvent[] }) {
+function Decisions({ events, byDay }: { events: ReplayEvent[]; byDay: boolean }) {
   if (events.length === 0) {
     return <p className={cn('text-text-2 py-3 text-sm', INSET)}>Nothing has happened yet.</p>
   }
@@ -89,7 +111,7 @@ function Decisions({ events }: { events: ReplayEvent[] }) {
       <Table className={BOOK_TABLE} aria-label="Decisions">
         <TableHeader>
           <TableRow>
-            <TableHead>Time</TableHead>
+            <TableHead>{byDay ? 'Day' : 'Time'}</TableHead>
             <TableHead>Stock</TableHead>
             <TableHead>Decision</TableHead>
             <TableHead>Reason</TableHead>
@@ -101,7 +123,7 @@ function Decisions({ events }: { events: ReplayEvent[] }) {
             return (
               <TableRow key={id}>
                 <TableCell className="font-mono whitespace-nowrap">
-                  {clockText(event.time)}
+                  {byDay ? dayText(event.time) : clockText(event.time)}
                 </TableCell>
                 <TableCell className="font-medium">
                   {'symbol' in event ? event.symbol : null}
@@ -137,12 +159,12 @@ function OpenNow({ held }: { held: HeldTrade[] }) {
         </TableRow>
       </TableHeader>
       <TableBody>
-        {held.map(({ trade, quantity, price, gain }) => (
+        {held.map(({ trade, quantity, average, price, gain }) => (
           <TableRow key={`${trade.setup ?? ''}-${trade.symbol}-${trade.entry_time}`}>
             <TableCell className="font-medium">{trade.symbol}</TableCell>
             <TableCell>{sideText(trade.side)}</TableCell>
             <TableCell className="text-right font-mono">{quantity}</TableCell>
-            <TableCell className="text-right font-mono">{priceText(trade.entry_price)}</TableCell>
+            <TableCell className="text-right font-mono">{priceText(average)}</TableCell>
             <TableCell className="text-right font-mono">
               {price === null ? MISSING : priceText(price)}
             </TableCell>
@@ -187,43 +209,45 @@ function Signed({ value }: { value: number | null }) {
   return value === null ? MISSING : <span className={signTone(value)}>{rupees.format(value)}</span>
 }
 
-/** Plays one tested day back, a minute at a time. */
+/** Plays a tested day back a minute at a time, or a swing test a day at a time. */
 export function DayPlayer({
   testId,
-  day,
+  line,
   result,
   limits,
 }: {
   testId: number
-  day: string
+  line: Timeline
   result: SetupResult
   limits: NonNullable<TestResult['account']>
 }) {
-  const [minutes, setMinutes] = useState(0)
+  const { byDay } = line
+  const [steps, setSteps] = useState(0)
   const [playing, setPlaying] = useState(false)
-  const [speed, setSpeed] = useState('60')
+  const [speed, setSpeed] = useState(byDay ? '1' : '60')
   const [picked, setPicked] = useState<string | null>(null)
 
-  const opens = clockAt(day, 0)
-  const events = result.replay?.find((told) => told.date === day)?.events ?? []
-  const trades = result.trades.filter(
-    (trade) => trade.entry_time >= opens && trade.entry_time < opens + 86_400
-  )
+  const all = stepsIn(line)
+  const lastDay = line.days[line.days.length - 1]
+  const events = eventsOf(result, line)
+  const trades = tradesOf(result.trades, line)
   const watched = [
     ...new Set(events.flatMap((event) => (event.kind === 'watching' ? event.symbols : []))),
   ]
-  const over = minutes >= DAY_MINUTES
-  const clock = clockAt(day, minutes)
+  const over = steps >= all
+  const clock = momentAt(line, steps)
+  // A day is over at its close, before the next one begins.
+  const clockShown = byDay ? dayText(steps === 0 ? clock : clock - 86_400) : clockText(clock)
   const seen = eventsBy(events, clock)
 
   useEffect(() => {
     if (!playing || over) return
     const timer = setInterval(
-      () => setMinutes((shown) => Math.min(DAY_MINUTES, shown + 1)),
-      60_000 / Number(speed)
+      () => setSteps((shown) => Math.min(all, shown + 1)),
+      (byDay ? 1_000 : 60_000) / Number(speed)
     )
     return () => clearInterval(timer)
-  }, [playing, over, speed])
+  }, [playing, over, speed, all, byDay])
 
   // The chart follows the latest trade until the trader picks a stock.
   const followed = seen.flatMap((event) =>
@@ -236,8 +260,8 @@ export function DayPlayer({
   ]
   const queries = useQueries({
     queries: symbols.map((name) => ({
-      queryKey: [...TESTS_KEY, testId, 'prices', day, name],
-      queryFn: () => tradeSetupsApi.dayPrices(testId, day, name),
+      queryKey: [...TESTS_KEY, testId, 'prices', lastDay, name],
+      queryFn: () => tradeSetupsApi.dayPrices(testId, lastDay, name),
       staleTime: Number.POSITIVE_INFINITY,
     })),
   })
@@ -248,11 +272,11 @@ export function DayPlayer({
 
   const pauseAt = (at: number) => {
     setPlaying(false)
-    setMinutes(at)
+    setSteps(at)
   }
   return (
     <>
-      <Section title="Play the day">
+      <Section title={byDay ? 'Play the days' : 'Play the day'}>
         <div className={cn('flex flex-wrap items-center gap-2 border-b py-3', RULE_LINE, INSET)}>
           <Button
             className={BAND_BUTTON}
@@ -266,16 +290,16 @@ export function DayPlayer({
             variant="outline"
             className={BAND_BUTTON}
             disabled={over}
-            onClick={() => pauseAt(Math.min(DAY_MINUTES, minutes + 1))}
+            onClick={() => pauseAt(Math.min(all, steps + 1))}
           >
             <StepForward />
-            Next candle
+            {byDay ? 'Next day' : 'Next candle'}
           </Button>
           <Button
             variant="outline"
             className={BAND_BUTTON}
             disabled={over}
-            onClick={() => pauseAt(minutesToNext(events, day, minutes))}
+            onClick={() => pauseAt(stepsToNext(events, line, steps))}
           >
             <SkipForward />
             Next decision
@@ -283,7 +307,7 @@ export function DayPlayer({
           <Button
             variant="outline"
             className={BAND_BUTTON}
-            disabled={minutes === 0}
+            disabled={steps === 0}
             onClick={() => pauseAt(0)}
           >
             <RotateCcw />
@@ -292,20 +316,23 @@ export function DayPlayer({
           <Segmented
             aria-label="Speed"
             value={speed}
-            options={SPEEDS.map((value) => ({ value, label: `${value}x` }))}
+            options={(byDay ? DAY_SPEEDS : SPEEDS).map((value) => ({
+              value,
+              label: byDay ? `${value} a second` : `${value}x`,
+            }))}
             onValueChange={setSpeed}
           />
           <input
             type="range"
-            aria-label="Time of day"
-            aria-valuetext={clockText(clock)}
+            aria-label={byDay ? 'Day' : 'Time of day'}
+            aria-valuetext={clockShown}
             className="accent-brand h-4 min-w-40 flex-1"
             min={0}
-            max={DAY_MINUTES}
-            value={minutes}
+            max={all}
+            value={steps}
             onChange={(event) => pauseAt(Number(event.target.value))}
           />
-          <output className="w-20 text-right font-mono text-sm">{clockText(clock)}</output>
+          <output className="w-20 text-right font-mono text-sm">{clockShown}</output>
         </div>
         <Money account={account} limits={limits} />
         {failure ? (
@@ -332,14 +359,18 @@ export function DayPlayer({
             prices={prices}
             trades={trades.filter((trade) => trade.symbol === symbol)}
             clock={clock}
+            byDay={byDay}
           />
         ) : null}
       </Section>
       <Section title="Open now">
         <OpenNow held={account.held} />
       </Section>
-      <Section title="Decisions" detail="Newest first. Each is known once its minute has closed.">
-        <Decisions events={seen} />
+      <Section
+        title="Decisions"
+        detail={`Newest first. Each is known once its ${byDay ? 'day' : 'minute'} has closed.`}
+      >
+        <Decisions events={seen} byDay={byDay} />
       </Section>
     </>
   )

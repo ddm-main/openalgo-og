@@ -551,7 +551,7 @@ def test_the_review_says_exit_or_keep_and_why(world, monkeypatch):
     monkeypatch.setattr(
         review, "_positions", lambda mode, _key: held if mode == "sandbox" else None
     )
-    monkeypatch.setattr(review, "_daily_up", lambda symbol, *_args: symbol == "INFY")
+    monkeypatch.setattr(review.carrying, "daily_up", lambda symbol, *_args: symbol == "INFY")
     settings.save(USER, {**settings.START, "review_exit": True}, world.now.date())
     review.run_review(USER, world.now)
     found = store.get_review(USER)

@@ -9,7 +9,7 @@ from typing import Any
 
 from services.risk import PositionRisk, Side, TrailMode
 from services.risk.day_limits import DayEnd, DayLimits, DayState
-from services.trade_setups.manage import Levels, Trade
+from services.trade_setups.manage import Buys, Levels, Trade
 
 
 def clock(kind: str, now: datetime) -> float:
@@ -28,18 +28,21 @@ def trade_to_dict(trade: Trade, levels: Levels) -> dict[str, Any]:
         "opened_at": trade.opened_at,
         "parts": [list(part) for part in trade.parts],
         "levels": asdict(levels),
+        "buys": None if trade.buys is None else asdict(trade.buys),
     }
 
 
 def trade_from_dict(stored: Mapping[str, Any]) -> tuple[Trade, Levels]:
     risk = dict(stored["risk"])
     risk["side"], risk["trail_mode"] = Side(risk["side"]), TrailMode(risk["trail_mode"])
+    buys = stored.get("buys")
     trade = Trade(
         symbol=str(risk["identifier"]),
         risk=PositionRisk(**risk),
         quantity=int(stored["quantity"]),
         opened_at=float(stored["opened_at"]),
         parts=[(float(level), int(shares)) for level, shares in stored["parts"]],
+        buys=None if buys is None else Buys(**buys),
     )
     return trade, Levels(**stored["levels"])
 

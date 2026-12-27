@@ -366,6 +366,18 @@ EXITS: dict[str, Group] = {
             "below_pct": _number("When the gain is below", 0.3, -100, 100, "%"),
         },
     ),
+    "add": Group(
+        "Buy more in a winning trade",
+        "Buys more once the trade has gained and the entry rules still agree. The stop loss "
+        "moves up each time, so all of it together never risks more than the first buy did, "
+        "and all of it closes together. The money must fit the most allowed in one stock.",
+        {
+            "on": _switch("On"),
+            "times": _count("At most", 2, 1, 10, "times"),
+            "share_pct": _number("Buy each time", 50, 1, 100, "% of the first quantity"),
+            "after": _number("After a gain of", 1, 0.25, 100, "times the first stop loss distance"),
+        },
+    ),
     "exchange_stop": Group(
         "Stop order at the exchange",
         "A second stop loss that works even if OpenAlgo or the internet stops. Past tests do "
@@ -596,6 +608,18 @@ def _option_form() -> Form:
             step_pct=replace(trail["step_pct"], default=10),
         ),
         "to_entry": _with(EXITS["to_entry"], after_pct=replace(to_entry["after_pct"], default=20)),
+        "add": Group(
+            EXITS["add"].label,
+            "Buys more of the same option once the trade has gained and the entry rules still "
+            "agree on the index. The stop loss moves up each time, so all of it together never "
+            "risks more than the first buy did, and all of it closes together.",
+            {
+                "on": EXITS["add"].fields["on"],
+                "times": EXITS["add"].fields["times"],
+                "lots": _count("Buy each time", 1, 1, 1000, "lots"),
+                "after": EXITS["add"].fields["after"],
+            },
+        ),
         "exchange_stop": _with(
             EXITS["exchange_stop"],
             beyond_pct=replace(EXITS["exchange_stop"].fields["beyond_pct"], default=5, maximum=50),
@@ -690,9 +714,28 @@ def _swing_form() -> Form:
     )
 
 
+#: Only an intraday stock trade can be kept: options always close the same day.
+KEEP = Group(
+    "Keep a winning trade for swing",
+    "Near the end of the day, a buy that has made at least what it first risked, in a stock "
+    "whose daily Supertrend is up, is sold and bought again for delivery. It then follows these "
+    "values and closes when the daily Supertrend turns down. A price can jump past a stop loss "
+    "overnight.",
+    {
+        "on": _switch("On"),
+        "at": _time("Decide at", "15:00"),
+        "most": _count("Keep at most", 2, 1, 50, "trades"),
+        "stop_pct": _number("Stop loss", 5, 0.1, 50, "%"),
+        "target_pct": _number("Target (0 means none)", 10, 0, 1000, "%"),
+        "trail_after_pct": _number("Trail after a gain of", 5, 0.01, 100, "%"),
+        "trail_pct": _number("Trail behind by (0 means off)", 3, 0, 50, "%"),
+        "days": _count("Close after (0 means no limit)", 15, 0, 365, "days"),
+    },
+)
+
 Kind = Literal["stock", "option", "swing"]
 FORMS: dict[str, Form] = {
-    "stock": Form(ENTRY, EXITS, LIMITS, QUANTITY, TIMES),
+    "stock": Form(ENTRY, {**EXITS, "keep": KEEP}, LIMITS, QUANTITY, TIMES),
     "option": _option_form(),
     "swing": _swing_form(),
 }
@@ -870,10 +913,15 @@ def _check_opening_range(entry: Mapping[str, Any], opposite: Mapping[str, Any]) 
             )
 
 
-def _check_times(times: Values) -> None:
+def _check_times(times: Values, keep: Values) -> None:
     if not times["first_entry"] < times["last_entry"] < times["square_off"]:
         raise SetupError(
             "The times must run in order: first entry, last entry, then closing every trade."
+        )
+    if keep["on"] and not times["first_entry"] < keep["at"] < times["square_off"]:
+        raise SetupError(
+            "Keep a winning trade for swing: decide after the first entry and before every trade "
+            "is closed."
         )
     if times["pause"] and times["pause_from"] >= times["pause_to"]:
         raise SetupError("The pause must end after it starts.")
@@ -979,7 +1027,7 @@ def parse_setup(raw: Any, kind: str = "stock") -> dict[str, Any]:
     _refuse_rules(setup, form)
     _check_opening_range(setup["entry"], setup["exits"]["opposite"])
     if "square_off" in form.times:
-        _check_times(setup["times"])
+        _check_times(setup["times"], setup["exits"].get("keep", {"on": False}))
     _check_exits(setup)
     if form.option is not None:
         setup["option"] = _values(raw["option"], form.option, "Option")

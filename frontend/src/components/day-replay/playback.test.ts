@@ -1,6 +1,18 @@
 import { describe, expect, it } from 'vitest'
-import type { DayPrices, ReplayEvent, TestTrade } from '@/api/trade-setups'
-import { accountAt, candlesBy, clockAt, eventsBy, minutesToNext, opensAt } from './playback'
+import type { DayPrices, ReplayEvent, SetupResult, TestTrade } from '@/api/trade-setups'
+import {
+  accountAt,
+  candlesBy,
+  clockAt,
+  eventsBy,
+  eventsOf,
+  momentAt,
+  opensAt,
+  stepsIn,
+  stepsToNext,
+  type Timeline,
+  tradesOf,
+} from './playback'
 
 const DAY = '2026-12-24'
 const OPENS = opensAt(DAY)
@@ -49,9 +61,46 @@ describe('day playback', () => {
   })
 
   it('jumps to the next event, then to the close', () => {
-    expect(minutesToNext([watching, ended], DAY, 0)).toBe(1)
-    expect(minutesToNext([watching, ended], DAY, 1)).toBe(11)
-    expect(minutesToNext([watching, ended], DAY, 11)).toBe(375)
+    const line: Timeline = { days: [DAY], byDay: false }
+    expect(stepsToNext([watching, ended], line, 0)).toBe(1)
+    expect(stepsToNext([watching, ended], line, 1)).toBe(11)
+    expect(stepsToNext([watching, ended], line, 11)).toBe(375)
+  })
+
+  it('plays a swing test a day at a time', () => {
+    // Christmas and the weekend are not trading days.
+    const line: Timeline = { days: [DAY, '2026-12-28', '2026-12-29'], byDay: true }
+    expect(stepsIn(line)).toBe(3)
+    expect(momentAt(line, 0)).toBe(OPENS)
+    expect(momentAt(line, 1)).toBe(OPENS + 86_400)
+    const opened = opensAt('2026-12-28')
+    expect(eventsBy([{ ...ended, time: opened }], momentAt(line, 1))).toHaveLength(0)
+    expect(eventsBy([{ ...ended, time: opened }], momentAt(line, 2))).toHaveLength(1)
+    expect(stepsToNext([watching, { ...ended, time: opened + 300 }], line, 0)).toBe(1)
+    expect(stepsToNext([watching, { ...ended, time: opened + 300 }], line, 1)).toBe(2)
+    expect(stepsToNext([watching], line, 1)).toBe(3)
+  })
+
+  it('tells once which stocks a swing setup watches', () => {
+    const replay = [
+      { date: DAY, events: [watching] },
+      { date: '2026-12-28', events: [{ ...watching, time: opensAt('2026-12-28') }, ended] },
+    ]
+    const days = replay.map((day) => day.date)
+    const result = { replay } as SetupResult
+    expect(eventsOf(result, { days, byDay: true })).toEqual([watching, ended])
+    expect(eventsOf(result, { days: [days[1]], byDay: false })).toHaveLength(2)
+  })
+
+  it('shows a trade kept for swing on every day it is open', () => {
+    const later = opensAt('2026-12-29')
+    const kept = { ...sold, exits: [{ time: later, price: 100, quantity: 10, reason: 'stop' }] }
+    const on = (day: string) => tradesOf([kept], { days: [day], byDay: false })
+    expect(on('2026-12-23')).toHaveLength(0)
+    expect(on(DAY)).toHaveLength(1)
+    expect(on('2026-12-28')).toHaveLength(1)
+    expect(on('2026-12-29')).toHaveLength(1)
+    expect(on('2026-12-30')).toHaveLength(0)
   })
 
   it('values a sold trade with a part already closed', () => {
@@ -61,6 +110,23 @@ describe('day playback', () => {
     expect(account.used).toBe(606)
     expect(account.held[0].quantity).toBe(6)
     expect(account.made).toBe(0)
+  })
+
+  it('counts more that was bought only once it was bought', () => {
+    const grown: TestTrade = {
+      ...sold,
+      side: 'buy',
+      first_price: 100,
+      entry_price: 101,
+      quantity: 15,
+      more: [{ time: OPENS + 180, price: 103, quantity: 5 }],
+      exits: [{ time: OPENS + 600, price: 105, quantity: 15, reason: 'target' }],
+    }
+    const before = accountAt([grown], () => prices, clockAt(DAY, 3))
+    expect(before.held[0]).toMatchObject({ quantity: 10, average: 100, gain: 20 })
+    const after = accountAt([grown], () => prices, clockAt(DAY, 4))
+    expect(after.held[0]).toMatchObject({ quantity: 15, average: 101, gain: 45 })
+    expect(after.used).toBe(1515)
   })
 
   it('counts a closed trade after charges, and none before it opened', () => {

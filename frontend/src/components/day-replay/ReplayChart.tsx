@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { DayPrices, TestTrade } from '@/api/trade-setups'
 import { priceText } from '@/components/trade-desk/format'
 import { useThemeStore } from '@/stores/themeStore'
-import { candlesBy } from './playback'
+import { boughtBy, candlesBy } from './playback'
 
 interface Drawn {
   chart: Chart
@@ -18,10 +18,12 @@ interface ReplayChartProps {
   prices: DayPrices
   trades: TestTrade[]
   clock: number
+  /** Whether the candles are daily ones. */
+  byDay: boolean
 }
 
 /**
- * A stock's minutes up to the replay's clock, with its trades marked. Each stock
+ * A stock's minutes, or days, up to the replay's clock, with its trades marked. Each stock
  * and theme gets a chart of its own, because drawing on a destroyed one puts it
  * back on the page.
  */
@@ -40,7 +42,15 @@ export function ReplayChart(props: ReplayChartProps) {
 
 type Theme = Pick<ReturnType<typeof useThemeStore.getState>, 'mode' | 'appMode'>
 
-function DrawnChart({ symbol, prices, trades, clock, mode, appMode }: ReplayChartProps & Theme) {
+function DrawnChart({
+  symbol,
+  prices,
+  trades,
+  clock,
+  byDay,
+  mode,
+  appMode,
+}: ReplayChartProps & Theme) {
   const host = useRef<HTMLDivElement | null>(null)
   const [drawn, setDrawn] = useState<Drawn | null>(null)
   const [failed, setFailed] = useState(false)
@@ -63,7 +73,7 @@ function DrawnChart({ symbol, prices, trades, clock, mode, appMode }: ReplayChar
         theme: colours,
         priceAxisWidth: 72,
         priceFormatter: priceText,
-        ariaLabel: `${symbol}, 1-minute candles`,
+        ariaLabel: `${symbol}, ${byDay ? 'daily' : '1-minute'} candles`,
         timezone: 'Asia/Kolkata',
         shortcuts: false,
         timeNavigator: false,
@@ -87,7 +97,7 @@ function DrawnChart({ symbol, prices, trades, clock, mode, appMode }: ReplayChar
       disposed = true
       made?.destroy()
     }
-  }, [symbol, mode, appMode])
+  }, [symbol, byDay, mode, appMode])
 
   useEffect(() => {
     if (!drawn) return
@@ -103,6 +113,8 @@ function DrawnChart({ symbol, prices, trades, clock, mode, appMode }: ReplayChar
       }))
     )
     const seen = trades.filter((trade) => trade.entry_time < clock)
+    // A fill is marked on the candle it came in; one from before the first has none.
+    const candleOf = (time: number) => prices.time.at(candlesBy(prices, time + 1) - 1)
     marks.setMarkers(
       seen
         .flatMap((trade) => {
@@ -117,10 +129,17 @@ function DrawnChart({ symbol, prices, trades, clock, mode, appMode }: ReplayChar
           })
           return [
             fill(trade.entry_time, bought, bought ? 'Buy' : 'Sell'),
+            ...(trade.more ?? [])
+              .filter((buy) => buy.time < clock)
+              .map((buy) => fill(buy.time, bought, bought ? 'Buy more' : 'Sell more')),
             ...trade.exits
               .filter((exit) => exit.time < clock)
               .map((exit) => fill(exit.time, !bought, 'Close')),
           ]
+        })
+        .flatMap((mark) => {
+          const time = candleOf(mark.time)
+          return time === undefined || time > mark.time ? [] : [{ ...mark, time }]
         })
         .sort((one, other) => one.time - other.time)
     )
@@ -128,7 +147,7 @@ function DrawnChart({ symbol, prices, trades, clock, mode, appMode }: ReplayChar
     const open = seen.find((trade) => trade.exits[trade.exits.length - 1].time >= clock)
     if (open) {
       const levels: [string, number | null, string][] = [
-        ['Entry', open.entry_price, colours.quiet],
+        ['Entry', boughtBy(open, clock).average, colours.quiet],
         ['First stop loss', open.stop, colours.down],
         ['Target', open.target, colours.up],
       ]

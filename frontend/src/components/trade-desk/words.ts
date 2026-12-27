@@ -13,6 +13,8 @@ export const EXITS: Record<string, string> = {
   by_hand: 'Closed by you',
   elsewhere: 'Closed outside this setup',
   review: 'Morning review',
+  kept: 'Sold to keep for swing',
+  daily_trend: 'Daily Supertrend turned down',
 }
 
 export const DAY_ENDS: Record<string, string> = {
@@ -40,4 +42,5 @@ export const MISSED: Record<string, string> = {
   against_nifty: 'NIFTY was against it',
   ran_away: 'Price had already run past the signal',
   not_filled: 'Limit order not filled in time',
+  no_money_to_add: 'No money left to buy more',
 }

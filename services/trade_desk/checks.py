@@ -12,6 +12,7 @@ from services.stock_filter import scan
 from services.strategy_module.order_dispatch import resolve_session
 from services.trade_desk import market, settings, signals
 from services.trade_desk.contracts import INDEXES, expiries
+from services.trade_setups import keeping
 from services.trade_setups.settings import minutes_of
 from utils.logging import get_logger
 from utils.trading_calendar import is_trading_day
@@ -132,7 +133,8 @@ def _close_time(asked: Asked) -> Check:
         return Check("Closing time", True, "Trades are kept for days.")
     ok = minutes_of(at) < _BROKER_CLOSES
     words = (
-        f"Every trade is closed at {at}."
+        f"Every trade {'not kept for swing ' if keeping.settings_of(asked.setup) else ''}is closed "
+        f"at {at}."
         if ok
         else (
             f"Closing at {at} is too late, because brokers close intraday trades from 15:15. "

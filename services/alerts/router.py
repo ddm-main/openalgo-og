@@ -60,6 +60,7 @@ def alert_for(event: Event) -> AlertRaisedEvent | None:
                 "setup": event.setup,
                 "mode": event.mode,
                 "opened": event.opened,
+                "more": event.more,
                 "text": event.text,
             },
             category=category,

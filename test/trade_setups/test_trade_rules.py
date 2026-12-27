@@ -271,15 +271,15 @@ def test_some_or_all_confirmations_can_be_needed():
         ([never], 1, False),
     ):
         entry.update(confirmations=confirmations, needed=needed)
-        assert bool(rules.entries(entry, c)[0][3]) is expected
+        assert bool(rules.entries(entry, c).buy[3]) is expected
 
 
 def test_direction_leaves_out_the_other_side():
     c = candles([*flat(100, 3), *flat(95, 1)])
     entry = plain_setup()["entry"]
-    assert rules.entries(entry, c)[1].any()
+    assert rules.entries(entry, c).sell.any()
     entry["direction"] = "buy"
-    assert not rules.entries(entry, c)[1].any()
+    assert not rules.entries(entry, c).sell.any()
 
 
 # --- Managing a trade ---

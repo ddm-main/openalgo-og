@@ -17,6 +17,7 @@ class SetupTradeEvent(Event):
         setup: The setup's name.
         mode: ``sandbox`` or ``live``.
         opened: Whether the trade was opened; otherwise it, or a part, was closed.
+        more: Whether more was bought of a trade already open.
         text: What happened and why, in one line.
     """
 
@@ -25,4 +26,5 @@ class SetupTradeEvent(Event):
     setup: str = ""
     mode: str = ""
     opened: bool = False
+    more: bool = False
     text: str = ""

@@ -25,7 +25,7 @@ import { showToast } from '@/utils/toast'
 const TEST_DETAIL =
   'Trades each setup on past days with your charges, under the money, trade and loss limits on Run Setups, using only what was known at the time. The first test downloads past prices from your broker, about a second a stock, so it can take many minutes.'
 const REPLAY_DETAIL =
-  'Starts the day with no trades and your practice money, then plays it back minute by minute on real past prices. The money, trade and loss limits on Run Setups apply. Nothing is ordered. The first replay downloads prices from your broker, so it can take many minutes.'
+  'Starts with no trades and your practice money, then plays it back on real past prices: intraday setups minute by minute, swing setups day by day. The money, trade and loss limits on Run Setups apply. Nothing is ordered. The first replay downloads prices from your broker, so it can take many minutes.'
 
 const COMPARE_DETAIL =
   'Tries one setup with each entry rule in turn on the same past days, and keeps the last third of the days apart to check the winners on. Rules with too few trades, a loss in the latest days, or a profit from only two trades are marked to leave out.'
@@ -56,12 +56,19 @@ export function NewTest({
   const [chosen, setChosen] = useState<number[]>(() =>
     setups.slice(0, limits.most_setups).map((setup) => setup.id)
   )
-  const [days, setDays] = useState(replay ? '1' : kind === 'swing' ? '250' : '10')
+  const [days, setDays] = useState(replay ? '20' : kind === 'swing' ? '250' : '10')
   const [lastDay, setLastDay] = useState('')
   const [compare, setCompare] = useState(false)
   const [span, setSpan] = useState<Span>('last')
   const [source, setSource] = useState('own')
-  const mostDays = kind === 'swing' ? limits.most_swing_days : limits.most_days
+  // A swing replay goes on a day at a time, so it takes a number of days.
+  const oneDay = replay && kind !== 'swing'
+  const mostDays =
+    kind !== 'swing'
+      ? limits.most_days
+      : replay
+        ? limits.most_replay_swing_days
+        : limits.most_swing_days
   const [symbols, setSymbols] = useState('')
   const [worse, setWorse] = useState('0.05')
 
@@ -71,17 +78,17 @@ export function NewTest({
   const start = useMutation({
     mutationFn: async () => {
       const names = source === 'own' ? [] : symbols.split(/[\s,]+/).filter(Boolean)
-      if (replay && span === 'chosen' && !lastDay) throw new Error('Choose a day.')
+      if (oneDay && span === 'chosen' && !lastDay) throw new Error('Choose a day.')
       if (source !== 'own' && names.length === 0) throw new Error('Type at least one stock.')
       return tradeSetupsApi.startTest({
         setup_ids: compare
           ? [compared]
           : chosen.filter((id) => setups.some((setup) => setup.id === id)),
-        days: replay ? (span === 'five' ? limits.most_replay_days : 1) : numberFrom(days),
+        days: oneDay ? (span === 'five' ? limits.most_replay_days : 1) : numberFrom(days),
         symbols: names,
         worse_pct: numberFrom(worse),
         ...(compare ? { compare } : {}),
-        ...(replay ? { replay, last_day: span === 'chosen' ? lastDay : null } : {}),
+        ...(replay ? { replay, last_day: oneDay && span === 'chosen' ? lastDay : null } : {}),
       })
     },
     onSuccess: async (id) => {
@@ -174,7 +181,7 @@ export function NewTest({
             })}
           </fieldset>
         )}
-        {replay ? (
+        {oneDay ? (
           <div className="flex flex-col gap-1">
             <span className={MICRO}>Days</span>
             <Segmented

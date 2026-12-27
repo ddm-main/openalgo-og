@@ -49,7 +49,7 @@ function notesOf(checks: Checks, cautions: string[]): string[] {
   }
   if (checks.rough > 0) {
     notes.push(
-      `On ${figure.format(checks.rough)} days an open trade had no 5-minute prices, so the day's high and low were taken to go against it first.`
+      `On ${figure.format(checks.rough)} days an open trade had no 5-minute prices that match the daily ones, so the day's high and low were taken to go against it first.`
     )
   }
   return notes

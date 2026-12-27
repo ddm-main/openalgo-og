@@ -133,6 +133,13 @@ function exitsOf(trade: TestTrade): string {
     .join('; ')
 }
 
+/** The buys after the first one, which make the entry price an average. */
+function moreOf(trade: TestTrade): string {
+  const each = (trade.more ?? []).map((buy) => `${buy.quantity} at ${paise.format(buy.price)}`)
+  const verb = trade.side === 'buy' ? 'Bought' : 'Sold'
+  return `${verb} more: ${each.join(', ')}. The first was at ${paise.format(trade.first_price ?? trade.entry_price)}`
+}
+
 function TradeTable({ trades }: { trades: TestTrade[] }) {
   return (
     <Table className={BOOK_TABLE} aria-label="Every trade">
@@ -182,6 +189,12 @@ function TradeTable({ trades }: { trades: TestTrade[] }) {
               </TableCell>
               <TableCell className="min-w-64 whitespace-normal">
                 {exitsOf(trade)}
+                {trade.kept ? (
+                  <span className="text-text-2 block text-xs">Kept for swing</span>
+                ) : null}
+                {trade.more?.length ? (
+                  <span className="text-text-2 block text-xs">{moreOf(trade)}</span>
+                ) : null}
                 {trade.why ? (
                   <span className="text-text-2 block text-xs">Opened because {trade.why}</span>
                 ) : null}

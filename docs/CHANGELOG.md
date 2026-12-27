@@ -55,6 +55,21 @@ below that point to them have no file here.
 - **Every trade says why it was opened**, its amount and the money at risk, on
   Run Setups, in Past Tests and in a new Trade setups alert group for WhatsApp
   and the other channels. Run `migrate_all.py` to tick it on channels you saved.
+- **Buy more in a winning trade**, off to start with, is a new part of Exit in
+  every setup. Once a trade has gained as much as its first stop loss would
+  have lost, and its entry rules still agree, OpenAlgo buys more of the same
+  stock or option. The stop loss moves up each time, so all of it together never
+  risks more than the first buy did, and all of it closes together. It never buys
+  more of a losing trade, or of one already partly closed. Past Tests and Day
+  Replay show each buy.
+- **Keep a winning trade for swing**, off to start with, is a new part of Exit in
+  an intraday setup. At 15:00, or the time you choose, a buy that has made at
+  least what it first risked, in a stock whose daily Supertrend is up, is sold
+  and bought again for delivery, as many as your money covers. It has its own
+  stop loss, target and trailing stop, and closes when the daily Supertrend
+  turns down or after the days you allow. It pays charges twice, takes one of
+  your open trades, and can lose more than its stop loss overnight. Shares sold
+  first and options always close the same day.
 - **One loss limit covers every running setup together**, for each of Sandbox
   and Live. A tighter limit applies at once, a looser one from the next day.
 - **At 9:20 each trading day** every open position is looked at against your
@@ -84,7 +99,8 @@ below that point to them have no file here.
   and your practice money, and shows each decision with its reason as it was
   made: stocks watched, trades opened and closed, and signals not traded. Play at
   1x to 300x, pause, or step to the next candle or decision, with the trades
-  marked on a chart. Intraday stock setups only; it places no orders.
+  marked on a chart. Swing setups are played a day at a time over up to 60 days.
+  It places no orders.
 - **Past Tests, Every entry rule** tries one setup with each entry rule in turn
   on the same days, up to 60, and lists them by profit after charges. The last
   third of the days is kept apart. A rule is marked to leave out when it made
