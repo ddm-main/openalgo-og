@@ -26,6 +26,7 @@ from pathlib import Path
 import pytest
 import pytz
 from flask import Flask, request, session
+from flask_socketio import SocketIO
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 IST = pytz.timezone("Asia/Kolkata")
@@ -166,3 +167,22 @@ def test_a_check_that_fails_refuses_the_connection(server, monkeypatch):
     monkeypatch.setattr(session_utils, "is_session_valid", broken)
     client = _connect(server, _broker_session())
     assert not client.is_connected()
+
+
+def test_leaving_the_market_stream_releases_the_room(monkeypatch):
+    """Flask-SocketIO passes a reason. With an error handler set, as the app has,
+    a handler that takes none is never run."""
+    from blueprints import websocket_example
+    from utils.socketio_error_handler import init_socketio_error_handling
+
+    left: list[str] = []
+    monkeypatch.setattr(websocket_example, "leave_room", left.append)
+    app = Flask(__name__)
+    app.config["SECRET_KEY"] = "test-only"
+    server = SocketIO(app, async_mode="threading")
+    init_socketio_error_handling(server)
+    server.on_event("disconnect", websocket_example.handle_disconnect, namespace="/market")
+    server.on_event("connect", lambda: session.update(user="trader"), namespace="/market")
+    client = server.test_client(app, namespace="/market")
+    client.disconnect(namespace="/market")
+    assert left == ["user_trader"]

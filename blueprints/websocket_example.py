@@ -33,9 +33,6 @@ logger = get_logger(__name__)
 # Create blueprint
 websocket_bp = Blueprint("websocket", __name__)
 
-# Track Socket.IO subscriber IDs per session
-socketio_subscribers = {}
-
 
 def get_username_from_session():
     """The signed-in user, or None when the session is missing or has expired.
@@ -349,18 +346,13 @@ def handle_connect(auth):
 
 
 @socketio.on("disconnect", namespace="/market")
-def handle_disconnect():
-    """Handle client disconnection"""
+def handle_disconnect(_reason: str | None = None) -> None:
+    """Release what a client held. Flask-SocketIO passes the reason it left."""
     # Cleanup, not authorization: a socket opened before the rollover still
     # releases what it holds, so this reads the name without the expiry check.
     username = session.get("user")
     if username:
         leave_room(f"user_{username}")
-
-        # Clean up any subscriptions if needed
-        if request.sid in socketio_subscribers:
-            del socketio_subscribers[request.sid]
-
         logger.info(f"User {username} disconnected from market data stream")
 
 
