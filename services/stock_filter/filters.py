@@ -63,6 +63,8 @@ FILTERS: dict[str, FilterRule] = {
     "moving_average": FilterRule(
         "Moving average", False, {"days": Field(20, 2, AVERAGE_DAYS, whole=True)}
     ),
+    "delivery": FilterRule("Delivery percentage", False, {"min_pct": Field(40, 0, 100)}),
+    "pe": FilterRule("P/E", False, {"max": Field(40, 0.1, 10_000)}),
     "fno_only": FilterRule("F&O stocks only", False, {}),
 }
 
@@ -184,6 +186,10 @@ class DailyFigures:
     high_52w: float | None
     low_52w: float | None
     in_fno: bool
+    #: Share of the last trading day's volume that was delivered.
+    delivery_pct: float | None = None
+    #: From the trader's own file; None for a company making a loss.
+    pe: float | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -225,6 +231,12 @@ def passes_daily(daily: DailyFigures, config: FilterConfig) -> bool:
         daily.average_traded_value is not None
         and daily.average_traded_value > config.number("traded_value", "min_crore") * CRORE
     ):
+        return False
+    if config.on("delivery") and not (
+        daily.delivery_pct is not None and daily.delivery_pct > config.number("delivery", "min_pct")
+    ):
+        return False
+    if config.on("pe") and not (daily.pe is not None and daily.pe <= config.number("pe", "max")):
         return False
     return daily.in_fno or not config.on("fno_only")
 

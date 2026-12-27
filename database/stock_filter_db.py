@@ -91,6 +91,27 @@ class NsePriceChange(Base):
     purpose: Mapped[str] = mapped_column(String(128), nullable=False)
 
 
+class NseDelivery(Base):
+    """The percentage of one share's volume that was delivered on one day."""
+
+    __tablename__ = "nse_deliveries"
+
+    trade_date: Mapped[date] = mapped_column(Date, primary_key=True)
+    symbol: Mapped[str] = mapped_column(String(32), primary_key=True)
+    percent: Mapped[float] = mapped_column(Float, nullable=False)
+
+
+class CompanyFigures(Base):
+    """One company's numbers, such as P/E, from the trader's last uploaded file."""
+
+    __tablename__ = "company_figures"
+
+    symbol: Mapped[str] = mapped_column(String(32), primary_key=True)
+    #: ``[[column, number], ...]`` in the file's order.
+    figures: Mapped[list[Any]] = mapped_column(JSON, nullable=False)
+    uploaded_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+
+
 class StockFilterSettings(Base):
     """A trader's filters, and whether the scan runs by itself every trading day."""
 
@@ -208,6 +229,7 @@ def drop_old_days() -> None:
     try:
         db_session.query(NseDailyShare).filter(NseDailyShare.trade_date < oldest_kept).delete()
         db_session.query(NseDayRange).filter(NseDayRange.trade_date < oldest_kept).delete()
+        db_session.query(NseDelivery).filter(NseDelivery.trade_date < oldest_kept).delete()
         db_session.query(NseDailyFile).filter(NseDailyFile.trade_date < oldest_kept).delete()
         db_session.commit()
     except Exception:
@@ -267,6 +289,80 @@ def shares_on(trade_date: date) -> list[Any]:
         .order_by(NseDailyShare.symbol)
         .all()
     )
+
+
+def share_on(trade_date: date, symbol: str) -> NseDailyShare | None:
+    return db_session.get(NseDailyShare, (trade_date, symbol))
+
+
+def price_changes_of(symbol: str) -> list[tuple[date, str]]:
+    """A share's splits, bonuses and the like that are known, newest first."""
+    rows = db_session.query(NsePriceChange).filter_by(symbol=symbol)
+    return [(row.ex_date, row.purpose) for row in rows.order_by(NsePriceChange.ex_date.desc())]
+
+
+def delivery_dates() -> set[date]:
+    return {day for (day,) in db_session.query(NseDelivery.trade_date).distinct()}
+
+
+def deliveries_on(trade_date: date) -> dict[str, float]:
+    """Each share's delivery percentage on a date; empty when that day is not loaded."""
+    rows = db_session.query(NseDelivery.symbol, NseDelivery.percent)
+    return {row.symbol: row.percent for row in rows.filter_by(trade_date=trade_date)}
+
+
+def save_deliveries(trade_date: date, percents: Mapping[str, float]) -> None:
+    try:
+        db_session.query(NseDelivery).filter_by(trade_date=trade_date).delete()
+        db_session.bulk_insert_mappings(
+            NseDelivery,
+            [
+                {"trade_date": trade_date, "symbol": symbol, "percent": percent}
+                for symbol, percent in percents.items()
+            ],
+        )
+        db_session.commit()
+    except Exception:
+        db_session.rollback()
+        raise
+
+
+# --- Company figures from the trader's file ----------------------------------
+
+
+def save_fundamentals(found: Mapping[str, Mapping[str, float]], now: datetime) -> None:
+    """Replace every company's figures with a new file's, in one transaction."""
+    try:
+        db_session.query(CompanyFigures).delete()
+        db_session.bulk_insert_mappings(
+            CompanyFigures,
+            [
+                {"symbol": symbol, "figures": list(map(list, values.items())), "uploaded_at": now}
+                for symbol, values in found.items()
+            ],
+        )
+        db_session.commit()
+    except Exception:
+        db_session.rollback()
+        raise
+
+
+def fundamentals() -> dict[str, dict[str, float]]:
+    rows = db_session.query(CompanyFigures.symbol, CompanyFigures.figures)
+    return {row.symbol: dict(row.figures) for row in rows}
+
+
+def fundamentals_of(symbol: str) -> dict[str, float] | None:
+    row = db_session.get(CompanyFigures, symbol)
+    return None if row is None else dict(row.figures)
+
+
+def fundamentals_file() -> tuple[int, datetime] | None:
+    """How many companies the uploaded file held and when, or None without one."""
+    count, latest = db_session.query(
+        func.count(CompanyFigures.symbol), func.max(CompanyFigures.uploaded_at)
+    ).one()
+    return (count, latest) if count else None
 
 
 # --- Settings --------------------------------------------------------------

@@ -12,6 +12,7 @@ import {
 } from '@/components/ui/table'
 import { MISSING } from '@/lib/classes'
 import { cn } from '@/lib/utils'
+import { StockDetailsButton } from './StockDetails'
 
 const CRORE = 10_000_000
 const whole = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 })
@@ -60,7 +61,7 @@ export function StockTable<T extends ListedStock>({
         {stocks.map((stock) => (
           <TableRow key={stock.symbol} className={cn(isMuted?.(stock) && 'opacity-50')}>
             <TableCell>
-              <span className="font-medium">{stock.symbol}</span>
+              <StockDetailsButton symbol={stock.symbol} />
               <span className="text-text-3 block max-w-56 truncate text-xs">{stock.name}</span>
             </TableCell>
             <TableCell>

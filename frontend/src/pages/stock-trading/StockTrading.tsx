@@ -9,6 +9,7 @@ import {
   type TrialResult,
 } from '@/api/stock-trading'
 import { BAND_BUTTON } from '@/components/books-a/bookStyles'
+import { CompanyFigures } from '@/components/stock-trading/CompanyFigures'
 import { FilterForm } from '@/components/stock-trading/FilterForm'
 import { configFrom, draftFrom, type FilterDraft } from '@/components/stock-trading/filterDraft'
 import { Loading, Problem, Section } from '@/components/stock-trading/Section'
@@ -18,6 +19,7 @@ import { EmptyState } from '@/components/ui/empty-state'
 import { PageHeader } from '@/components/ui/page-header'
 import { Spinner } from '@/components/ui/page-loader'
 import { Switch } from '@/components/ui/switch'
+import { wordsOf } from '@/lib/errorWords'
 import { showToast } from '@/utils/toast'
 
 /** While something runs the page looks every few seconds, else once a minute. */
@@ -44,10 +46,11 @@ const longDate = new Intl.DateTimeFormat('en-IN', {
 
 const timeOf = (iso: string) => clock.format(new Date(iso))
 const dateOf = (day: string) => longDate.format(new Date(day))
-const wordsOf = (error: unknown, fallback: string) =>
-  error instanceof Error && error.message ? error.message : fallback
 
-function nseDetail({ nse, running }: StockTradingState): string {
+function nseDetail({ nse, running, config }: StockTradingState): string {
+  if (nse.ready && !nse.delivery_ready && config.filters.delivery?.on) {
+    return 'The Delivery percentage filter is on, and its figures are not loaded yet.'
+  }
   if (nse.ready && nse.latest) {
     return `Market cap and 30-day volume are up to date, to ${dateOf(nse.latest)}.`
   }
@@ -116,13 +119,14 @@ function StockTradingDesk({ state }: { state: StockTradingState }) {
 
   const { nse, list, running } = state
   const busy = running !== null
+  const complete = nse.ready && (nse.delivery_ready || !state.config.filters.delivery?.on)
   const unsaved = JSON.stringify(draft) !== JSON.stringify(draftFrom(state.config))
 
   return (
     <div data-page-flush className="flex min-w-0 flex-col">
       <PageHeader
         title="Intraday stocks"
-        description="Choose which stocks to watch each trading day. No orders are placed from here yet."
+        description="Choose which stocks to watch each trading day. No orders are placed from here."
         actions={
           running ? (
             <output className="text-text-2 flex items-center gap-2 text-sm">
@@ -138,7 +142,7 @@ function StockTradingDesk({ state }: { state: StockTradingState }) {
         title="NSE data"
         detail={nseDetail(state)}
         actions={
-          nse.ready ? null : (
+          complete ? null : (
             <Button
               className={BAND_BUTTON}
               disabled={busy || load.isPending}
@@ -149,7 +153,7 @@ function StockTradingDesk({ state }: { state: StockTradingState }) {
           )
         }
       >
-        {nse.problem && !nse.ready && running !== 'load' ? <Problem>{nse.problem}</Problem> : null}
+        {nse.problem && !complete && running !== 'load' ? <Problem>{nse.problem}</Problem> : null}
       </Section>
 
       <Section
@@ -185,6 +189,8 @@ function StockTradingDesk({ state }: { state: StockTradingState }) {
       >
         <FilterForm rules={state.filters} draft={draft} onChange={setDraft} />
       </Section>
+
+      <CompanyFigures file={state.company_file} />
 
       {trial ? (
         <Section

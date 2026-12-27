@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { FilterRule, StockTradingState, TodaysStock } from '@/api/stock-trading'
+import { installBlobText } from '@/test/axiosAnswer'
 import { renderWithQuery } from '@/test/queryRender'
 import { fireEvent, screen, userEvent, waitFor, within } from '@/test/test-utils'
 import StockTrading from './StockTrading'
@@ -11,6 +12,8 @@ const api = vi.hoisted(() => ({
   loadNse: vi.fn(),
   scan: vi.fn(),
   setRemoved: vi.fn(),
+  details: vi.fn(),
+  uploadCompanyFigures: vi.fn(),
 }))
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }))
 
@@ -58,6 +61,7 @@ function state(changes: Partial<StockTradingState> = {}): StockTradingState {
     filters: rules,
     nse: {
       ready: true,
+      delivery_ready: true,
       latest: '2026-12-23',
       expected: '2026-12-23',
       days: 31,
@@ -68,6 +72,7 @@ function state(changes: Partial<StockTradingState> = {}): StockTradingState {
     trading_day: true,
     list: null,
     running: null,
+    company_file: null,
     ...changes,
   }
 }
@@ -77,6 +82,7 @@ const lowest = () => screen.findByRole('spinbutton', { name: 'Lowest price' })
 
 describe('StockTrading', () => {
   beforeEach(() => {
+    installBlobText()
     api.state.mockResolvedValue(state())
     api.save.mockResolvedValue(undefined)
   })
@@ -188,5 +194,63 @@ describe('StockTrading', () => {
     api.state.mockRejectedValue(new Error('Your session has expired. Please log in again.'))
     renderWithQuery(<StockTrading />)
     expect(await screen.findByText(/session has expired/)).toBeInTheDocument()
+  })
+
+  it('asks for the delivery figures only while their filter is on', async () => {
+    const missing = { ...state().nse, delivery_ready: false }
+    api.state.mockResolvedValue(state({ nse: missing }))
+    const { unmount } = renderWithQuery(<StockTrading />)
+    await lowest()
+    expect(screen.queryByRole('button', { name: 'Load NSE data' })).toBeNull()
+    unmount()
+    const { config } = state()
+    config.filters.delivery = { on: true, min_pct: 40 }
+    api.state.mockResolvedValue(state({ nse: missing, config }))
+    renderWithQuery(<StockTrading />)
+    await lowest()
+    expect(button('Load NSE data')).toBeEnabled()
+  })
+
+  it('uploads a file of company figures and says what it held', async () => {
+    api.uploadCompanyFigures.mockResolvedValue({ companies: 2, with_pe: 1 })
+    renderWithQuery(<StockTrading />)
+    await lowest()
+    const file = new File(['Symbol,P/E\nSBIN,9'], 'figures.csv', { type: 'text/csv' })
+    await userEvent.upload(screen.getByLabelText('Company figures file'), file)
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith('2 companies saved, 1 with a P/E.')
+    )
+    expect(api.uploadCompanyFigures).toHaveBeenCalledWith('Symbol,P/E\nSBIN,9')
+  })
+
+  it("opens a stock's details, with why the chart is missing", async () => {
+    api.details.mockResolvedValue({
+      symbol: 'ABC',
+      nse: null,
+      chart: null,
+      chart_problem: 'Log in to your broker first.',
+      company: [{ name: 'P/E', value: 24.5 }],
+    })
+    api.state.mockResolvedValue(
+      state({
+        list: {
+          trade_date: '2026-12-24',
+          scanned_at: '2026-12-24T09:30:40+05:30',
+          checked_at: '2026-12-24T09:30:40+05:30',
+          attempted_at: '2026-12-24T09:30:40+05:30',
+          problem: null,
+          checked: 10,
+          not_checked: 0,
+          stocks: [stock],
+        },
+      })
+    )
+    renderWithQuery(<StockTrading />)
+    await lowest()
+    expect(api.details).not.toHaveBeenCalled()
+    await userEvent.click(button('Details of ABC'))
+    expect(await screen.findByText('Log in to your broker first.')).toBeInTheDocument()
+    expect(screen.getByText('24.5')).toBeInTheDocument()
+    expect(api.details).toHaveBeenCalledWith('ABC')
   })
 })

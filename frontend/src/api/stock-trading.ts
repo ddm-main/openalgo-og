@@ -19,6 +19,8 @@ export type FilterKey =
   | 'year_range'
   | 'traded_value'
   | 'moving_average'
+  | 'delivery'
+  | 'pe'
   | 'fno_only'
 
 export type Direction = 'both' | 'buy' | 'sell'
@@ -78,6 +80,8 @@ export interface StockTradingState {
   filters: FilterRule[]
   nse: {
     ready: boolean
+    /** Whether the newest days have delivery percentages, which only the Delivery filter needs. */
+    delivery_ready: boolean
     latest: string | null
     expected: string
     days: number
@@ -88,6 +92,35 @@ export interface StockTradingState {
   trading_day: boolean
   list: TodaysList | null
   running: 'load' | 'scan' | 'recheck' | null
+  /** The last file of company figures uploaded, or null without one. */
+  company_file: { companies: number; uploaded_at: string } | null
+}
+
+export interface StockDetails {
+  symbol: string
+  nse: {
+    date: string
+    name: string
+    close: number
+    previous_close: number
+    volume: number
+    high_52w: number | null
+    low_52w: number | null
+    market_cap: number
+    average_volume: number | null
+    average_traded_value: number | null
+    delivery_pct: number | null
+    events: { date: string; purpose: string }[]
+  } | null
+  chart: {
+    date: string
+    averages: { days: number; value: number | null }[]
+    rsi: number | null
+    supertrend_up: boolean | null
+  } | null
+  /** Why there is no chart. */
+  chart_problem: string | null
+  company: { name: string; value: number }[]
 }
 
 export interface TrialResult {
@@ -118,6 +151,18 @@ export const stockTradingApi = {
   scan: async (): Promise<void> => {
     await webClient.post(`${BASE}/scan`)
   },
+
+  details: async (symbol: string): Promise<StockDetails> =>
+    (await webClient.get<Envelope<StockDetails>>(`${BASE}/stocks/${encodeURIComponent(symbol)}`))
+      .data.data,
+
+  uploadCompanyFigures: async (text: string): Promise<{ companies: number; with_pe: number }> =>
+    (
+      await webClient.put<Envelope<{ companies: number; with_pe: number }>>(
+        `${BASE}/company-figures`,
+        { text }
+      )
+    ).data.data,
 
   setRemoved: async (id: number, removed: boolean): Promise<void> => {
     await webClient.patch(`${BASE}/stocks/${id}`, { removed })

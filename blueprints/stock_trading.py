@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Any
 
 from flask import Blueprint, jsonify, request, session
@@ -9,7 +10,7 @@ from flask.typing import ResponseReturnValue
 
 from database import stock_filter_db as store
 from limiter import limiter
-from services.stock_filter import nse_daily, scan, schedule
+from services.stock_filter import delivery, details, fundamentals, nse_daily, scan, schedule
 from services.stock_filter.clock import iso, now_ist, stored
 from services.stock_filter.filters import (
     FILTERS,
@@ -52,6 +53,10 @@ def _list_reply(found: dict[str, Any] | None) -> dict[str, Any] | None:
     }
 
 
+def _file_reply(found: tuple[int, datetime] | None) -> dict[str, Any] | None:
+    return None if found is None else {"companies": found[0], "uploaded_at": iso(found[1])}
+
+
 @stock_trading_bp.route("/api/state", methods=["GET"])
 @check_session_validity
 @_api_limit
@@ -89,12 +94,14 @@ def state() -> ResponseReturnValue:
                 ],
                 "nse": {
                     "ready": not nse_daily.missing_dates(newest, loaded),
+                    "delivery_ready": not delivery.missing(delivery.newest_days(loaded)),
                     "latest": held[0].isoformat() if held else None,
                     "expected": newest.isoformat(),
                     "days": min(len(held), nse_daily.DAYS_NEEDED),
                     "days_needed": nse_daily.DAYS_NEEDED,
                     "problem": schedule.load_problem(),
                 },
+                "company_file": _file_reply(store.fundamentals_file()),
                 "today": now.date().isoformat(),
                 "trading_day": is_trading_day(now.date()),
                 "list": _list_reply(store.get_list(user, now.date())),
@@ -132,7 +139,7 @@ def try_filters() -> ResponseReturnValue:
         return _error(str(error), 400)
     try:
         result = scan.try_on_last_day(config, now_ist())
-    except nse_daily.NseDataError as error:
+    except (nse_daily.NseDataError, scan.ScanError) as error:
         return _error(str(error), 409)
     return jsonify({"status": "success", "data": result})
 
@@ -173,3 +180,29 @@ def change_stock(item_id: int) -> ResponseReturnValue:
     if not store.set_removed(session["user"], item_id, removed):
         return _error("That stock is not on your list.", 404)
     return jsonify({"status": "success"})
+
+
+@stock_trading_bp.route("/api/stocks/<symbol>", methods=["GET"])
+@check_session_validity
+@_api_limit
+def stock_details(symbol: str) -> ResponseReturnValue:
+    """What is known about one stock: NSE's figures, its daily chart and the uploaded figures."""
+    try:
+        found = details.of(session["user"], symbol.strip().upper(), now_ist())
+    except scan.ScanError as error:
+        return _error(str(error), 404)
+    return jsonify({"status": "success", "data": found})
+
+
+@stock_trading_bp.route("/api/company-figures", methods=["PUT"])
+@check_session_validity
+@_api_limit
+def upload_company_figures() -> ResponseReturnValue:
+    """Replace the company figures. Body: ``{"text": "<the CSV file's text>"}``."""
+    try:
+        found = fundamentals.parse_file(_body().get("text"))
+    except (FilterConfigError, fundamentals.FileRefused) as error:
+        return _error(str(error), 400)
+    store.save_fundamentals(found, stored(now_ist()))
+    with_pe = sum(1 for values in found.values() if fundamentals.pe_of(values) is not None)
+    return jsonify({"status": "success", "data": {"companies": len(found), "with_pe": with_pe}})

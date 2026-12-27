@@ -13,7 +13,7 @@ from typing import Any, Literal
 from apscheduler.triggers.cron import CronTrigger
 
 from database import stock_filter_db as store
-from services.stock_filter import nse_daily, scan
+from services.stock_filter import delivery, nse_daily, scan
 from services.stock_filter.clock import IST, now_ist, stored
 from services.stock_filter.filters import FilterConfig, FilterConfigError
 from utils.db_sessions import remove_all_scoped_sessions
@@ -54,7 +54,10 @@ def scan_due(config: FilterConfig, today: dict[str, Any] | None, now: datetime) 
 def _load_due(now: datetime) -> bool:
     if _last_load is not None and now - _last_load[0] < RETRY_LOAD_AFTER:
         return False
-    return nse_daily.missing_dates(nse_daily.newest_expected(now), store.loaded_dates())
+    loaded = store.loaded_dates()
+    return nse_daily.missing_dates(nse_daily.newest_expected(now), loaded) or bool(
+        delivery.missing(delivery.newest_days(loaded))
+    )
 
 
 def load_problem() -> str | None:
@@ -66,6 +69,7 @@ def _load() -> None:
     problem: str | None = None
     try:
         nse_daily.load_missing(now_ist())
+        delivery.load(delivery.newest_days(store.loaded_dates()))
     except nse_daily.NseDataError as error:
         problem = str(error)
     except Exception:

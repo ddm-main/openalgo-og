@@ -28,6 +28,7 @@ import httpx
 from database import stock_filter_db as store
 from services.stock_filter.clock import stored
 from services.stock_filter.filters import AVERAGE_DAYS, MIN_HISTORY_DAYS, DailyFigures
+from services.stock_filter.fundamentals import pe_of
 from utils.httpx_client import get_httpx_client
 from utils.logging import get_logger
 from utils.trading_calendar import is_trading_day, prev_trading_day
@@ -66,7 +67,7 @@ class NotPublished(NseDataError):
     """NSE has no file for that date."""
 
 
-def _long_date(day: date) -> str:
+def long_date(day: date) -> str:
     return f"{day.day} {day:%B %Y}"
 
 
@@ -106,7 +107,7 @@ def _market_caps(archive: zipfile.ZipFile, day: date) -> dict[str, float]:
             continue
         if datetime.strptime(row["Trade Date"], "%d %b %Y").date() != day:
             raise NseDataError(
-                f"NSE's file for {_long_date(day)} holds another day's figures, so it was not used."
+                f"NSE's file for {long_date(day)} holds another day's figures, so it was not used."
             )
         cap = _number(row["Market Cap(Rs.)"])
         if cap is not None and cap > 0:
@@ -180,15 +181,20 @@ def parse_file(content: bytes, day: date) -> DayFile:
     except (zipfile.BadZipFile, KeyError, ValueError, csv.Error) as error:
         logger.exception("NSE daily file for %s could not be read", day)
         raise NseDataError(
-            f"NSE's file for {_long_date(day)} could not be read, so it was not used."
+            f"NSE's file for {long_date(day)} could not be read, so it was not used."
         ) from error
     if len(shares) < _MIN_SHARES:
-        raise NseDataError(f"NSE's file for {_long_date(day)} is incomplete, so it was not used.")
+        raise NseDataError(f"NSE's file for {long_date(day)} is incomplete, so it was not used.")
     return DayFile(list(shares.values()), price_changes, ranges)
 
 
 def fetch_file(day: date) -> bytes:
-    """Download one day's zip.
+    """Download one day's zip."""
+    return download(FILE_URL.format(day=day), day)
+
+
+def download(url: str, day: date) -> bytes:
+    """Download one of NSE's files for a day.
 
     Raises:
         NotPublished: NSE has no file for that date.
@@ -198,12 +204,12 @@ def fetch_file(day: date) -> bytes:
     try:
         with get_httpx_client().stream(
             "GET",
-            FILE_URL.format(day=day),
+            url,
             headers={"User-Agent": "Mozilla/5.0"},
             timeout=_TIMEOUT_SECONDS,
         ) as response:
             if response.status_code == 404:
-                raise NotPublished(f"NSE has not published the file for {_long_date(day)} yet.")
+                raise NotPublished(f"NSE has not published the file for {long_date(day)} yet.")
             response.raise_for_status()
             for chunk in response.iter_bytes():
                 content += chunk
@@ -248,7 +254,7 @@ def sessions_back_from(newest: date, count: int, loaded: dict[date, int]) -> lis
     while len(days) < count:
         if day not in loaded:
             raise NseDataError(
-                f"NSE's figures for {_long_date(day)} are not loaded yet. Press Load NSE data."
+                f"NSE's figures for {long_date(day)} are not loaded yet. Press Load NSE data."
             )
         if loaded[day] > 0:
             days.append(day)
@@ -316,6 +322,9 @@ def basis(
     rescaled = store.price_changes_between(sessions[-1], judged)
     averages = store.share_averages(sessions[:AVERAGE_DAYS])
     closes = store.share_averages(sessions[:average_days])
+    # The last day known that morning, also when a past day is judged.
+    delivered = store.deliveries_on(sessions[0])
+    ratios = {symbol: pe_of(values) for symbol, values in store.fundamentals().items()}
     rows = [row for row in store.shares_on(newest) if row.symbol not in rescaled]
     figures: dict[str, DailyFigures] = {}
     for row in rows:
@@ -335,5 +344,7 @@ def basis(
             high_52w=row.high_52w,
             low_52w=row.low_52w,
             in_fno=row.symbol in fno,
+            delivery_pct=delivered.get(row.symbol),
+            pe=ratios.get(row.symbol),
         )
     return DayBasis(figures, rows)

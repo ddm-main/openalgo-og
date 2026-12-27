@@ -34,6 +34,14 @@ const WORDS: Record<FilterKey, Record<string, { before: string; after: string; n
   moving_average: {
     days: { before: 'Beyond the', after: '-day average price', name: 'Moving average days' },
   },
+  delivery: {
+    min_pct: {
+      before: 'More than',
+      after: '% of the last trading day was delivered',
+      name: 'Delivery percentage',
+    },
+  },
+  pe: { max: { before: 'At most', after: 'in your company figures file', name: 'Highest P/E' } },
   fno_only: {},
 }
 

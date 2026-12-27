@@ -3,14 +3,14 @@
 from __future__ import annotations
 
 import threading
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import Any
 
 from database import stock_filter_db as store
-from services.stock_filter import nse_daily
+from services.stock_filter import delivery, nse_daily
 from services.stock_filter.clock import IST, now_ist, stored
 from services.stock_filter.filters import (
     AVERAGE_DAYS,
@@ -252,6 +252,7 @@ def _build(
     """The stocks that qualify now, and how many were checked and could not be."""
     newest = prev_trading_day(now.date())
     sessions = nse_daily.sessions_back_from(newest, AVERAGE_DAYS, store.loaded_dates())
+    need_extras(config, sessions[:1])
     fno = listed_symbols("NFO", "name") if config.on("fno_only") else frozenset()
     basis = nse_daily.basis(sessions[0], sessions, average_days(config), fno, now.date())
     wanted = [daily for daily in basis.figures.values() if passes_daily(daily, config)]
@@ -319,6 +320,16 @@ def run_scan(user_id: str, *, first: bool) -> None:
     logger.info("Stock scan (%s): %d stock(s)", "first" if first else "later", len(items))
 
 
+def need_extras(config: FilterConfig, days: Iterable[date]) -> None:
+    """Refuse a filter whose figures are not here, rather than list nothing without a reason."""
+    if config.on("delivery") and delivery.missing(days):
+        raise ScanError("NSE's delivery figures are not loaded yet. Press Load NSE data.")
+    if config.on("pe") and not store.fundamentals():
+        raise ScanError(
+            "The P/E filter needs a company figures file. Upload one below, or turn it off."
+        )
+
+
 # --- On past data ----------------------------------------------------------
 
 
@@ -327,11 +338,13 @@ def try_on_last_day(config: FilterConfig, now: datetime) -> dict[str, Any]:
 
     Raises:
         NseDataError: When NSE's figures are not loaded.
+        ScanError: When a filter's own figures are not here.
     """
     loaded = store.loaded_dates()
     days = [day for day, shares in loaded.items() if shares > 0]
     newest = max(days) if days else nse_daily.newest_expected(now)
     sessions = nse_daily.sessions_back_from(newest, nse_daily.DAYS_NEEDED, loaded)
+    need_extras(config, sessions[1:2])
     fno = listed_symbols("NFO", "name") if config.on("fno_only") else frozenset()
     # Averages stop the day before, as they would have on that day.
     basis = nse_daily.basis(newest, sessions[1:], average_days(config), fno, newest)
