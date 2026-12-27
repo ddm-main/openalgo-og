@@ -87,6 +87,7 @@ const base: Desk = {
     option_open: 5,
     save_options: true,
     live_candles: true,
+    skip_held: false,
   },
   overrides: [],
 }

@@ -2,15 +2,17 @@
 
 from __future__ import annotations
 
+from collections import Counter
+
 import pytest
-from desk_world import USER, World, plain, start, trades, words
+from desk_world import SBIN, USER, World, plain, start, trades, words
 
 from database import trade_desk_db as store
 from services.alerts.categories import CATEGORY_BY_TOPIC, SETUP_TRADES
 from services.alerts.formatting import SETUP_TRADE, build_message
 from services.alerts.router import alert_for
 from services.risk import Side
-from services.trade_desk import settings
+from services.trade_desk import market, settings
 from services.trade_desk.context import Context
 from services.trade_setups.settings import SetupError
 
@@ -158,3 +160,39 @@ def test_settings_saved_before_sections_get_their_starting_values(world: World) 
     config = settings.load(USER)
     assert settings.section(config, "swing") == settings.Section("stock", 100_000, 5)
     assert settings.section(config, "option") == settings.Section("option", 100_000, 5)
+
+
+@pytest.mark.parametrize(
+    ("chosen", "held", "readable", "reason"),
+    [
+        (False, 10, True, None),
+        (True, 0, True, None),
+        (True, 10, True, "you already hold it."),
+        (True, 0, False, "your broker did not say which stocks you already hold."),
+    ],
+)
+def test_a_stock_already_held_is_left_out_when_chosen(
+    world: World,
+    monkeypatch: pytest.MonkeyPatch,
+    chosen: bool,
+    held: int,
+    readable: bool,
+    reason: str | None,
+) -> None:
+    run_id = start(world, plain())
+    limit(skip_held=chosen)
+    asked: list[tuple[str, str]] = []
+
+    def net_held(mode: str, product: str, *_: object) -> Counter[tuple[str, str]] | None:
+        asked.append((mode, product))
+        if product != "CNC":
+            return world.net()
+        return Counter({SBIN: held}) if readable else None
+
+    monkeypatch.setattr(market, "net_held", net_held)
+    world.signal(run_id, Side.BUY, 100)
+    world.step()
+    assert bool(trades()) is (reason is None)
+    assert (("sandbox", "CNC") in asked) is chosen
+    if reason is not None:
+        assert f"Buy signal in SBIN not traded: {reason}" in words()

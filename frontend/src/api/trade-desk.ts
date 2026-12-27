@@ -88,6 +88,8 @@ export interface DeskSettings {
   save_options: boolean
   /** Build candles from live prices, so every stock is read as its candle closes. */
   live_candles: boolean
+  /** Leave out stocks already held for delivery in the account a setup trades in. */
+  skip_held: boolean
 }
 
 export interface StockValues {

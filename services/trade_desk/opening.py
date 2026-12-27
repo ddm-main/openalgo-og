@@ -211,6 +211,19 @@ def _not_against_another(ctx: Context, want: Want, buying: _Buying) -> None:
             raise Skip("another setup holds the other side of it.")
 
 
+def _not_held_already(ctx: Context, want: Want) -> None:
+    """Leave out a stock the account holds for delivery, if the trader chose that."""
+    run = ctx.runs[want.run_id]
+    if not ctx.config["skip_held"] or run["kind"] == "option":
+        return
+    account = account_of(run, ctx.api_key)
+    held = market.net_held(account.mode, "CNC", ctx.api_key, account.binding)
+    if held is None:
+        raise Skip("your broker did not say which stocks you already hold.")
+    if held[want.instrument]:
+        raise Skip("you already hold it.")
+
+
 def place(ctx: Context, values: Mapping[str, Any], state: Mapping[str, Any], order: Order) -> None:
     """Save a new trade with its run's counts for the day, then send the order that opens it."""
     run = ctx.runs[values["run_id"]]
@@ -245,6 +258,7 @@ def _open(ctx: Context, want: Want) -> None:
     buying = _choose(ctx, want, setup)
     spread_allows(setup["entry"], buying.price)
     _not_against_another(ctx, want, buying)
+    _not_held_already(ctx, want)
     blank, price = _entry_order(ctx, want, setup["entry"], buying)
     trade = _plan(ctx, want, setup, buying, price)
     state = book.state_to_dict(trade_opened(ctx.day(want.run_id), want.instrument[0]))

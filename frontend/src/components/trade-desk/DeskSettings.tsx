@@ -11,7 +11,7 @@ import { cn } from '@/lib/utils'
 import { useDeskAction } from './useDeskAction'
 
 const SWITCHES: {
-  id: 'review_on' | 'review_exit' | 'live_on' | 'save_options' | 'live_candles'
+  id: 'review_on' | 'review_exit' | 'live_on' | 'save_options' | 'live_candles' | 'skip_held'
   label: string
 }[] = [
   { id: 'review_on', label: 'Look at every position at 9:20 each trading day' },
@@ -19,6 +19,7 @@ const SWITCHES: {
     id: 'review_exit',
     label: "Then close this section's own trades that the review says to exit",
   },
+  { id: 'skip_held', label: 'Do not trade a stock you already hold for delivery' },
   { id: 'live_on', label: 'Allow setups to start in Live, with real money' },
   {
     id: 'save_options',

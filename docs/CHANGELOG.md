@@ -79,6 +79,9 @@ below that point to them have no file here.
   and Live. A tighter limit applies at once, a looser one from the next day.
 - **At 9:20 each trading day** every open position is looked at against your
   rules. It only tells you, unless you let it close these setups' own trades.
+- **A stock you already hold for delivery** can be left out of new trades, in
+  Sandbox by your practice holdings and in Live by your broker's. It is off until
+  you turn it on, on Run Setups.
 - **Option Setups and Run Option Setups** buy a NIFTY, BANKNIFTY or other index
   call or put on a signal in the index. You choose the expiry, strike, lots or
   the most to lose, and the last entry time on expiry day. They never sell
