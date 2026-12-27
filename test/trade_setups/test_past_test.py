@@ -773,7 +773,7 @@ def test_every_entry_rule_is_tried_on_the_same_days(broker):
     broker.rows["AAA"] = rising_days(30)
     result = run(ask(days=30, compare=True))["result"]
     rows = result["compared"]["rules"]
-    assert len(rows) + len(result["compared"]["untried"]) == 13
+    assert len(rows) + len(result["compared"]["untried"]) == 14
     assert (result["days"], result["stocks"], result["setups"]) == (30, 1, [])
     (own,) = [row for row in rows if row["own"]]
     assert (own["rule"], own["all"]["trades"]) == ("opening_range", 30)
@@ -792,7 +792,7 @@ def test_wrong_volumes_stop_only_the_rules_that_use_them(broker):
     (untried,) = result["compared"]["untried"]
     assert untried["name"] == "VWAP"
     assert "differ from NSE" in untried["problem"]
-    assert len(result["compared"]["rules"]) == 12
+    assert len(result["compared"]["rules"]) == 13
     assert result["checks"]["left_out_count"] == 0
 
 
@@ -895,7 +895,7 @@ def test_the_starting_setups_are_there_the_first_time(client):
     data = client.get(f"{BASE}/setups").get_json()["data"]
     assert [setup["name"] for setup in data["setups"]] == list(starting_setups("stock"))
     assert len(client.get(f"{BASE}/setups").get_json()["data"]["setups"]) == 2
-    assert len(data["settings"]["rules"]) == 15
+    assert len(data["settings"]["rules"]) == 17
 
 
 def test_a_setup_is_added_changed_and_deleted(client):

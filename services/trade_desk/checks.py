@@ -19,8 +19,6 @@ from utils.trading_calendar import is_trading_day, next_trading_day
 
 logger = get_logger(__name__)
 
-#: Days a setup must have traded in Sandbox before it may trade Live.
-SANDBOX_DAYS = 10
 #: Brokers and the Sandbox close intraday positions themselves from about now.
 _BROKER_CLOSES = 15 * 60 + 15
 
@@ -215,9 +213,22 @@ def _live_on(asked: Asked) -> Check:
 
 
 def _tried(asked: Asked) -> Check:
+    needed = settings.load(asked.user_id)["live_days"]
     days = store.days_traded(asked.user_id, asked.setup_id, "sandbox")
-    ok = days >= SANDBOX_DAYS
-    return Check("Sandbox days", ok, f"It traded on {days} of the {SANDBOX_DAYS} days needed.")
+    return Check(
+        "Sandbox days", days >= needed, f"It traded on {days} of the {needed} days needed."
+    )
+
+
+def _earned(asked: Asked) -> Check:
+    """Whether the setup made money in Sandbox after charges, over every day it traded there."""
+    made = store.net_between(
+        asked.user_id, asked.setup_id, "sandbox", datetime.min, asked.now.replace(tzinfo=None)
+    )
+    words = f"It {'made' if made >= 0 else 'lost'} {abs(made):,.0f} rupees after charges."
+    return Check(
+        "Sandbox profit", made > 0, words, needed=settings.load(asked.user_id)["live_profit"]
+    )
 
 
 def _stop_order(asked: Asked) -> Check:
@@ -250,7 +261,13 @@ _BOTH: tuple[Callable[[Asked], Check], ...] = (
     _unclear,
     _alerts,
 )
-_LIVE: tuple[Callable[[Asked], Check], ...] = (_live_on, _tried, _stop_order, _fixed_address)
+_LIVE: tuple[Callable[[Asked], Check], ...] = (
+    _live_on,
+    _tried,
+    _earned,
+    _stop_order,
+    _fixed_address,
+)
 
 
 def run_checks(asked: Asked) -> list[Check]:

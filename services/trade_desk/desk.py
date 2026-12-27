@@ -43,6 +43,8 @@ _LAST_LOOK = signals.MARKET_CLOSE + 10
 
 #: Trades to open the other way once an option's closing order has filled, by trade.
 _flips: dict[int, Want] = {}
+#: Signals that wait for a closing trade to make room, by run and instrument.
+_waiting: dict[tuple[int, market.Instrument], Want] = {}
 
 
 # --- The day -------------------------------------------------------------------
@@ -62,7 +64,12 @@ def start_day(ctx: Context) -> None:
             setup = None
         if run["day"] != today:
             week = store.net_between(ctx.user_id, run["setup_id"], run["mode"], monday, midnight)
-            state = DayState(open_trades=len(ctx.today_of(run_id)), week_before=week)
+            month = store.net_between(
+                ctx.user_id, run["setup_id"], run["mode"], midnight.replace(day=1), midnight
+            )
+            state = DayState(
+                open_trades=len(ctx.today_of(run_id)), week_before=week, month_before=month
+            )
             run.update(day=today, state=book.state_to_dict(state), limits=None)
             store.change_run(run_id, day=today, state=run["state"], limits=None)
         if run["state"].get("ended") is not None:
@@ -85,6 +92,7 @@ _ENDED = {
     DayEnd.LOSSES_IN_ROW: "too many trades in a row lost",
     DayEnd.TRADES: "the day's limit of trades was reached",
     DayEnd.WEEK: "the week's loss limit was reached",
+    DayEnd.MONTH: "the month's loss limit was reached",
     DayEnd.TOTAL: "the loss limit for all strategies together was reached",
 }
 
@@ -172,7 +180,7 @@ def settle_orders(ctx: Context) -> set[int]:
 
 
 def read_prices(ctx: Context, wants: list[Want], to_keep: list[Row]) -> None:
-    wanted = {want.instrument for want in (*wants, *_flips.values())}
+    wanted = {want.instrument for want in (*wants, *_flips.values(), *_waiting.values())}
     wanted |= crossings.waiting(set(ctx.runs), ctx.at)
     for row in (*ctx.trades, *to_keep):
         wanted |= {judged(row), (row["symbol"], row["exchange"])}
@@ -240,6 +248,16 @@ def _flipped(ctx: Context) -> list[Want]:
     return [_flips.pop(trade_id) for trade_id in list(_flips) if trade_id not in active]
 
 
+def _still_waiting(readings: list[Reading]) -> list[Want]:
+    """The signals waiting for room, without those a newer candle has replaced."""
+    for reading in readings:
+        _waiting.pop((reading.run_id, reading.instrument), None)
+    wants = list(_waiting.values())
+    # Each is put back if it must wait on, and says so itself once it is too old.
+    _waiting.clear()
+    return wants
+
+
 # --- One pass ------------------------------------------------------------------------------------
 
 
@@ -299,8 +317,9 @@ def _pass(ctx: Context) -> None:
         adding.take(ctx, row)
     wants += _flipped(ctx)
     wants += crossings.crossed({key: price.last for key, price in ctx.prices.items()}, ctx.at)
-    for want in wants:
-        opening.take(ctx, want)
+    for want in _still_waiting(mine) + wants:
+        if opening.take(ctx, want):
+            _waiting[want.run_id, want.instrument] = want
 
 
 def _end_stopped(ctx: Context) -> None:

@@ -466,7 +466,7 @@ export function SetupForm(props: PartProps) {
             title="Times"
             detail={
               settings.times.some((setting) => setting.id === 'square_off')
-                ? 'Every trade is closed by the last one.'
+                ? 'Every trade is closed by its closing time.'
                 : 'Signals are read once a day, from the last finished day.'
             }
             fields={settings.times}

@@ -504,13 +504,43 @@ def test_live_needs_its_switch_ten_sandbox_days_and_a_stop_order(ready, monkeypa
     assert failed(checks.run_checks(asked(ready, plain(), "live"))) == [
         "Live allowed",
         "Sandbox days",
+        "Sandbox profit",
         "Stop order at the exchange",
     ]
     settings.save(USER, {**settings.START, "live_stock": True}, ready.now.date())
     monkeypatch.setattr(store, "days_traded", lambda *_args: 10)
+    monkeypatch.setattr(store, "net_between", lambda *_args: 1.0)
     setup = plain()
     setup["exits"]["exchange_stop"]["on"] = True
     assert failed(checks.run_checks(asked(ready, setup, "live"))) == []
+
+
+@pytest.mark.parametrize(
+    ("days", "made", "change", "missing"),
+    [
+        (9, 500.0, {}, ["Sandbox days"]),
+        (9, 500.0, {"live_days": 9}, []),
+        (10, -500.0, {}, ["Sandbox profit"]),
+        # Nothing made is not a profit.
+        (10, 0.0, {}, ["Sandbox profit"]),
+        (10, -500.0, {"live_profit": False}, []),
+    ],
+)
+def test_live_needs_the_days_and_the_profit_the_trader_set(
+    ready, monkeypatch, days, made, change, missing
+):
+    settings.save(USER, {**settings.START, "live_stock": True, **change}, ready.now.date())
+    monkeypatch.setattr(store, "days_traded", lambda *_args: days)
+    monkeypatch.setattr(store, "net_between", lambda *_args: made)
+    setup = plain()
+    setup["exits"]["exchange_stop"]["on"] = True
+    assert failed(checks.run_checks(asked(ready, setup, "live"))) == missing
+
+
+@pytest.mark.parametrize("days", [0, 251, 10.0, True, "10", None])
+def test_wrong_sandbox_days_are_refused(days):
+    with pytest.raises(SetupError, match="Sandbox days"):
+        settings.parse({**settings.START, "live_days": days})
 
 
 def test_live_is_off_until_the_trader_turns_it_on():

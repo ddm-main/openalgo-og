@@ -18,7 +18,7 @@ class Setting:
     """One value a trader can change."""
 
     label: str
-    kind: Literal["number", "choice", "switch", "time", "symbols"]
+    kind: Literal["number", "choice", "switch", "time", "symbols", "dates"]
     default: Any
     minimum: float = 0
     maximum: float = 0
@@ -215,6 +215,18 @@ RULES: dict[str, Rule] = {
         "Price closes beyond yesterday's high or low.",
         {"extra_pct": _number("Beyond it by", 0, 0, 5, "%")},
     ),
+    "pivot_range": Rule(
+        "Central pivot range",
+        "Price closes above or below the range around yesterday's average price.",
+        {"extra_pct": _number("Beyond it by", 0, 0, 5, "%")},
+    ),
+    "strong_candle": Rule(
+        "Strong candle",
+        "The candle rose and closed near its high for a buy, or fell and closed near its low "
+        "for a sell.",
+        {"within_pct": _number("Closes within", 25, 1, 50, "% of the candle from that end")},
+        trigger=False,
+    ),
     "volume": Rule(
         "Volume",
         "The candle traded more than the ones before it, in either direction.",
@@ -227,7 +239,7 @@ RULES: dict[str, Rule] = {
 }
 
 #: Rules with a price level known before it is crossed, so a trade can open at the crossing.
-LEVEL_RULES = frozenset({"opening_range", "previous_day", "donchian"})
+LEVEL_RULES = frozenset({"opening_range", "previous_day", "pivot_range", "donchian"})
 
 MOST_CONFIRMATIONS = 5
 MOST_SYMBOLS = 50
@@ -434,6 +446,19 @@ LIMITS: dict[str, Group] = {
             "at_limit": AT_LIMIT,
         },
     ),
+    "month": Group(
+        "Loss for the month",
+        "No new trades until the 1st of next month once the month has lost this much.",
+        {
+            "on": _switch("On"),
+            "by": _choice("Set by", "rupees", ("rupees", "Rupees"), ("percent", "% of capital")),
+            "rupees": _when(_number("Stop after losing", 10_000, 1, 1e8, "rupees"), "by", "rupees"),
+            "percent": _when(
+                _number("Stop after losing", 10, 0.01, 100, "% of capital"), "by", "percent"
+            ),
+            "at_limit": AT_LIMIT,
+        },
+    ),
     "stops": Group(
         "Stop losses hit in the day",
         "A trailing stop that closes at a loss counts. One that closes in profit does not.",
@@ -465,6 +490,11 @@ LIMITS: dict[str, Group] = {
         "Open at the same time",
         "",
         {"on": _switch("On", True), "count": _count("At most", 3, 1, 100, "trades")},
+    ),
+    "same_side": Group(
+        "Open on the same side",
+        "Buys lose together when the market falls, and sells when it rises.",
+        {"on": _switch("On"), "count": _count("At most", 2, 1, 100, "buys, and as many sells")},
     ),
     "per_stock": Group(
         "Trades in the same stock",
@@ -541,6 +571,13 @@ QUANTITY: dict[str, Setting] = {
     "least_value": _number(
         "Skip a trade smaller than (0 means take any size)", 0, 0, 1_000_000_000, "rupees"
     ),
+    "most_charges_pct": _number(
+        "Skip a trade when charges are more than (0 means no limit)",
+        0,
+        0,
+        100,
+        "% of what it makes at the target",
+    ),
 }
 
 TIMES: dict[str, Setting] = {
@@ -560,6 +597,7 @@ TIMES: dict[str, Setting] = {
             ("fri", "Friday"),
         )
     },
+    "skip_dates": Setting("Do not trade on", "dates", ""),
 }
 
 #: Which contract an option setup buys: a call on a buy signal, a put on a sell signal.
@@ -675,7 +713,7 @@ def _option_form() -> Form:
         ),
     }
     limits = {
-        **LIMITS,
+        **_without(LIMITS, "same_side"),
         "open_loss": Group(
             "Loss on open options",
             "Closes every open option once together they are losing this much.",
@@ -707,6 +745,7 @@ def _option_form() -> Form:
         "lots": _when(_count("Lots for each trade", 1, 1, 1000, "lots"), "method", "fixed"),
         "risk": QUANTITY["risk"],
         "risk_pct": QUANTITY["risk_pct"],
+        "most_charges_pct": QUANTITY["most_charges_pct"],
     }
     entry = _without(
         ENTRY, *_WITHIN_THE_DAY, "with_nifty", "first", "most_stocks", "stocks", "symbols"
@@ -762,7 +801,7 @@ def _swing_form() -> Form:
             below_pct=replace(EXITS["time_limit"].fields["below_pct"], default=2),
         ),
     }
-    limits = _without(LIMITS, "wait", "lock", "profit")
+    limits = _without(LIMITS, "wait", "lock", "profit", "same_side")
     limits["losses_in_row"] = Group(
         "Losing trades in a row",
         "Counted over the trades closed on one day.",

@@ -24,6 +24,7 @@ class DayEnd(StrEnum):
     LOSSES_IN_ROW = "losses_in_row"
     TRADES = "trades"
     WEEK = "week"
+    MONTH = "month"
     TOTAL = "total"
 
 
@@ -31,6 +32,7 @@ class NotNow(StrEnum):
     """Why this trade may not open, though the day goes on."""
 
     OPEN = "open"
+    SAME_SIDE = "same_side"
     PER_STOCK = "per_stock"
     WAIT = "wait"
     PAUSED = "paused"
@@ -56,6 +58,10 @@ class DayLimits:
     wait_any_symbol: bool = True
     #: The most the week may lose, the days before this one included.
     week_loss: float | None = None
+    #: The same for the calendar month.
+    month_loss: float | None = None
+    #: Buys open together, or sells: they lose together when the market turns.
+    same_side: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -77,6 +83,8 @@ class DayState:
     ended: DayEnd | None = None
     #: What the earlier days of the week made, after charges.
     week_before: float = 0.0
+    #: The same for the month.
+    month_before: float = 0.0
 
 
 _ENDS = {
@@ -141,6 +149,8 @@ def stricter(started: DayLimits, now: DayLimits) -> DayLimits:
         wait_minutes=_whole(_most(started.wait_minutes, now.wait_minutes)),
         wait_any_symbol=started.wait_any_symbol or now.wait_any_symbol,
         week_loss=_least(started.week_loss, now.week_loss),
+        month_loss=_least(started.month_loss, now.month_loss),
+        same_side=_whole(_least(started.same_side, now.same_side)),
     )
 
 
@@ -192,9 +202,13 @@ def judge_money(state: DayState, limits: DayLimits, unrealized: float) -> DaySta
         unrealized,
     )
     reason = _ENDS[decision.reason] if decision.reason is not None else None
-    week = state.week_before + state.realized + unrealized
-    if reason is None and limits.week_loss is not None and week <= -limits.week_loss:
-        reason = DayEnd.WEEK
+    today = state.realized + unrealized
+    for before, most, end in (
+        (state.week_before, limits.week_loss, DayEnd.WEEK),
+        (state.month_before, limits.month_loss, DayEnd.MONTH),
+    ):
+        if reason is None and most is not None and before + today <= -most:
+            reason = end
     return replace(
         state,
         peak=decision.peak_pnl,
@@ -206,15 +220,20 @@ def judge_money(state: DayState, limits: DayLimits, unrealized: float) -> DaySta
 
 
 def why_not_open(
-    state: DayState, limits: DayLimits, symbol: str, now: float
+    state: DayState, limits: DayLimits, symbol: str, now: float, on_side: int = 0
 ) -> DayEnd | NotNow | None:
-    """Why a new trade in ``symbol`` may not open now, or None when it may."""
+    """Why a new trade in ``symbol`` may not open now, or None when it may.
+
+    ``on_side`` is how many trades are open on the side the new one would take.
+    """
     if state.ended is not None:
         return state.ended
     if limits.trades is not None and state.trades >= limits.trades:
         return DayEnd.TRADES
     if limits.open_trades is not None and state.open_trades >= limits.open_trades:
         return NotNow.OPEN
+    if limits.same_side is not None and on_side >= limits.same_side:
+        return NotNow.SAME_SIDE
     if limits.per_symbol is not None and state.by_symbol.get(symbol, 0) >= limits.per_symbol:
         return NotNow.PER_STOCK
     if state.paused_until is not None and now < state.paused_until:

@@ -16,7 +16,7 @@ from services.trade_desk.closing import never_opened
 from services.trade_desk.context import Context, account_of, direction
 from services.trade_desk.market import Instrument, Price
 from services.trade_desk.orders import Order
-from services.trade_setups import manage, simulate
+from services.trade_setups import cost, manage, simulate
 from services.trade_setups.manage import Levels, NoTrade, Trade
 from utils.logging import get_logger
 
@@ -41,6 +41,14 @@ class Skip(Exception):
     """Why a signal was not traded; the message is written for the trader."""
 
 
+class NoRoom(Skip):
+    """A signal refused only because of what is open now, so a trade that closes makes room."""
+
+
+#: The refusals of a day's limits that a trade closing lifts.
+_ROOM = frozenset({"open", "same_side"})
+
+
 NOT_OPENED = {
     "loss": "the day's loss limit was reached.",
     "profit": "the day's profit target was reached.",
@@ -49,14 +57,17 @@ NOT_OPENED = {
     "losses_in_row": "too many trades in a row lost.",
     "trades": "the day's limit of trades was reached.",
     "week": "the week's loss limit was reached.",
+    "month": "the month's loss limit was reached.",
     "total": "the loss limit for all strategies was reached.",
     "open": "the most trades you allow are already open.",
+    "same_side": "the most trades you allow on the same side are already open.",
     "per_stock": "it was traded as often as you allow today.",
     "wait": "it is too soon after a stop loss.",
     "paused": "trading is paused after losses in a row.",
     "no_stop": "its stop loss would not be on the losing side of the price.",
     "too_small": "your settings allow less than one share or lot.",
     "too_little": "the trade would be smaller than the smallest you allow.",
+    "charges": "charges would take more of its target than you accept.",
 }
 
 
@@ -85,12 +96,16 @@ def _allowed_now(ctx: Context, want: Want, setup: Mapping[str, Any]) -> None:
     ):
         raise Skip("this strategy already has a trade in it.")
     clock = book.clock(run["kind"], ctx.now)
-    refusal = why_not_open(ctx.day(want.run_id), ctx.limits(want.run_id), want.instrument[0], clock)
+    on_side = sum(row["side"] == want.side.value for row in ctx.today_of(want.run_id))
+    refusal = why_not_open(
+        ctx.day(want.run_id), ctx.limits(want.run_id), want.instrument[0], clock, on_side
+    )
     if refusal is not None:
-        raise Skip(NOT_OPENED[refusal.value])
+        kind = NoRoom if refusal.value in _ROOM else Skip
+        raise kind(NOT_OPENED[refusal.value])
     section = ctx.section(want.run_id)
     if len(ctx.of_section(want.run_id)) >= section.most_open:
-        raise Skip(f"the most open {section.name} trades allowed is {section.most_open}.")
+        raise NoRoom(f"the most open {section.name} trades allowed is {section.most_open}.")
 
 
 def spread_allows(entry: Mapping[str, Any], price: Price) -> None:
@@ -177,15 +192,17 @@ def _plan(
         trade = manage.open_lots(
             setup, symbol, buying.side, buying.judged, clock, want.levels, buying.lot
         )
+    if setup["quantity"].get("most_charges_pct"):
+        trade = manage.worth_its_charges(setup, trade, cost.charges(ctx.runs[want.run_id]["kind"]))
     if trade is NoTrade.TOO_SMALL and by_section and free < price:
-        raise Skip(f"the money for {name} trades is in use.")
+        raise NoRoom(f"the money for {name} trades is in use.")
     if trade is NoTrade.TOO_LITTLE and free < setup["quantity"]["least_value"]:
-        raise Skip("the money left is less than the smallest trade you allow.")
+        raise NoRoom("the money left is less than the smallest trade you allow.")
     if isinstance(trade, NoTrade):
         raise Skip(NOT_OPENED[trade.value])
     if "option" in setup and price * trade.quantity > free:
         whose = f"{name} trades" if by_section else "this strategy"
-        raise Skip(f"the lots cost more than the money left for {whose}.")
+        raise NoRoom(f"the lots cost more than the money left for {whose}.")
     return trade
 
 
@@ -288,13 +305,22 @@ def _open(ctx: Context, want: Want) -> None:
     place(ctx, values, state, order)
 
 
-def take(ctx: Context, want: Want) -> None:
-    """Open the trade a signal asks for, or say why not."""
+def take(ctx: Context, want: Want) -> bool:
+    """Open the trade a signal asks for, or say why not.
+
+    True when it should be tried again, because a trade that is closing now will
+    make room for it. A past test closes that trade first, in the same moment.
+    """
     run = ctx.runs.get(want.run_id)
     if run is None or run["status"] != "on" or want.run_id not in ctx.setups:
-        return
+        return False
     try:
         _open(ctx, want)
     except Skip as skip:
+        if isinstance(skip, NoRoom) and any(
+            row["state"].get("closing") for row in ctx.of_section(want.run_id)
+        ):
+            return True
         side = "Buy" if want.side is Side.BUY else "Sell"
         ctx.say(run["id"], f"{side} signal in {want.instrument[0]} not traded: {skip}")
+    return False

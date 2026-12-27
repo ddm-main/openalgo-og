@@ -96,6 +96,9 @@ export interface DeskSettings {
   /** Whether stock setups, and option setups, may start with real money. */
   live_stock: boolean
   live_option: boolean
+  /** Days a setup must trade in Sandbox before Live, and whether they must end in profit. */
+  live_days: number
+  live_profit: boolean
   /** What stock setups may use together, in Sandbox and in Live each. */
   stock_money: number
   stock_open: number

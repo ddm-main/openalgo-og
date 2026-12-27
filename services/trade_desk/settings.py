@@ -18,6 +18,8 @@ START: dict[str, Any] = {
     "review_exit": False,
     "live_stock": False,
     "live_option": False,
+    "live_days": 10,
+    "live_profit": True,
     "stock_money": 100_000,
     "stock_open": 5,
     "option_money": 100_000,
@@ -30,6 +32,7 @@ START: dict[str, Any] = {
 _MOST = 100_000_000
 _LEAST_MONEY = 1_000
 _MOST_OPEN = 50
+_MOST_LIVE_DAYS = 250
 
 
 @dataclass(frozen=True, slots=True)
@@ -74,6 +77,9 @@ def parse(raw: Any) -> dict[str, Any]:
     loss = raw["total_loss"]
     if isinstance(loss, bool) or not isinstance(loss, (int, float)) or not 1 <= loss <= _MOST:
         raise SetupError("The loss limit for all strategies must be 1 rupee or more.")
+    days = raw["live_days"]
+    if type(days) is not int or not 1 <= days <= _MOST_LIVE_DAYS:
+        raise SetupError(f"The Sandbox days before Live must be from 1 to {_MOST_LIVE_DAYS}.")
     for name, words in (("stock", "stocks"), ("option", "options")):
         money, most = raw[f"{name}_money"], raw[f"{name}_open"]
         if (

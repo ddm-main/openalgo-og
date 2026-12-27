@@ -86,6 +86,8 @@ const base: Desk = {
     review_exit: false,
     total_close: false,
     live_stock: false,
+    live_days: 10,
+    live_profit: true,
     live_option: false,
     stock_money: 100_000,
     stock_open: 5,
@@ -352,6 +354,32 @@ describe('RunStrategies', () => {
     await userEvent.click(button('Save settings'))
     await waitFor(() =>
       expect(api.saveSettings).toHaveBeenCalledWith({ ...base.settings, total_loss: 1000 })
+    )
+  })
+
+  it('saves what a strategy must show in Sandbox before Live', async () => {
+    api.saveSettings.mockResolvedValue(undefined)
+    await openPanel('Settings')
+    const days = screen.getByLabelText('Sandbox days needed before Live')
+    fireEvent.change(days, { target: { value: '0' } })
+    await userEvent.click(button('Save settings'))
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith('Enter 1 to 250 Sandbox days before Live.')
+    )
+    expect(api.saveSettings).not.toHaveBeenCalled()
+    fireEvent.change(days, { target: { value: '20' } })
+    await userEvent.click(
+      screen.getByRole('switch', {
+        name: 'Start Live only after a profit in Sandbox, after charges',
+      })
+    )
+    await userEvent.click(button('Save settings'))
+    await waitFor(() =>
+      expect(api.saveSettings).toHaveBeenCalledWith({
+        ...base.settings,
+        live_days: 20,
+        live_profit: false,
+      })
     )
   })
 

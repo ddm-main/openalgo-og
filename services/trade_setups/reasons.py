@@ -58,6 +58,9 @@ _BEGAN: dict[str, Callable[[Values, bool], str]] = {
     "previous_day": lambda _v, up: (
         f"it closed {_side(up, 'above the high', 'below the low')} of the day before"
     ),
+    "pivot_range": lambda _v, up: (
+        f"it closed {_side(up, 'above', 'below')} the central pivot range"
+    ),
 }
 
 #: What a rule with a level says when the price crosses it before a candle closes.
@@ -72,6 +75,9 @@ _CROSSED: dict[str, Callable[[Values, bool], str]] = {
     ),
     "previous_day": lambda _v, up: (
         f"the price crossed {_side(up, 'above the high', 'below the low')} of the day before"
+    ),
+    "pivot_range": lambda _v, up: (
+        f"the price crossed {_side(up, 'above', 'below')} the central pivot range"
     ),
 }
 
@@ -106,6 +112,8 @@ _AGREES: dict[str, Callable[[Values, bool], str]] = {
     "previous_day": lambda _v, up: (
         f"price {_side(up, 'above', 'below')} the range of the day before"
     ),
+    "pivot_range": lambda _v, up: f"price {_side(up, 'above', 'below')} the central pivot range",
+    "strong_candle": lambda _v, up: f"a candle closing near its {_side(up, 'high', 'low')}",
     "volume": lambda v, _up: (
         f"volume at least {v['times']:g} times the average of {v['length']} candles"
     ),

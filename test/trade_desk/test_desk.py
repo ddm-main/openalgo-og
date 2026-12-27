@@ -12,7 +12,7 @@ from database import trade_desk_db as store
 from services.risk import Side
 from services.strategy_module import order_dispatch
 from services.strategy_module.order_dispatch import DispatchResult
-from services.trade_desk import settings
+from services.trade_desk import settings, signals
 from services.trade_desk.market import Price
 
 BUY, SELL = Side.BUY, Side.SELL
@@ -612,6 +612,86 @@ def test_a_new_day_starts_afresh_but_keeps_the_weeks_loss(world):
     world.now += timedelta(days=3)
     world.step()
     assert state_of(run_id)["week_before"] == 0
+    assert state_of(run_id)["month_before"] == pytest.approx(-112)
+    world.now += timedelta(days=7)
+    world.step()
+    assert state_of(run_id)["month_before"] == 0
+
+
+def test_a_months_loss_from_earlier_days_stops_new_trades(world):
+    setup = plain()
+    setup["limits"]["month"].update(on=True, by="rupees", rupees=100)
+    run_id = start(world, setup)
+    lose(world, run_id)
+    assert state_of(run_id)["ended"] == "month"
+    # The next week of the same month.
+    world.now += timedelta(days=4)
+    lose(world, run_id)
+    assert len(trades()) == 1
+
+
+def test_only_so_many_trades_open_on_one_side(world):
+    setup = plain()
+    setup["limits"]["same_side"].update(on=True, count=1)
+    run_id = begin(world, setup)
+    infy = ("INFY", "NSE")
+    world.price(100, infy)
+    world.signal(run_id, BUY, 100, instrument=infy)
+    world.step()
+    assert [row["symbol"] for row in trades()] == ["SBIN"]
+    said = "Buy signal in INFY not traded: the most trades you allow on the same side"
+    assert any(said in text for text in words())
+    world.signal(run_id, SELL, 100, instrument=infy)
+    world.step()
+    assert sorted(row["symbol"] for row in trades()) == ["INFY", "SBIN"]
+
+
+def test_a_signal_waits_for_the_trade_that_is_closing(world):
+    setup = plain()
+    setup["limits"]["open"].update(on=True, count=1)
+    setup["exits"]["opposite"]["on"] = True
+    run_id = begin(world, setup)
+    infy = ("INFY", "NSE")
+    world.price(100, infy)
+    world.signal(run_id, None, 100, against_buy=True)
+    world.signal(run_id, BUY, 100, instrument=infy)
+    world.step()
+    assert not any("INFY not traded" in text for text in words())
+    world.step()
+    world.step()
+    assert {row["symbol"]: row["status"] for row in trades()} == {"SBIN": "closed", "INFY": "open"}
+
+
+def test_a_signal_waiting_for_room_is_given_up_when_it_is_too_old(world):
+    setup = plain()
+    setup["limits"]["open"].update(on=True, count=1)
+    setup["exits"]["opposite"]["on"] = True
+    run_id = begin(world, setup)
+    infy = ("INFY", "NSE")
+    world.price(100, infy)
+    world.refuse.add("MARKET")
+    world.signal(run_id, None, 100, against_buy=True)
+    world.signal(run_id, BUY, 100, instrument=infy)
+    world.step()
+    world.step(301)
+    world.refuse.clear()
+    for _ in range(3):
+        world.step()
+    assert [row["symbol"] for row in trades()] == ["SBIN"]
+    assert any("INFY not traded: the signal is too old" in text for text in words())
+
+
+def test_a_trade_whose_charges_take_too_much_is_not_opened(world):
+    setup = plain()
+    # 100 shares at Rs 100 make Rs 200 at the target.
+    setup["quantity"]["most_charges_pct"] = 1
+    run_id = start(world, setup)
+    world.signal(run_id, BUY, 100)
+    world.step()
+    assert trades() == [] and world.sent() == []
+    assert any("charges would take more of its target" in text for text in words())
+    setup["quantity"]["most_charges_pct"] = 100
+    begin(world, setup)
 
 
 def test_a_looser_limit_waits_for_the_next_day_and_a_tighter_one_does_not(world):
@@ -691,3 +771,13 @@ def test_a_stocks_own_values_are_used_for_the_day(world):
     world.step()
     assert trades()[0]["held"] == 7
     assert trades()[0]["state"]["risk"]["stop_price"] == pytest.approx(97)
+
+
+def test_a_date_to_skip_is_not_read_for_signals(world):
+    setup = plain()
+    run = {"kind": "stock"}
+    closed = world.now.replace(minute=5, second=4)
+    assert signals._due(run, setup, closed)
+    setup["times"]["skip_dates"] = "2026-12-24"
+    assert not signals._due(run, setup, closed)
+    assert signals._due(run, setup, closed + timedelta(days=1))

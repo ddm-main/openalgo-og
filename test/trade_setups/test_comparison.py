@@ -21,6 +21,7 @@ RULES = [
     "donchian",
     "cci",
     "previous_day",
+    "pivot_range",
 ]
 DAYS = list(range(20_000, 20_060))
 

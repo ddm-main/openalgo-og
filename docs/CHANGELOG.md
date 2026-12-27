@@ -51,7 +51,7 @@ below that point to them have no file here.
 - **Early in the day** a stock is compared with its usual volume by that time;
   after the first scan, with its full 30-day average.
 - **Stock Strategies** holds your rules in five parts: entry, exit, quantity, daily
-  limits and times. Fifteen indicators can start a trade or confirm one, each
+  limits and times. Seventeen indicators can start a trade or confirm one, each
   with its own values. Exits are a stop loss, target, trailing stop, move to the
   entry price, partial exit, opposite signal and time limit. The day stops after
   a loss, stop losses hit or losing trades in a row that you choose, and a
@@ -126,7 +126,9 @@ below that point to them have no file here.
   options first.
 - **Live is off** until you allow it on the Run page, for stocks and for options
   apart. A Live switch turned on before counts for both. A strategy may then start in
-  Live only after 10 days of trading in Sandbox and the other checks pass.
+  Live only after 10 days of trading in Sandbox, a profit there after charges,
+  and the other checks. The days can be changed and the profit turned off on the
+  Run page. Before this, the days alone were enough.
 - **What a trade costs is shown while you set it up**: the money used, the loss
   at the stop loss, the gain at the target and the charges for buying and
   selling, at a price you choose. It warns when charges take more than a quarter
@@ -135,6 +137,19 @@ below that point to them have no file here.
 - **Skip a trade smaller than an amount you set**, because small trades lose
   much of their gain to charges. New intraday strategies start at 5,000 rupees; the
   strategies you saved take any size until you set it.
+- **Skip a trade when charges would take too much of its target**, with the share
+  you choose, or of its stop loss when it has no target. New intraday strategies
+  start at 25%; the strategies you saved have no such limit until you set it.
+- **A loss limit for the month** works like the one for the week, and an intraday
+  stock strategy can limit how many buys, and how many sells, are open together.
+  Both are off until you turn them on.
+- **A signal that comes while another trade is closing** waits for its place, as in
+  a past test, until the signal is too old. Before this it was refused when that
+  trade still counted as open or held the money.
+- **Dates to skip**, such as Budget day, can be listed under Times for intraday
+  stock and option strategies.
+- **Two more entry rules**: the central pivot range made from the day before,
+  which can start a trade, and a strong candle, which can confirm one.
 - **Each daily limit has its own choice** to keep open trades with their stop
   loss or close them. The old single choice is kept for every limit. The loss
   limit for all strategies together has one too.

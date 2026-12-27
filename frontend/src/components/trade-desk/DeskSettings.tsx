@@ -17,6 +17,7 @@ const SWITCHES: {
     | 'review_exit'
     | 'live_stock'
     | 'live_option'
+    | 'live_profit'
     | 'save_options'
     | 'live_candles'
     | 'day_message'
@@ -36,6 +37,7 @@ const SWITCHES: {
   { id: 'skip_held', label: 'Do not trade a stock you already hold for delivery' },
   { id: 'live_stock', label: 'Allow stock strategies to start in Live, with real money' },
   { id: 'live_option', label: 'Allow option strategies to start in Live, with real money' },
+  { id: 'live_profit', label: 'Start Live only after a profit in Sandbox, after charges' },
   {
     id: 'save_options',
     label: 'Save option prices each evening, so an option can be tested after it expires',
@@ -56,6 +58,7 @@ export function DeskSettingsForm({ saved }: { saved: DeskSettings }) {
   // react-doctor-disable-next-line react-doctor/no-derived-useState -- RunStrategies keys this form by the saved settings, so new ones start a new form
   const [draft, setDraft] = useState(saved)
   const [loss, setLoss] = useState(String(saved.total_loss))
+  const [days, setDays] = useState(String(saved.live_days))
   // react-doctor-disable-next-line react-doctor/no-derived-useState -- RunStrategies keys this form by the saved settings, so new ones start a new form
   const [limits, setLimits] = useState({
     stock_money: String(saved.stock_money),
@@ -66,6 +69,7 @@ export function DeskSettingsForm({ saved }: { saved: DeskSettings }) {
   const next = {
     ...draft,
     total_loss: Number(loss),
+    live_days: Number(days),
     stock_money: Number(limits.stock_money),
     stock_open: Number(limits.stock_open),
     option_money: Number(limits.option_money),
@@ -79,6 +83,9 @@ export function DeskSettingsForm({ saved }: { saved: DeskSettings }) {
       }
       if (!(Number.isInteger(next.stock_open) && Number.isInteger(next.option_open))) {
         throw new Error('Enter the most open trades as whole numbers.')
+      }
+      if (!(Number.isInteger(next.live_days) && next.live_days >= 1 && next.live_days <= 250)) {
+        throw new Error('Enter 1 to 250 Sandbox days before Live.')
       }
       await tradeDeskApi.saveSettings(next)
     },
@@ -155,6 +162,19 @@ export function DeskSettingsForm({ saved }: { saved: DeskSettings }) {
             {label}
           </label>
         ))}
+        <div className="flex flex-wrap items-center gap-3">
+          Start Live only after trading in Sandbox on
+          <Input
+            type="number"
+            min={1}
+            max={250}
+            aria-label="Sandbox days needed before Live"
+            className={cn(FIELD, 'w-20 font-mono')}
+            value={days}
+            onChange={(event) => setDays(event.target.value)}
+          />
+          days
+        </div>
       </div>
     </Section>
   )

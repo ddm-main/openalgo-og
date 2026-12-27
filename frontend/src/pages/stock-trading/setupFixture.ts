@@ -100,7 +100,10 @@ export const settings: SetupSettings = {
     },
   ],
   quantity: [setting('risk', 'Most to lose', { default: 500, max: 10000 })],
-  times: [setting('square_off', 'Close every trade at', { kind: 'time', default: '15:10' })],
+  times: [
+    setting('square_off', 'Close every trade at', { kind: 'time', default: '15:10' }),
+    setting('skip_dates', 'Do not trade on', { kind: 'dates', default: '' }),
+  ],
   option: null,
   most_confirmations: 2,
   most_partial_exits: 2,
@@ -133,7 +136,7 @@ export function savedSetup(id: number, name: string): SavedSetup {
       },
       limits: { loss: { rupees: 1500, at_limit: 'keep' } },
       quantity: { risk: 500 },
-      times: { square_off: '15:10' },
+      times: { square_off: '15:10', skip_dates: '' },
     },
   }
 }

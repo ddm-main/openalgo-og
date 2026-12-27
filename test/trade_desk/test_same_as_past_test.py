@@ -14,7 +14,7 @@ from services.trade_desk import carrying, live_candles, signals
 from services.trade_desk.market import Instrument, Price
 from services.trade_setups import past_candles, reasons, rules, simulate
 from services.trade_setups.rules import Candles
-from services.trade_setups.settings import parse_setup, starting_setup
+from services.trade_setups.settings import parse_setup, rule_with, starting_setup
 
 SYMBOLS = ("SBIN", "INFY", "TCS")
 LAST = date(2026, 12, 24)
@@ -110,6 +110,9 @@ def run_day(world: World, feed: Feed, small: dict[str, Candles], *, every_minute
         # One more try after a stop loss, while the rules still agree.
         ("average_cross", "again", SEED, "15:00"),
         ("opening_range", "again", 57, "15:00"),
+        # One trade open on each side, and a candle that closed near its end.
+        ("average_cross", "one_side", 10, "15:00"),
+        ("pivot_range", "one_side", SEED, "15:00"),
     ],
 )
 def test_a_running_setup_makes_the_trades_of_its_past_test(
@@ -130,6 +133,13 @@ def test_a_running_setup_makes_the_trades_of_its_past_test(
         setup["entry"]["again"] = 1
         setup["exits"]["opposite"]["on"] = False
         setup["limits"]["per_stock"]["count"] = 5
+        setup = parse_setup(setup, "stock")
+    if extra == "one_side":
+        # A signal in the minute an opposite one closes a trade waits for its place.
+        setup["limits"]["same_side"].update(on=True, count=1)
+        setup["entry"]["confirmations"] = [
+            {**rule_with("strong_candle", within_pct=50), "candle": "5m"}
+        ]
         setup = parse_setup(setup, "stock")
     monkeypatch.setattr(carrying, "daily_up", lambda *_args: True)
     number = (LAST - date(1970, 1, 1)).days
@@ -179,6 +189,7 @@ def test_a_running_setup_makes_the_trades_of_its_past_test(
         if t["status"] == "closed"
     }
     assert len(tested) >= 3
+    assert bool(walk.missed.get("same_side")) is (extra == "one_side")
     assert tested.keys() == ran.keys()
     assert any(trade["why"] == reasons.AGAIN for trade in tested.values()) is (extra == "again")
     assert any(trade["more"] for trade in tested.values()) is (extra == "add")

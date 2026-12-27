@@ -112,6 +112,11 @@ def test_every_rule_with_a_direction_can_start_a_trade_and_close_one(key):
         ("times.last_entry", "15:20", "run in order"),
         ("times.square_off", "15:26", "between"),
         ("times.first_entry", "9:30", "time such as"),
+        ("times.skip_dates", "2027-02-30", "2027-02-30 is not a date"),
+        ("times.skip_dates", "1 Feb 2027", "is not a date"),
+        ("times.skip_dates", "20270201", "is not a date"),
+        ("times.skip_dates", ["2027-02-01"], "needs dates"),
+        ("quantity.most_charges_pct", 101, "between"),
     ],
 )
 def test_a_wrong_setting_is_refused_with_what_to_correct(path, value, words):

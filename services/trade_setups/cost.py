@@ -8,19 +8,27 @@ from typing import Any, TypedDict
 
 from services.risk import Side
 from services.trade_setups import simulate
-from services.trade_setups.manage import Levels, NoTrade, open_lots, open_trade
+from services.trade_setups.manage import (
+    Levels,
+    NoTrade,
+    charges_share,
+    open_lots,
+    open_trade,
+    worth_its_charges,
+)
 from services.trade_setups.settings import SetupError, parse_setup, risk_of
 
 _SEGMENTS = {"stock": "equity_intraday", "swing": "equity_delivery", "option": "fno_options"}
 #: A stop loss read from the day's prices is not known before the day, so this stands in for it.
 _TYPICAL_STOP_PCT = {"stock": 1.0, "swing": 5.0, "option": 20.0}
-#: Charges above this part of what the target makes are worth a warning.
-_LARGE = 0.25
+#: Charges above this percentage of what the target makes are worth a warning.
+_LARGE = 25
 _MOST_PRICE = 1_000_000
 _MOST_LOT = 100_000
 _WHY_NOT = {
     NoTrade.TOO_SMALL: "is too costly for the money or the risk you set, so it would not be traded",
     NoTrade.TOO_LITTLE: "would make a trade smaller than the smallest you set, so it would be skipped",
+    NoTrade.CHARGES: "would pay more in charges than you accept, so it would be skipped",
     NoTrade.NO_STOP: "leaves no room for this stop loss, so it would not be traded",
 }
 
@@ -77,8 +85,7 @@ def estimate(
 ) -> Cost:
     """What one buy at a price would put in, risk, make and pay.
 
-    Both sides are charged at the entry price: the exit price moves the
-    charges by paise, and it is not known.
+    The charges are those of ``manage.charges_share``, which a running strategy judges by.
     """
     setup, assumed = copy.deepcopy(setup), None
     stop = setup["exits"]["stop"]
@@ -90,6 +97,7 @@ def estimate(
     else:
         free = float(setup["quantity"]["capital"])
         trade = open_trade(setup, "", Side.BUY, price, 0, Levels(), free)
+    trade = worth_its_charges(setup, trade, charge_for)
     risk_set = risk_of(setup["quantity"])
     if isinstance(trade, NoTrade):
         thing = "An option" if kind == "option" else "A share"
@@ -109,10 +117,9 @@ def estimate(
     value = trade.quantity * price
     distance = _stop_distance(stop, price)
     at_risk = distance * trade.quantity
-    paid = charge_for("BUY", value) + charge_for("SELL", value)
+    paid, share = charges_share(trade, charge_for)
     level = trade.risk.target_price
     target = None if level is None else (level - price) * trade.quantity
-    against = at_risk if target is None else target
     return Cost(
         refused=None,
         quantity=trade.quantity,
@@ -124,8 +131,8 @@ def estimate(
         and trade.quantity < math.floor(risk_set / distance + 1e-9),
         charges=paid,
         target=target,
-        charges_pct=100 * paid / against,
-        large=paid > _LARGE * against,
+        charges_pct=share,
+        large=share > _LARGE,
         assumed_stop_pct=assumed,
     )
 

@@ -1,5 +1,8 @@
+import { X } from 'lucide-react'
 import { useState } from 'react'
 import type { Setting, SettingValue, Values } from '@/api/trade-setups'
+import { fullDayText } from '@/components/stock-trading/dates'
+import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { NativeSelect } from '@/components/ui/native-select'
 import { Switch } from '@/components/ui/switch'
@@ -47,6 +50,58 @@ function NumberInput({
         onChange(next.trim() !== '' && Number.isFinite(number) ? number : null)
       }}
     />
+  )
+}
+
+/** A list of days, kept as one text such as "2027-02-01, 2027-04-08". */
+function DatesInput({
+  name,
+  value,
+  disabled,
+  onChange,
+}: {
+  name: string
+  value: string
+  disabled: boolean
+  onChange: (value: string) => void
+}) {
+  const [next, setNext] = useState('')
+  const days = value.split(', ').filter(Boolean)
+  return (
+    <>
+      {days.map((day) => (
+        <Button
+          key={day}
+          variant="outline"
+          className={FIELD}
+          aria-label={`Remove ${fullDayText(day)}`}
+          disabled={disabled}
+          onClick={() => onChange(days.filter((each) => each !== day).join(', '))}
+        >
+          {fullDayText(day)}
+          <X />
+        </Button>
+      ))}
+      <Input
+        type="date"
+        aria-label={name}
+        className={cn(FIELD, 'w-40')}
+        disabled={disabled}
+        value={next}
+        onChange={(event) => setNext(event.target.value)}
+      />
+      <Button
+        variant="outline"
+        className={FIELD}
+        disabled={disabled || next === ''}
+        onClick={() => {
+          onChange([...new Set([...days, next])].sort().join(', '))
+          setNext('')
+        }}
+      >
+        Add date
+      </Button>
+    </>
   )
 }
 
@@ -99,6 +154,8 @@ export function SettingField({
           value={String(value)}
           onChange={(event) => onChange(event.target.value)}
         />
+      ) : setting.kind === 'dates' ? (
+        <DatesInput name={name} value={String(value)} disabled={disabled} onChange={onChange} />
       ) : setting.kind === 'symbols' ? (
         <Input
           aria-label={name}

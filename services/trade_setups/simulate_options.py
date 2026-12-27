@@ -151,6 +151,7 @@ class OptionWalk(Walk):
             price = self._fill(price, buying=True)
         side, judged = (signal.side, level) if self.on_index else (Side.BUY, price)
         trade = manage.open_lots(self.setup, symbol, side, judged, now, Levels(), chosen.lot)
+        trade = manage.worth_its_charges(self.setup, trade, self.charge_for)
         if isinstance(trade, NoTrade):
             self._skip(symbol, moment, signal, trade.value)
             return True

@@ -25,6 +25,7 @@ export const DAY_ENDS: Record<string, string> = {
   losses_in_row: 'Losing trades in a row',
   trades: 'Trades in the day',
   week: 'Loss for the week',
+  month: 'Loss for the month',
   total: 'Loss for all strategies',
 }
 
@@ -32,6 +33,7 @@ export const DAY_ENDS: Record<string, string> = {
 export const MISSED: Record<string, string> = {
   ...DAY_ENDS,
   open: 'Too many trades open',
+  same_side: 'Too many trades open on the same side',
   per_stock: 'Already traded as often as you allow that day',
   wait: 'Waiting after a stop loss',
   paused: 'Paused after losing trades',
@@ -39,6 +41,7 @@ export const MISSED: Record<string, string> = {
   no_stop: 'Stop loss could not be placed',
   too_small: 'Money or risk too small for one share or lot',
   too_little: 'Trade smaller than the smallest you set',
+  charges: 'Charges too large for what it could make',
   near_limit: 'Too close to its price limit for the day',
   limit_unknown: 'Its price limit for the day was not known',
   no_option: 'No option fits what your strategy allows',

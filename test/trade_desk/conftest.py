@@ -31,6 +31,7 @@ def world(monkeypatch: pytest.MonkeyPatch) -> World:
         live_candles, "newest", live_candles.Newest(live_candles.LiveCandles(no_feed))
     )
     desk._flips.clear()
+    desk._waiting.clear()
     crossings._standing.clear()
     made = World()
     made.price(100)

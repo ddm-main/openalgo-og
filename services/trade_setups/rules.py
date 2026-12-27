@@ -187,6 +187,26 @@ def _previous_day(candles: Candles, values: Values) -> Signal:
     return _beyond(candles, high, low, values["extra_pct"])
 
 
+def pivot_range(candles: Candles) -> tuple[Floats, Floats]:
+    """The top and bottom of the central pivot range, made from the day before's prices."""
+    high, low, close = previous_day(candles)
+    middle = (high + low) / 2
+    # As far above the pivot as the middle is below it, or the other way round.
+    across = 2 * (high + low + close) / 3 - middle
+    return np.maximum(middle, across), np.minimum(middle, across)
+
+
+def _pivot_range(candles: Candles, values: Values) -> Signal:
+    return _beyond(candles, *pivot_range(candles), values["extra_pct"])
+
+
+def _strong_candle(candles: Candles, values: Values) -> Signal:
+    room = (candles.high - candles.low) * values["within_pct"] / 100
+    up = (candles.close > candles.open) & (candles.close >= candles.high - room)
+    down = (candles.close < candles.open) & (candles.close <= candles.low + room)
+    return _signal(up, down, np.ones(len(candles), dtype=bool))
+
+
 def _average_cross(candles: Candles, values: Values) -> Signal:
     fast = average(values["type"], candles.close, values["fast"])
     slow = average(values["type"], candles.close, values["slow"])
@@ -329,6 +349,8 @@ _RULES: dict[str, Callable[[Candles, Values], Signal]] = {
     "donchian": _donchian,
     "cci": _cci,
     "previous_day": _previous_day,
+    "pivot_range": _pivot_range,
+    "strong_candle": _strong_candle,
     "volume": _volume,
 }
 
@@ -385,6 +407,8 @@ def levels(rule: Mapping[str, Any], candles: Candles) -> tuple[Floats, Floats]:
         return np.asarray(top, dtype=np.float64), np.asarray(bottom, dtype=np.float64)
     if rule["rule"] == "previous_day":
         high, low, _close = previous_day(candles)
+    elif rule["rule"] == "pivot_range":
+        high, low = pivot_range(candles)
     elif rule["rule"] == "opening_range":
         high, low = opening_range(candles, values["minutes"])
         # Known already at the close of the range's last candle.

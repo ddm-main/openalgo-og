@@ -16,6 +16,7 @@ from __future__ import annotations
 from collections import Counter, defaultdict
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
+from datetime import date, timedelta
 from typing import Any
 
 import numpy as np
@@ -31,7 +32,7 @@ from services.risk.day_limits import (
     why_not_open,
 )
 from services.trade_setups import keeping, manage, reasons, rules
-from services.trade_setups.manage import Exit, ExitReason, Levels, NoTrade, Trade
+from services.trade_setups.manage import ChargeFor, Exit, ExitReason, Levels, NoTrade, Trade
 from services.trade_setups.prepared import (
     Prepared,
     again_side,
@@ -42,17 +43,16 @@ from services.trade_setups.prepared import (
     prepare,
 )
 from services.trade_setups.rules import Candles
-from services.trade_setups.settings import minutes_of
+from services.trade_setups.settings import minutes_of, split_dates
 from services.trade_setups.today import Band, Today, refused_by_day
 
-#: Charges in rupees for one fill: BUY or SELL, and its value in rupees.
-ChargeFor = Callable[[str, float], float]
 #: A stock's smaller candles for one day, or None when there are none.
 Inside = Callable[[str, int], Candles | None]
 
 #: How far a day's small candles may be from its daily one, as a share of the price.
 _MOST_APART = 0.01
 MARKET_CLOSE = 15 * 60 + 30
+_FIRST_DAY = date(1970, 1, 1)
 
 
 @dataclass(frozen=True, slots=True)
@@ -112,9 +112,14 @@ class Signal:
     crossed: bool = False
 
 
-def trades_on(times: Mapping[str, Any], weekday: int) -> bool:
-    """Whether a setup trades on a weekday, Monday being 0. A weekend session counts as chosen."""
-    names = ("mon", "tue", "wed", "thu", "fri")
+def trades_on(times: Mapping[str, Any], day: date) -> bool:
+    """Whether a setup trades on a day: not on its dates to skip, nor on a weekday left out.
+
+    A weekend session counts as chosen.
+    """
+    if day.isoformat() in split_dates(times.get("skip_dates", "")):
+        return False
+    names, weekday = ("mon", "tue", "wed", "thu", "fri"), day.weekday()
     return weekday >= len(names) or bool(times.get(names[weekday], True))
 
 
@@ -288,6 +293,8 @@ class Walk:
         #: Today's stop losses of each stock, with the side last stopped, or None after another exit.
         self.stopped: dict[str, tuple[Side | None, int]] = {}
         self.week: defaultdict[int, float] = defaultdict(float)
+        #: What each month made, by its first day.
+        self.month: defaultdict[date, float] = defaultdict(float)
 
     # --- What an option trade answers in its own way ---
 
@@ -362,6 +369,7 @@ class Walk:
             return
         net = held.gross - held.charges
         self.week[self._week_of(moment)] += net
+        self.month[self._month_of(moment)] += net
         self.trades.append(self._record(held, net))
         if held.kept:
             self._kept_closed += net
@@ -377,6 +385,11 @@ class Walk:
     def _week_of(moment: int) -> int:
         """A number each Monday-to-Sunday week has of its own; day 0 was a Thursday."""
         return ((moment + 19_800) // 86_400 + 3) // 7
+
+    @staticmethod
+    def _month_of(moment: int) -> date:
+        """The first day of the month a moment is in."""
+        return (_FIRST_DAY + timedelta(days=(moment + 19_800) // 86_400)).replace(day=1)
 
     def _record(self, held: Open, net: float) -> dict[str, Any]:
         entry = held.trade.risk.entry_price
@@ -432,7 +445,8 @@ class Walk:
 
     def _refusal(self, symbol: str, signal: Signal, price: float, now: float) -> str | None:
         """Why no trade may be opened for a signal now, whatever it would cost."""
-        refusal = why_not_open(self.state, self.limits, symbol, now)
+        on_side = sum(held.side is signal.side for held in self.open.values())
+        refusal = why_not_open(self.state, self.limits, symbol, now, on_side)
         if refusal is not None:
             return refusal.value
         if self.shared is not None and self.shared.is_full():
@@ -468,6 +482,7 @@ class Walk:
             ),
             self._free(),
         )
+        trade = manage.worth_its_charges(self.setup, trade, self.charge_for)
         if isinstance(trade, NoTrade):
             self._skip(symbol, moment, signal, trade.value)
             return True
@@ -753,7 +768,11 @@ class Walk:
         midnight = day * 86_400 - 19_800
         week = self.week[self._week_of(midnight + 1)]
         # Set before the first candle, because setups that share a limit read each other's day.
-        self.state = DayState(open_trades=len(self.open), week_before=week)
+        self.state = DayState(
+            open_trades=len(self.open),
+            week_before=week,
+            month_before=self.month[self._month_of(midnight + 1)],
+        )
         self.unrealized = 0.0
         self.stopped.clear()
         self._start_kept(day)
@@ -762,7 +781,7 @@ class Walk:
 
     def _moments(self, day: int, midnight: int, watched: Sequence[Watched]) -> Iterator[int]:
         if "square_off" in self.setup["times"]:
-            if trades_on(self.setup["times"], (day + 3) % 7):
+            if trades_on(self.setup["times"], _FIRST_DAY + timedelta(days=day)):
                 yield from self._intraday(midnight, watched)
             elif self.kept:
                 yield from self._only_kept(midnight, rules.MARKET_OPEN)
@@ -872,6 +891,7 @@ def together(walks: Sequence[tuple[Walk, Sequence[Watched]]], day: int) -> None:
 #: What makes a setup's stocks ready is part of the walk to those who run one.
 __all__ = [
     "Band",
+    "ChargeFor",
     "Delivery",
     "Open",
     "Prepared",

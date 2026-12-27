@@ -382,7 +382,7 @@ def _due(run: Mapping[str, Any], setup: Mapping[str, Any], now: datetime) -> boo
         # A little later still counts, so a computer that was asleep does not miss the day.
         start = minutes_of(setup["times"]["first_entry"])
         return start <= minute < start + _SWING_LATE
-    return simulate.trades_on(setup["times"], now.weekday()) and candle_due(setup, minute)
+    return simulate.trades_on(setup["times"], now.date()) and candle_due(setup, minute)
 
 
 def look(user_id: str, now: datetime) -> None:

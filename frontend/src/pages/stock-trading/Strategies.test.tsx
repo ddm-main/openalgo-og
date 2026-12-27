@@ -161,6 +161,20 @@ describe('Strategies', () => {
     expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled()
   })
 
+  it('adds and removes a date to skip', async () => {
+    await open()
+    await userEvent.click(screen.getByRole('tab', { name: 'Times' }))
+    expect(screen.getByRole('button', { name: 'Add date' })).toBeDisabled()
+    for (const day of ['2027-04-08', '2027-02-01', '2027-02-01', '2027-03-01']) {
+      type('Times: Do not trade on', day)
+      await press('Add date')
+    }
+    await press('Remove 1 March 2027')
+    await press('Save')
+    await waitFor(() => expect(api.change).toHaveBeenCalled())
+    expect(api.change.mock.calls[0][2].times.skip_dates).toBe('2027-02-01, 2027-04-08')
+  })
+
   it('asks for the names only when the stocks are chosen by hand', async () => {
     await open()
     expect(screen.queryByLabelText('Entry: Names')).toBeNull()

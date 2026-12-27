@@ -8,6 +8,7 @@ from __future__ import annotations
 import math
 import re
 from collections.abc import Mapping
+from datetime import date
 from typing import Any
 
 from services.trade_setups.fields import (
@@ -34,6 +35,7 @@ _HHMM = re.compile(r"\A([01]\d|2[0-3]):([0-5]\d)\Z")
 _EARLIEST = "09:15"
 _LATEST = "15:25"
 _NAME_LENGTH = 60
+_MOST_DATES = 60
 
 
 def minutes_of(hhmm: str) -> int:
@@ -68,9 +70,33 @@ def _check_symbols(value: Any, label: str) -> str:
     return ", ".join(names)
 
 
+def split_dates(text: str) -> list[str]:
+    """The dates in a checked list, such as 2027-02-01, each once and in order."""
+    return sorted({each for each in re.split(r"[\s,]+", text) if each})
+
+
+def _check_dates(value: Any, label: str) -> str:
+    if not isinstance(value, str) or len(value) > 20 * _MOST_DATES:
+        raise SetupError(f"{label} needs dates.")
+    days = split_dates(value)
+    for day in days:
+        try:
+            read = date.fromisoformat(day)
+        except ValueError:
+            raise SetupError(f"{label}: {day[:20]} is not a date.") from None
+        # The same day has other spellings, and only this one is looked up.
+        if read.isoformat() != day:
+            raise SetupError(f"{label}: {day[:20]} is not a date.")
+    if len(days) > _MOST_DATES:
+        raise SetupError(f"{label}: choose at most {_MOST_DATES} dates.")
+    return ", ".join(days)
+
+
 def _check(value: Any, label: str, setting: Setting) -> Any:
     if setting.kind == "symbols":
         return _check_symbols(value, label)
+    if setting.kind == "dates":
+        return _check_dates(value, label)
     if setting.kind == "number":
         return _check_number(value, label, setting)
     if setting.kind == "switch":
@@ -289,6 +315,11 @@ def _check_option(option: Values, setup: Mapping[str, Any]) -> None:
             "Quantity from risk needs the stop loss measured on the option price, because an "
             "index level does not say what the option loses."
         )
+    if quantity["most_charges_pct"] and option["judge_by"] == "index":
+        raise SetupError(
+            "Skipping a trade for its charges needs the target measured on the option price, "
+            "because an index level does not say what the option makes."
+        )
     if setup["exits"]["partial"]["on"] and not by_risk and quantity["lots"] < 2:  # noqa: PLR2004 - half of one lot cannot be sold
         raise SetupError("Partial exit needs at least 2 lots.")
 
@@ -406,7 +437,7 @@ def starting_setups(kind: str) -> dict[str, dict[str, Any]]:
     if kind == "stock":
         for setup in (opening, averages):
             # Smaller trades than this are mostly charges.
-            setup["quantity"]["least_value"] = 5000
+            setup["quantity"].update(least_value=5000, most_charges_pct=25)
         # An average crosses often on nothing; a busy candle says others traded on it too.
         averages["entry"]["confirmations"].append({**rule_with("volume"), "candle": "5m"})
     return {"Opening range with Supertrend": opening, "EMA 10/50 with Supertrend": averages}
@@ -521,6 +552,7 @@ __all__ = [
     "parse_setup",
     "risk_of",
     "rule_with",
+    "split_dates",
     "split_symbols",
     "starting_setup",
     "starting_setups",

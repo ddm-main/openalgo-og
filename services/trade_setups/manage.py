@@ -8,7 +8,7 @@ a test shows what a run would have done. The rules themselves are in
 from __future__ import annotations
 
 import math
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from typing import Any
@@ -20,6 +20,8 @@ from services.risk.trade_exits import stop_to_entry, tighter_stop, time_limit_re
 from services.trade_setups.settings import most_in_one, risk_of
 
 Values = Mapping[str, Any]
+#: Charges in rupees for one fill: BUY or SELL, and its value in rupees.
+ChargeFor = Callable[[str, float], float]
 
 
 class ExitReason(StrEnum):
@@ -52,6 +54,8 @@ class NoTrade(StrEnum):
     TOO_SMALL = "too_small"
     #: Less money than the smallest trade the trader wants, so charges would eat it.
     TOO_LITTLE = "too_little"
+    #: Charges would take more of the target than the trader accepts.
+    CHARGES = "charges"
 
 
 @dataclass(frozen=True, slots=True)
@@ -255,6 +259,35 @@ def open_lots(  # noqa: PLR0913 - a trade is these facts and the setup
     return _made(setup, symbol, side, price, now, stop, lots * lot, lot)
 
 
+def charges_share(trade: Trade, charge_for: ChargeFor) -> tuple[float, float]:
+    """A trade's charges, and what percentage they are of what it makes at its target.
+
+    Both sides are charged at the entry price: the exit price moves the charges
+    by paise, and it is not known. Without a target, the first stop loss
+    stands in for it.
+    """
+    price = trade.risk.entry_price
+    value = price * trade.quantity
+    paid = charge_for("BUY", value) + charge_for("SELL", value)
+    level = trade.risk.target_price
+    if level is None:
+        level = trade.risk.initial_stop_price
+    if level is None:
+        return paid, math.inf
+    return paid, 100 * paid / (abs(level - price) * trade.quantity)
+
+
+def worth_its_charges(
+    setup: Values, trade: Trade | NoTrade, charge_for: ChargeFor
+) -> Trade | NoTrade:
+    """The trade, unless its charges are more of its target than the setup accepts."""
+    most = setup["quantity"].get("most_charges_pct", 0)
+    if isinstance(trade, NoTrade) or not most:
+        return trade
+    # Rounded, so a trade exactly at the limit is not turned away by a rounding error.
+    return NoTrade.CHARGES if round(charges_share(trade, charge_for)[1], 6) > most else trade
+
+
 def open_kept(
     setup: Values, symbol: str, price: float, now: float, quantity: int
 ) -> Trade | NoTrade:
@@ -452,6 +485,8 @@ def day_limits(limits: Values, capital: float) -> DayLimits:
         wait_minutes=when_on("wait", "minutes"),
         wait_any_symbol=limits.get("wait", {}).get("scope", "all") == "all",
         week_loss=money("week"),
+        month_loss=money("month"),
+        same_side=when_on("same_side", "count"),
     )
 
 

@@ -16,16 +16,23 @@ from test_trade_rules import (
 )
 
 from services.risk import Side
-from services.trade_setups import cost, manage, simulate
+from services.risk.day_limits import DayEnd, DayState, judge_money
+from services.trade_setups import cost, manage, rules, simulate
 from services.trade_setups.price_scale import scale_of
-from services.trade_setups.settings import SetupError, complete, parse_setup, starting_setup
+from services.trade_setups.settings import (
+    SetupError,
+    complete,
+    parse_setup,
+    rule_with,
+    starting_setup,
+)
 from services.trade_setups.today import Today, is_clear, refused_by_day
 
 
-def walk(setup, by_symbol, *, bands=None, side="both"):
+def walk(setup, by_symbol, *, bands=None, side="both", charge=0.0):
     setup = parse_setup(copy.deepcopy(setup))
     stocks = {symbol: simulate.for_days(setup, c, {DAY}) for symbol, c in by_symbol.items()}
-    run = simulate.Walk(setup, stocks, lambda _action, _value: 0.0, 0, bands=bands)
+    run = simulate.Walk(setup, stocks, lambda _action, _value: charge, 0, bands=bands)
     run.day(DAY, [simulate.Watched(symbol, side, 555) for symbol in by_symbol])
     return run
 
@@ -308,3 +315,142 @@ def nse_day(high, low, close, volume=1000):
 def test_a_split_is_known_by_its_simple_fraction(high, low, scale):
     day = candles([(95, 100, 90, 95, 10)])
     assert scale_of(day, nse_day(high, low, high)) == pytest.approx(scale)
+
+
+# --- Charges too large for the trade ---------------------------------------------------
+
+
+@pytest.mark.parametrize(("most", "opens"), [(0, True), (10, True), (9.9, False)])
+def test_a_trade_is_skipped_when_charges_take_too_much_of_its_target(most, opens):
+    setup = plain_setup()
+    setup["quantity"]["most_charges_pct"] = most
+    # 200 shares at Rs 100 make Rs 400 at the target, and pay Rs 20 twice.
+    run = walk(setup, {"ABC": candles([*BREAKOUT, *flat(100, 3)])}, charge=20)
+    assert (len(run.trades), run.missed) == ((1, {}) if opens else (0, {"charges": 1}))
+
+
+def test_without_a_target_charges_are_held_against_the_stop_loss():
+    setup = plain_setup()
+    setup["exits"]["target"]["on"] = False
+    c = {"ABC": candles([*BREAKOUT, *flat(100, 3)])}
+    # The same Rs 40 is a fifth of the Rs 200 the stop loss would lose.
+    setup["quantity"]["most_charges_pct"] = 20
+    assert walk(setup, c, charge=20).trades
+    setup["quantity"]["most_charges_pct"] = 19
+    assert walk(setup, c, charge=20).missed == {"charges": 1}
+
+
+def test_the_cost_shown_says_the_trade_would_be_skipped():
+    assert "more in charges" in example(method="fixed", shares=7, most_charges_pct=25)["refused"]
+    assert example(method="fixed", shares=8, most_charges_pct=25)["charges_pct"] == 25
+
+
+def test_an_option_judged_by_its_index_cannot_be_held_to_its_charges():
+    setup = starting_setup("average_cross", "option")
+    setup["quantity"]["most_charges_pct"] = 25
+    setup["option"]["judge_by"] = "option"
+    assert parse_setup(setup, "option")
+    setup["option"]["judge_by"] = "index"
+    with pytest.raises(SetupError, match="target measured on the option price"):
+        parse_setup(setup, "option")
+
+
+# --- Trades on one side, dates to skip, and the month --------------------------------------
+
+
+def test_only_so_many_trades_open_on_one_side():
+    setup = plain_setup()
+    setup["limits"]["same_side"].update(on=True, count=1)
+    down = candles([*flat(100, 3), (100, 100, 98, 98, 1), *flat(98, 3)])
+    up = candles([*BREAKOUT, *flat(100, 3)])
+    run = walk(setup, {"AAA": up, "BBB": up, "CCC": down})
+    assert [(trade["symbol"], trade["side"]) for trade in run.trades] == [
+        ("AAA", "buy"),
+        ("CCC", "sell"),
+    ]
+    assert run.missed == {"same_side": 1}
+
+
+def test_no_trade_opens_on_a_date_to_skip():
+    c = {"ABC": candles([*BREAKOUT, *flat(100, 3)])}
+    setup = plain_setup()
+    # Day 20,800 is 13 December 2026.
+    setup["times"]["skip_dates"] = "2026-12-13"
+    assert walk(setup, c).trades == []
+    setup["times"]["skip_dates"] = "2026-12-12, 2026-12-14"
+    assert walk(setup, c).trades
+
+
+def test_dates_to_skip_are_kept_once_and_in_order():
+    setup = plain_setup()
+    setup["times"]["skip_dates"] = " 2027-04-08,2027-02-01 2027-04-08"
+    assert parse_setup(setup)["times"]["skip_dates"] == "2027-02-01, 2027-04-08"
+
+
+def test_the_months_loss_ends_the_day_and_starts_again_next_month():
+    limits = manage.day_limits(parse_setup(with_month(100))["limits"], 100_000)
+    state = DayState(realized=-40, month_before=-60)
+    assert judge_money(state, limits, 0).ended is DayEnd.MONTH
+    assert judge_money(DayState(realized=-40, month_before=-59), limits, 0).ended is None
+    run = simulate.Walk(with_month(100), {}, lambda _action, _value: 0.0, 0)
+    # The last moment of November and the first of December, in India.
+    december = 20_788 * 86_400 - 19_800
+    assert run._month_of(december - 1).isoformat() == "2026-11-01"
+    assert run._month_of(december).isoformat() == "2026-12-01"
+
+
+def with_month(rupees):
+    setup = plain_setup()
+    setup["limits"]["month"].update(on=True, rupees=rupees)
+    return setup
+
+
+def test_a_setup_saved_before_these_settings_trades_as_it_did():
+    old = json.loads(json.dumps(plain_setup()))
+    del old["quantity"]["most_charges_pct"], old["times"]["skip_dates"]
+    del old["limits"]["month"], old["limits"]["same_side"]
+    whole = parse_setup(complete(old, "stock"))
+    assert whole["quantity"]["most_charges_pct"] == 0
+    assert whole["times"]["skip_dates"] == ""
+    limits = manage.day_limits(whole["limits"], 100_000)
+    assert (limits.month_loss, limits.same_side) == (None, None)
+
+
+# --- The pivot range and the strong candle ---------------------------------------------
+
+
+def test_the_pivot_range_comes_from_the_day_before():
+    before = candles([(100, 110, 90, 109, 1)], day=DAY - 1)
+    day = candles([(103, 103, 103, 103, 1), (107, 107, 107, 107, 1), (99, 99, 99, 99, 1)])
+    c = joined(before, day)
+    top, bottom = rules.pivot_range(c)
+    # The middle is 100 and the pivot 103, so the range runs from 100 to 106.
+    assert (top[1], bottom[1]) == (106, 100)
+    assert math.isnan(top[0])
+    signal = rules.judge(rule_with("pivot_range"), c)
+    assert list(signal.up) == [False, False, True, False]
+    assert list(signal.down) == [False, False, False, True]
+
+
+@pytest.mark.parametrize(
+    ("candle", "up", "down"),
+    [
+        ((100, 110, 100, 108), True, False),
+        # The nearest quarter of the candle starts at 107.5.
+        ((100, 110, 100, 107), False, False),
+        # It closed near its high but fell.
+        ((110, 110, 100, 108), False, False),
+        ((110, 110, 100, 102), False, True),
+        ((100, 100, 100, 100), False, False),
+    ],
+)
+def test_a_strong_candle_closes_near_its_end(candle, up, down):
+    signal = rules.judge(rule_with("strong_candle"), candles([(*candle, 1)]))
+    assert (bool(signal.up[0]), bool(signal.down[0])) == (up, down)
+
+
+def test_a_strong_candle_can_only_confirm():
+    setup = plain_setup()
+    setup["entry"]["trigger"] = rule_with("strong_candle")
+    with pytest.raises(SetupError, match="only confirm"):
+        parse_setup(setup)

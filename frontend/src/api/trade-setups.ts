@@ -28,7 +28,7 @@ export type Values = Record<string, SettingValue>
 export interface Setting {
   id: string
   label: string
-  kind: 'number' | 'choice' | 'switch' | 'time' | 'symbols'
+  kind: 'number' | 'choice' | 'switch' | 'time' | 'symbols' | 'dates'
   default: SettingValue
   min: number
   max: number
