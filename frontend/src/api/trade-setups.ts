@@ -130,6 +130,8 @@ export interface TestTrade {
   gross: number
   charges: number
   net: number
+  /** What an option trade's stop loss and target are prices of: the option, or its index. */
+  judged_on?: string
   /** An intraday trade bought again for delivery, to be held for days. */
   kept?: boolean
 }
@@ -199,6 +201,8 @@ export interface TestResult {
       nse: number | null
     }[]
     left_out_count: number
+    /** Whole days an option test could not trade: `expired` or `no_file`. */
+    days_left_out?: { date: string; why: string }[]
     rough: number
   }
   cautions?: string[]

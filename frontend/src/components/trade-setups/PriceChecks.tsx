@@ -1,4 +1,4 @@
-import type { TestResult } from '@/api/trade-setups'
+import type { SetupKind, TestResult } from '@/api/trade-setups'
 import { BOOK_TABLE } from '@/components/books-a/bookStyles'
 import { Section } from '@/components/stock-trading/Section'
 import {
@@ -30,13 +30,26 @@ const DIFFERS: Record<string, string> = {
 
 const CAUTIONS: Record<string, string> = {
   pe: 'Your P/E filter used your latest company file for every past day, so it knew figures that came out later.',
+  spread:
+    'Nobody keeps the prices buyers and sellers were asking, so your limit on the gap between them was not applied. Allow for it with a worse price on each order.',
   fno: "Your F&O filter used today's F&O list for every past day.",
+}
+
+const DAYS_LEFT_OUT: Record<string, string> = {
+  expired: 'your broker no longer gives the prices of its expired options',
+  no_file: "NSE's option file for it is not out",
 }
 
 type Checks = NonNullable<TestResult['checks']>
 
 function notesOf(checks: Checks, cautions: string[]): string[] {
-  const notes = cautions.map((name) => CAUTIONS[name] ?? name)
+  const notes = [
+    ...(checks.days_left_out ?? []).map(
+      ({ date, why }) =>
+        `${shortDate.format(new Date(date))} was left out, because ${DAYS_LEFT_OUT[why] ?? why}.`
+    ),
+    ...cautions.map((name) => CAUTIONS[name] ?? name),
+  ]
   if (checks.unchecked > 0) {
     notes.push(
       `${figure.format(checks.unchecked)} stock days could not be compared, because NSE's file for the day was not there. They were still traded.`
@@ -56,7 +69,8 @@ function notesOf(checks: Checks, cautions: string[]): string[] {
 }
 
 /** How far the prices behind a result can be trusted. Tests from before the check show nothing. */
-export function PriceChecks({ result }: { result: TestResult }) {
+export function PriceChecks({ result, kind }: { result: TestResult; kind?: SetupKind }) {
+  const thing = kind === 'option' ? 'option' : 'stock'
   const { checks, cautions = [] } = result
   if (!checks) return null
   const notes = notesOf(checks, cautions)
@@ -66,7 +80,7 @@ export function PriceChecks({ result }: { result: TestResult }) {
       title="Were the prices right?"
       detail={
         checks.checked > 0
-          ? `Each stock's prices for each day were compared with NSE's own file. ${figure.format(agreed)} of ${figure.format(checks.checked)} stock days agreed; the others were left out.`
+          ? `Each ${thing}'s prices for each day were compared with NSE's own file. ${figure.format(agreed)} of ${figure.format(checks.checked)} ${thing} days agreed${agreed < checks.checked ? '; the others were left out' : ''}.`
           : "None of the prices could be compared with NSE's own file, so trust this result less."
       }
     >
@@ -83,10 +97,10 @@ export function PriceChecks({ result }: { result: TestResult }) {
         </ul>
       ) : null}
       {checks.left_out.length > 0 ? (
-        <Table className={BOOK_TABLE} aria-label="Stock days left out">
+        <Table className={BOOK_TABLE} aria-label="Days left out">
           <TableHeader>
             <TableRow>
-              <TableHead>Stock</TableHead>
+              <TableHead>Symbol</TableHead>
               <TableHead>Day</TableHead>
               <TableHead>What differed</TableHead>
               <TableHead className="text-right">Your broker</TableHead>

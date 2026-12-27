@@ -225,15 +225,11 @@ function SetupsOfKind({
             Run a setup
           </Link>
         </Button>
-        {kind === 'option' ? (
-          <p className="text-text-2 text-sm">
-            Brokers keep no prices of expired options, so try option setups in Sandbox.
-          </p>
-        ) : (
-          <Button asChild variant="outline" className={BAND_BUTTON}>
-            <Link to="/stock-trading/past-tests">Test on past days</Link>
-          </Button>
-        )}
+        <Button asChild variant="outline" className={BAND_BUTTON}>
+          <Link to={kind === 'option' ? '/option-trading/past-tests' : '/stock-trading/past-tests'}>
+            Test on past days
+          </Link>
+        </Button>
       </div>
       <SetupEditor
         key={setup.id}

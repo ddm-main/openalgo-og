@@ -84,6 +84,8 @@ export interface DeskSettings {
   stock_open: number
   option_money: number
   option_open: number
+  /** Keep option prices each evening, because brokers drop them at expiry. */
+  save_options: boolean
 }
 
 export interface StockValues {

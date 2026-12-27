@@ -363,7 +363,7 @@ def test_a_wrong_day_drops_a_stock_from_a_whole_swing_test(broker, kind, days_le
     candles = dict.fromkeys(names, past_candles.clean(rows, minutes))
     setup = simple_setup(kind)
     request = past_test.TestRequest({"A": setup}, 2, (), 0, kind)
-    job = past_test._Job(begin(request), "me", request)
+    job = past_test.Job(begin(request), "me", request)
     listed = [simulate.Watched(name, "both", 0) for name in names]
     good = job._checked(candles, {before: listed, LAST: listed}, past_test.Checks(), False)
     kept = [[stock.symbol for stock in watched].count("AAA") for watched in good.values()]
@@ -453,7 +453,7 @@ def test_filters_that_cannot_know_the_past_are_said(broker, monkeypatch):
     config = filters.parse_config(raw)
     monkeypatch.setattr(scan, "settings_for", lambda _user: (config, False))
     request = ask(days=1, symbols=[])
-    job = past_test._Job(begin(request), "me", request)
+    job = past_test.Job(begin(request), "me", request)
     # NSE's file is not there to list stocks from; what the filters cannot know is noted first.
     with pytest.raises(nse_daily.NotPublished):
         job._filtered([LAST])
@@ -1139,13 +1139,19 @@ def test_small_candles_that_disagree_with_the_daily_one_are_not_used():
     assert walk.rough == 2
 
 
-def test_options_are_not_tested_on_past_days(client, broker):
+def test_options_are_tested_apart_from_stocks(client, monkeypatch):
+    started = []
+    monkeypatch.setattr(past_test, "start", lambda _user, request: started.append(request) or 7)
     setup_id = trade_setups_db.save_setup(
         "me", "option", "Mine", starting_setup("average_cross", "option"), STAMP
     )
-    reply = client.post("/trade-setups/api/tests", json={"setup_ids": [setup_id], "days": 2})
-    assert reply.status_code == 400
-    assert "expired options" in reply.json["message"]
+    stock_id = client.get(f"{BASE}/setups").json["data"]["setups"][0]["id"]
+    asked = {"days": 2, "symbols": [], "worse_pct": 0}
+    reply = client.post(f"{BASE}/tests", json={**asked, "setup_ids": [setup_id, stock_id]})
+    assert (reply.status_code, started) == (400, [])
+    assert "option setups separately" in reply.json["message"]
+    assert client.post(f"{BASE}/tests", json={**asked, "setup_ids": [setup_id]}).status_code == 202
+    assert [request.kind for request in started] == ["option"]
 
 
 def test_each_kind_has_its_own_setups(client):

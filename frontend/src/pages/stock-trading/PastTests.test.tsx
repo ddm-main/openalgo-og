@@ -151,7 +151,7 @@ describe('PastTests', () => {
     })
     serve([past()])
     renderWithQuery(<PastTests />)
-    const table = await screen.findByRole('table', { name: 'Stock days left out' })
+    const table = await screen.findByRole('table', { name: 'Days left out' })
     expect(within(table).getByRole('row', { name: /TCS.*Highest price.*105.5.*110/ })).toBeVisible()
     expect(screen.getByText(/19 of 20 stock days agreed/)).toBeVisible()
     expect(screen.getByText(/3 stock days could not be compared/)).toBeVisible()
@@ -172,6 +172,61 @@ describe('PastTests', () => {
         worse_pct: 0.05,
       })
     )
+  })
+
+  it('keeps option tests in the option section, with no stocks to choose', async () => {
+    const option = past({ id: 9, request: { ...past().request, kind: 'option' } })
+    serve([option, past()])
+    api.test.mockResolvedValue({
+      ...option,
+      result: {
+        ...result,
+        cautions: ['spread'],
+        setups: [
+          {
+            ...traded,
+            trades: [{ ...traded.trades[0], symbol: 'NIFTY29DEC2625050CE', judged_on: 'NIFTY' }],
+          },
+        ],
+        checks: {
+          checked: 4,
+          unchecked: 0,
+          volume_off: 0,
+          left_out: [],
+          left_out_count: 0,
+          days_left_out: [{ date: '2026-12-22', why: 'expired' }],
+          rough: 0,
+        },
+      },
+    })
+    renderWithQuery(<PastTests section="option" />)
+    expect(api.setups).toHaveBeenCalledWith('option')
+    expect(await screen.findByText(/22 Dec was left out/)).toBeVisible()
+    expect(screen.getByText(/gap between them was not applied/)).toBeVisible()
+    expect(screen.getByText(/4 of 4 option days agreed/)).toBeVisible()
+    const trades = screen.getByRole('table', { name: 'Every trade' })
+    expect(within(trades).getAllByText('NIFTY')).toHaveLength(2)
+    const list = screen.getByLabelText('Test to look at')
+    expect(within(list).getAllByRole('option')).toHaveLength(1)
+    expect(screen.queryByRole('radio', { name: 'Stocks I choose' })).toBeNull()
+    expect(screen.queryByRole('radio', { name: 'Every entry rule' })).toBeNull()
+    expect(screen.queryByRole('radio', { name: 'Swing' })).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: 'Start test' }))
+    await waitFor(() =>
+      expect(api.startTest).toHaveBeenCalledWith({
+        setup_ids: [1, 2],
+        days: 5,
+        symbols: [],
+        worse_pct: 0.5,
+      })
+    )
+  })
+
+  it('leaves option tests out of the stock section', async () => {
+    serve([past({ request: { ...past().request, kind: 'option' } })])
+    renderWithQuery(<PastTests />)
+    expect(await screen.findByText('No past tests yet')).toBeVisible()
+    expect(api.test).not.toHaveBeenCalled()
   })
 
   it('does not fall back to the filters when no stock was typed', async () => {

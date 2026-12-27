@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
 from services.trade_setups.rules import Candles
+
+if TYPE_CHECKING:
+    from services.trade_setups.option_days import Listed
 
 #: How far a day's high or low may be from NSE's, in percent.
 _RANGE_PCT = 0.5
@@ -18,6 +21,9 @@ _VOLUME_PCT = 10.0
 #: A share trading this many rupees a day trades every minute.
 _BUSY_VALUE = 100_000_000
 _MOST_MISSING_MINUTES = 5
+#: How far an option's high, low or last price may be from NSE's: the larger of the two.
+_OPTION_PCT = 2.0
+_OPTION_RUPEES = 0.25
 
 
 @dataclass(frozen=True, slots=True)
@@ -79,9 +85,30 @@ def check_day(day: Candles, nse: NseDay, session: int, needs_volume: bool) -> Pr
     return None
 
 
+def check_option(day: Candles, truth: Listed, session: int) -> Problem | None:
+    """Why one option's candles for one day cannot be trusted, or None when they can.
+
+    An option of a few rupees moves several percent in one step of its price, so
+    a small difference in rupees is let through.
+    """
+    if not len(day):
+        return Problem("prices", None, truth.last)
+    for name, broker, nse in (
+        ("high", float(day.high.max()), truth.high),
+        ("low", float(day.low.min()), truth.low),
+        ("close", float(day.close[-1]), truth.last),
+    ):
+        if abs(broker - nse) > max(_OPTION_RUPEES, nse * _OPTION_PCT / 100):
+            return Problem(name, round(broker, 2), round(nse, 2))
+    traded = truth.volume * truth.lot * truth.last
+    if traded >= _BUSY_VALUE and session - len(day) > _MOST_MISSING_MINUTES:
+        return Problem("minutes", len(day), session)
+    return None
+
+
 def volume_off(day: Candles, nse: NseDay) -> bool:
     """Whether the day's volume is far from NSE's."""
     return _off(float(day.volume.sum()), nse.volume) > _VOLUME_PCT
 
 
-__all__ = ["NseDay", "Problem", "check_day", "session_minutes", "volume_off"]
+__all__ = ["NseDay", "Problem", "check_day", "check_option", "session_minutes", "volume_off"]

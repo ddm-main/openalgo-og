@@ -10,6 +10,7 @@ from sqlalchemy import (
     JSON,
     Date,
     DateTime,
+    Float,
     Index,
     Integer,
     LargeBinary,
@@ -32,6 +33,9 @@ db_session = scoped_session(sessionmaker(autocommit=False, autoflush=False, bind
 #: Finished tests kept for each trader, and stocks whose candles are kept.
 KEEP_TESTS = 50
 KEEP_CANDLES = 1000
+#: Option contracts whose candles are kept.
+KEEP_OPTION_CANDLES = 15_000
+OPTION_EXCHANGE = "NFO"
 
 
 class Base(DeclarativeBase):
@@ -96,6 +100,18 @@ class TestCandles(Base):
     saved_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
 
 
+class OptionDay(Base):
+    """Every contract of one index's options on one day, packed, from NSE's daily file."""
+
+    __tablename__ = "nse_option_days"
+
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    index_name: Mapped[str] = mapped_column(String(20), primary_key=True)
+    #: The index's closing price.
+    index_close: Mapped[float] = mapped_column(Float, nullable=False)
+    packed: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+
+
 def init_db() -> None:
     from database.db_init_helper import init_db_with_logging
 
@@ -119,6 +135,12 @@ def list_setups(user_id: str, kind: str) -> list[dict[str, Any]]:
         {"id": row.id, "name": row.name, "config": row.config, "updated_at": row.updated_at}
         for row in rows.order_by(TradeSetup.id)
     ]
+
+
+def users_with(kind: str) -> list[str]:
+    """Everyone who has saved a setup of a kind."""
+    rows = db_session.query(TradeSetup.user_id).filter_by(kind=kind).distinct()
+    return sorted(user_id for (user_id,) in rows)
 
 
 def get_setup(user_id: str, setup_id: int) -> dict[str, Any] | None:
@@ -302,10 +324,36 @@ def save_candles(
 
 
 def drop_old_candles() -> None:
-    """Keep the ``KEEP_CANDLES`` stocks saved last."""
-    if (db_session.query(func.count()).select_from(TestCandles).scalar() or 0) <= KEEP_CANDLES:
-        return
-    newest = db_session.query(TestCandles.saved_at).order_by(TestCandles.saved_at.desc())
-    oldest_kept = newest.offset(KEEP_CANDLES - 1).limit(1).scalar()
-    db_session.query(TestCandles).filter(TestCandles.saved_at < oldest_kept).delete()
+    """Keep the stocks and the option contracts saved last.
+
+    They are counted apart, because an expired option can never be downloaded again.
+    """
+    for mine, most in (
+        (TestCandles.exchange != OPTION_EXCHANGE, KEEP_CANDLES),
+        (TestCandles.exchange == OPTION_EXCHANGE, KEEP_OPTION_CANDLES),
+    ):
+        newest = (
+            db_session.query(TestCandles.saved_at)
+            .filter(mine)
+            .order_by(TestCandles.saved_at.desc())
+        )
+        oldest_kept = newest.offset(most - 1).limit(1).scalar()
+        if oldest_kept is not None:
+            db_session.query(TestCandles).filter(mine, TestCandles.saved_at < oldest_kept).delete()
+    _commit()
+
+
+# --- NSE's option contracts ----------------------------------------------------
+
+
+def get_option_day(index: str, day: date) -> tuple[float, bytes] | None:
+    """An index's close and its packed contracts on a day."""
+    row = db_session.get(OptionDay, (day, index))
+    return None if row is None else (row.index_close, row.packed)
+
+
+def save_option_days(day: date, found: Mapping[str, tuple[float, bytes]]) -> None:
+    """Save one day's file: each index's close and its packed contracts."""
+    for index, (close, packed) in found.items():
+        db_session.merge(OptionDay(day=day, index_name=index, index_close=close, packed=packed))
     _commit()

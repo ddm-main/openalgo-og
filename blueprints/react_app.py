@@ -268,6 +268,16 @@ def react_option_setups() -> ResponseReturnValue:
     return serve_react_app()
 
 
+@react_bp.route("/option-trading/past-tests", strict_slashes=False)
+def react_option_past_tests() -> ResponseReturnValue:
+    return serve_react_app()
+
+
+@react_bp.route("/option-trading/replay", strict_slashes=False)
+def react_option_replay() -> ResponseReturnValue:
+    return serve_react_app()
+
+
 @react_bp.route("/option-trading/run", strict_slashes=False)
 def react_option_run() -> ResponseReturnValue:
     return serve_react_app()

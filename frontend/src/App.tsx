@@ -224,8 +224,14 @@ function App() {
                   path="/stock-trading/setups"
                   element={<TradeSetups key="stock" section="stock" />}
                 />
-                <Route path="/stock-trading/past-tests" element={<PastTests />} />
-                <Route path="/stock-trading/replay" element={<DayReplay />} />
+                <Route
+                  path="/stock-trading/past-tests"
+                  element={<PastTests key="stock" section="stock" />}
+                />
+                <Route
+                  path="/stock-trading/replay"
+                  element={<DayReplay key="stock" section="stock" />}
+                />
                 <Route
                   path="/stock-trading/run"
                   element={<RunSetups key="stock" section="stock" />}
@@ -233,6 +239,14 @@ function App() {
                 <Route
                   path="/option-trading/setups"
                   element={<TradeSetups key="option" section="option" />}
+                />
+                <Route
+                  path="/option-trading/past-tests"
+                  element={<PastTests key="option" section="option" />}
+                />
+                <Route
+                  path="/option-trading/replay"
+                  element={<DayReplay key="option" section="option" />}
                 />
                 <Route
                   path="/option-trading/run"

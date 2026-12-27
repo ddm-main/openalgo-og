@@ -102,6 +102,8 @@ export const sectionItems: NavItem[] = [
   { href: '/stock-trading/replay', label: 'Day Replay', icon: Rewind },
   { href: '/stock-trading/run', label: 'Run Setups', icon: CirclePlay },
   { href: '/option-trading/setups', label: 'Option Setups', icon: SlidersHorizontal },
+  { href: '/option-trading/past-tests', label: 'Option Past Tests', icon: History },
+  { href: '/option-trading/replay', label: 'Option Day Replay', icon: Rewind },
   { href: '/option-trading/run', label: 'Run Option Setups', icon: CirclePlay },
   { href: '/optionchain', label: 'Option Chain', icon: Table2 },
   { href: '/strategybuilder', label: 'Strategy Builder', icon: Hammer },
@@ -160,6 +162,8 @@ export const navGroups: NavGroup[] = [
     label: 'Option Trading',
     items: [
       entry('/option-trading/setups'),
+      entry('/option-trading/past-tests'),
+      entry('/option-trading/replay'),
       entry('/option-trading/run'),
       entry('/scalping'),
       entry('/strategy'),

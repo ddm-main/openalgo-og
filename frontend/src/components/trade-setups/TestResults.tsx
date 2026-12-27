@@ -145,7 +145,7 @@ function TradeTable({ trades }: { trades: TestTrade[] }) {
     <Table className={BOOK_TABLE} aria-label="Every trade">
       <TableHeader>
         <TableRow>
-          <TableHead>Stock</TableHead>
+          <TableHead>Symbol</TableHead>
           <TableHead>Side</TableHead>
           <TableHead>Entered</TableHead>
           <TableHead className="text-right">Quantity</TableHead>
@@ -160,6 +160,11 @@ function TradeTable({ trades }: { trades: TestTrade[] }) {
       <TableBody>
         {trades.map((trade) => {
           const entered = new Date(trade.entry_time * 1000)
+          // An option can be judged on its index, whose prices look nothing like its own.
+          const judged =
+            trade.judged_on && trade.judged_on !== trade.symbol ? (
+              <span className="text-text-2 block font-sans text-xs">{trade.judged_on}</span>
+            ) : null
           return (
             <TableRow key={`${trade.setup ?? ''}-${trade.symbol}-${trade.entry_time}`}>
               <TableCell className="font-medium">
@@ -183,9 +188,13 @@ function TradeTable({ trades }: { trades: TestTrade[] }) {
               <TableCell className="text-right font-mono">
                 {paise.format(trade.entry_price)}
               </TableCell>
-              <TableCell className="text-right font-mono">{paise.format(trade.stop)}</TableCell>
+              <TableCell className="text-right font-mono">
+                {paise.format(trade.stop)}
+                {judged}
+              </TableCell>
               <TableCell className="text-right font-mono">
                 {trade.target === null ? MISSING : paise.format(trade.target)}
+                {trade.target === null ? null : judged}
               </TableCell>
               <TableCell className="min-w-64 whitespace-normal">
                 {exitsOf(trade)}
@@ -255,10 +264,10 @@ export function SetupDetail({ result }: { result: SetupResult }) {
               }))}
             />
           </Section>
-          <Section title="By stock">
+          <Section title="By symbol">
             <BriefTable
-              label="By stock"
-              first="Stock"
+              label="By symbol"
+              first="Symbol"
               rows={result.stocks.map((row) => ({ ...row, id: row.symbol, name: row.symbol }))}
             />
           </Section>

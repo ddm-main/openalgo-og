@@ -27,6 +27,9 @@ const TEST_DETAIL =
 const REPLAY_DETAIL =
   'Starts with no trades and your practice money, then plays it back on real past prices: intraday setups minute by minute, swing setups day by day. The money, trade and loss limits on Run Setups apply. Nothing is ordered. The first replay downloads prices from your broker, so it can take many minutes.'
 
+const OPTION_DETAIL =
+  "Takes the signals from the index, buys the option your setup would have chosen that day from NSE's own list, and prices it minute by minute. Your broker drops an option once it expires, so days before the last expiry need prices OpenAlgo saved in the evenings. Nothing is ordered."
+
 const COMPARE_DETAIL =
   'Tries one setup with each entry rule in turn on the same past days, and keeps the last third of the days apart to check the winners on. Rules with too few trades, a loss in the latest days, or a profit from only two trades are marked to leave out.'
 
@@ -53,10 +56,11 @@ export function NewTest({
   onStarted: (id: number) => void
 }) {
   const queryClient = useQueryClient()
+  const option = kind === 'option'
   const [chosen, setChosen] = useState<number[]>(() =>
     setups.slice(0, limits.most_setups).map((setup) => setup.id)
   )
-  const [days, setDays] = useState(replay ? '20' : kind === 'swing' ? '250' : '10')
+  const [days, setDays] = useState(replay ? '20' : kind === 'swing' ? '250' : option ? '5' : '10')
   const [lastDay, setLastDay] = useState('')
   const [compare, setCompare] = useState(false)
   const [span, setSpan] = useState<Span>('last')
@@ -70,7 +74,7 @@ export function NewTest({
         ? limits.most_replay_swing_days
         : limits.most_swing_days
   const [symbols, setSymbols] = useState('')
-  const [worse, setWorse] = useState('0.05')
+  const [worse, setWorse] = useState(option ? '0.5' : '0.05')
 
   const [picked, setPicked] = useState<number | null>(null)
   const compared = setups.find((setup) => setup.id === picked)?.id ?? setups[0].id
@@ -102,7 +106,9 @@ export function NewTest({
   return (
     <Section
       title={replay ? 'New replay' : 'New test'}
-      detail={replay ? REPLAY_DETAIL : compare ? COMPARE_DETAIL : TEST_DETAIL}
+      detail={
+        option ? OPTION_DETAIL : replay ? REPLAY_DETAIL : compare ? COMPARE_DETAIL : TEST_DETAIL
+      }
       actions={
         <Button
           className={BAND_BUTTON}
@@ -128,7 +134,7 @@ export function NewTest({
             />
           </div>
         ) : null}
-        {replay ? null : (
+        {replay || option ? null : (
           <div className="flex flex-col gap-1">
             <span className={MICRO}>What to test</span>
             <Segmented
@@ -220,27 +226,29 @@ export function NewTest({
             />
           </label>
         )}
-        <div className="flex flex-col gap-1">
-          <span className={MICRO}>Stocks</span>
-          <Segmented
-            aria-label="Stocks"
-            value={source}
-            options={[
-              { value: 'own', label: "Each setup's own stocks" },
-              { value: 'chosen', label: 'Stocks I choose' },
-            ]}
-            onValueChange={setSource}
-          />
-          {source === 'chosen' ? (
-            <Input
-              aria-label="Stocks to test"
-              placeholder="RELIANCE, SBIN"
-              className={cn(FIELD, 'mt-1 w-80 max-w-full')}
-              value={symbols}
-              onChange={(event) => setSymbols(event.target.value)}
+        {option ? null : (
+          <div className="flex flex-col gap-1">
+            <span className={MICRO}>Stocks</span>
+            <Segmented
+              aria-label="Stocks"
+              value={source}
+              options={[
+                { value: 'own', label: "Each setup's own stocks" },
+                { value: 'chosen', label: 'Stocks I choose' },
+              ]}
+              onValueChange={setSource}
             />
-          ) : null}
-        </div>
+            {source === 'chosen' ? (
+              <Input
+                aria-label="Stocks to test"
+                placeholder="RELIANCE, SBIN"
+                className={cn(FIELD, 'mt-1 w-80 max-w-full')}
+                value={symbols}
+                onChange={(event) => setSymbols(event.target.value)}
+              />
+            ) : null}
+          </div>
+        )}
         <label className="flex flex-col gap-1">
           <span className={MICRO}>Worse price on each order (%)</span>
           <Input
@@ -266,7 +274,10 @@ export function RunningTest({ test, title }: { test: PastTest; title: string }) 
     onError: (error) =>
       showToast.error(wordsOf(error, 'The test could not be stopped. Try again.')),
   })
-  const counted = test.total > 0 ? ` ${test.done} of ${test.total} stocks.` : ''
+  const counted =
+    test.total > 0
+      ? ` ${test.done} of ${test.total}${test.request.kind === 'option' ? '' : ' stocks'}.`
+      : ''
   return (
     <Section
       title={title}

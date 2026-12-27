@@ -112,7 +112,7 @@ function Decisions({ events, byDay }: { events: ReplayEvent[]; byDay: boolean })
         <TableHeader>
           <TableRow>
             <TableHead>{byDay ? 'Day' : 'Time'}</TableHead>
-            <TableHead>Stock</TableHead>
+            <TableHead>Symbol</TableHead>
             <TableHead>Decision</TableHead>
             <TableHead>Reason</TableHead>
           </TableRow>
@@ -150,7 +150,7 @@ function OpenNow({ held }: { held: HeldTrade[] }) {
     <Table className={BOOK_TABLE} aria-label="Open trades">
       <TableHeader>
         <TableRow>
-          <TableHead>Stock</TableHead>
+          <TableHead>Symbol</TableHead>
           <TableHead>Side</TableHead>
           <TableHead className="text-right">Quantity</TableHead>
           <TableHead className="text-right">Entry</TableHead>
@@ -340,7 +340,7 @@ export function DayPlayer({
         ) : null}
         <div className={cn('flex items-center gap-2 pt-3', INSET)}>
           <NativeSelect
-            aria-label="Stock on the chart"
+            aria-label="Symbol on the chart"
             className={cn(FIELD, 'w-auto')}
             value={picked ?? ''}
             onChange={(event) => setPicked(event.target.value || null)}

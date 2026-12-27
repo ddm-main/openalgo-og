@@ -2,12 +2,17 @@
 
 from __future__ import annotations
 
+from datetime import date, datetime
+
 from apscheduler.triggers.cron import CronTrigger
 from apscheduler.triggers.interval import IntervalTrigger
 
 from database import trade_desk_db as store
+from database import trade_setups_db
 from services.stock_filter.clock import IST, now_ist, stored
 from services.trade_desk import desk, review, settings, signals
+from services.trade_setups import option_saving
+from services.trade_setups.past_candles import CandlesUnavailable
 from services.trade_setups.settings import minutes_of
 from utils.db_sessions import remove_all_scoped_sessions
 from utils.logging import get_logger
@@ -18,6 +23,9 @@ logger = get_logger(__name__)
 REVIEW_AT = "09:20"
 #: A computer that wakes up late still gets its review until then.
 _REVIEW_UNTIL = "11:00"
+SAVE_OPTIONS_AT = "16:15"
+#: The last day saved for each trader. Losing it in a restart costs one quick look.
+_options_saved: dict[str, date] = {}
 
 
 def review_tick() -> None:
@@ -55,6 +63,37 @@ def run_review(user_id: str) -> None:
         remove_all_scoped_sessions()
 
 
+def save_options_tick() -> None:
+    """Each trading evening, keep the option prices a broker drops once they expire.
+
+    A computer that was off, or a broker that was logged out, is tried again
+    every quarter of an hour until midnight.
+    """
+    now = now_ist()
+    if not is_trading_day(now.date()) or now.hour * 60 + now.minute < minutes_of(SAVE_OPTIONS_AT):
+        return
+    try:
+        for user_id in trade_setups_db.users_with("option"):
+            if settings.load(user_id)["save_options"]:
+                _save_options(user_id, now)
+    finally:
+        remove_all_scoped_sessions()
+
+
+def _save_options(user_id: str, now: datetime) -> None:
+    if _options_saved.get(user_id) == now.date():
+        return
+    try:
+        option_saving.save_day(user_id, now)
+    except CandlesUnavailable:
+        logger.info("Today's option prices wait for the broker login")
+        return
+    except Exception:
+        logger.exception("Today's option prices could not be saved")
+        return
+    _options_saved[user_id] = now.date()
+
+
 def start() -> None:
     from services.strategy_module import scheduler
 
@@ -82,6 +121,15 @@ def start() -> None:
         CronTrigger(second=8, timezone=IST),
         id="trade-desk:review",
         name="Morning review",
+        replace_existing=True,
+        max_instances=1,
+        coalesce=True,
+    )
+    jobs.add_job(
+        save_options_tick,
+        CronTrigger(hour="16-23", minute="*/15", second=30, timezone=IST),
+        id="trade-desk:save-options",
+        name="Saving option prices",
         replace_existing=True,
         max_instances=1,
         coalesce=True,

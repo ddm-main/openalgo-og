@@ -32,6 +32,8 @@ const PAGE_TITLES: Record<string, string> = {
   '/stock-trading/replay': 'Day Replay',
   '/stock-trading/run': 'Run Setups',
   '/option-trading/setups': 'Option Setups',
+  '/option-trading/past-tests': 'Option Past Tests',
+  '/option-trading/replay': 'Option Day Replay',
   '/option-trading/run': 'Run Option Setups',
   '/optionchain': 'Option Chain',
   '/ivchart': 'IV Chart',

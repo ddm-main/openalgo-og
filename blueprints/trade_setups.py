@@ -13,7 +13,7 @@ from database import trade_setups_db as store
 from limiter import limiter
 from services.stock_filter.clock import iso, now_ist, stored
 from services.stock_filter.scan import ScanError
-from services.trade_setups import past_candles, past_test
+from services.trade_setups import option_days, past_candles, past_test
 from services.trade_setups.saved import setups_of
 from services.trade_setups.settings import (
     FORMS,
@@ -186,10 +186,8 @@ def start_test() -> ResponseReturnValue:
             return _error("A setup you chose is no longer saved. Reload the page.", 404)
         kinds.add(setup["kind"])
         chosen[setup["name"]] = parse_setup(complete(setup["config"], setup["kind"]), setup["kind"])
-    if "option" in kinds:
-        raise SetupError("Brokers keep no prices of expired options, so try options in Sandbox.")
     if len(kinds) > 1:
-        raise SetupError("Test intraday and swing setups separately.")
+        raise SetupError("Test intraday, swing and option setups separately.")
     try:
         test_id = past_test.start(user, past_test.parse_request(payload, chosen, *kinds))
     except ScanError as error:
@@ -229,6 +227,9 @@ def get_prices(test_id: int) -> ResponseReturnValue:
     if test["request"].get("kind") == "swing":
         back = timedelta(days=_CHART_DAYS_BEFORE + 2 * test["request"]["days"])
         candles = past_candles.saved_days(symbol, day - back, day)
+    elif test["request"].get("kind") == "option":
+        exchange = "NSE_INDEX" if symbol in option_days.INDEXES else "NFO"
+        candles = past_candles.saved_day(symbol, day, exchange)
     else:
         candles = past_candles.saved_day(symbol, day)
     if candles is None or not len(candles):

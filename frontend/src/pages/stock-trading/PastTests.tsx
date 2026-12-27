@@ -67,7 +67,7 @@ function FinishedTest({ test }: { test: PastTest }) {
   })
   const result = query.data?.result
   const detail = result
-    ? `${result.days} trading days, ${result.stocks} different stocks listed. A past result does not promise a future one.`
+    ? `${result.days} trading days${test.request.kind === 'option' ? '' : `, ${result.stocks} different stocks listed`}. A past result does not promise a future one.`
     : undefined
   const results = result ? resultsOf(result) : []
   const setup = results[shown] ?? results[0]
@@ -103,7 +103,7 @@ function FinishedTest({ test }: { test: PastTest }) {
           setupName={test.request.setups[0].name}
         />
       ) : null}
-      {result ? <PriceChecks result={result} /> : null}
+      {result ? <PriceChecks result={result} kind={test.request.kind} /> : null}
       {setup ? (
         <>
           {results.length > 1 ? (
@@ -127,9 +127,10 @@ function FinishedTest({ test }: { test: PastTest }) {
   )
 }
 
-export default function PastTests() {
+/** Stocks and options have a page each; a page shows its own section's tests. */
+export default function PastTests({ section = 'stock' }: { section?: 'stock' | 'option' }) {
   const [chosenId, setChosenId] = useState<number | null>(null)
-  const [kind, setKind] = useState<SetupKind>('stock')
+  const [kind, setKind] = useState<SetupKind>(section)
   const setups = useQuery({
     queryKey: setupsKey(kind),
     queryFn: () => tradeSetupsApi.setups(kind),
@@ -156,9 +157,12 @@ export default function PastTests() {
       </div>
     )
   }
+  const own = tests.data.tests.filter(
+    (test) => (test.request.kind === 'option') === (section === 'option')
+  )
   const running = tests.data.tests.find((test) => test.status === 'running')
   // Replays have a page of their own.
-  const list = tests.data.tests.filter((test) => !test.request.replay)
+  const list = own.filter((test) => !test.request.replay)
   const ended = list.filter((test) => test.status !== 'running')
   const chosen = ended.find((test) => test.id === chosenId) ?? (running ? undefined : ended[0])
   return (
@@ -184,14 +188,14 @@ export default function PastTests() {
           </NativeSelect>
         ) : null}
         <Button asChild variant="outline" className={BAND_BUTTON}>
-          <Link to="/stock-trading/setups">Change setups</Link>
+          <Link to={`/${section}-trading/setups`}>Change setups</Link>
         </Button>
       </div>
       <NewTest
         // The other kind starts a form of its own, once its setups are here.
         key={setups.data.setups[0].id}
         kind={kind}
-        onKind={setKind}
+        onKind={section === 'option' ? undefined : setKind}
         setups={setups.data.setups}
         limits={tests.data}
         running={running !== undefined}

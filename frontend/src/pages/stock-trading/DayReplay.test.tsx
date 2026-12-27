@@ -182,7 +182,7 @@ describe('DayReplay', () => {
 
     await press('Next decision')
     expect(within(decisions).getByText('Sell signal not traded')).toBeVisible()
-    expect(within(decisions).getByText(/Most open stock trades reached/)).toBeVisible()
+    expect(within(decisions).getByText(/Most open trades reached/)).toBeVisible()
 
     await press('Next decision')
     expect(within(decisions).getByText('Target. Made ₹180 after charges')).toBeVisible()
@@ -287,5 +287,19 @@ describe('DayReplay', () => {
     serve([replay({ request: { ...replay().request, replay: false } })])
     renderWithQuery(<DayReplay />)
     expect(await screen.findByText('No replays yet')).toBeVisible()
+  })
+
+  it('replays options in the option section, and stocks stay out of it', async () => {
+    serve([replay()])
+    renderWithQuery(<DayReplay section="option" />)
+    expect(await screen.findByText('No replays yet')).toBeVisible()
+    expect(api.setups).toHaveBeenCalledWith('option')
+    expect(screen.queryByRole('radio', { name: 'Swing' })).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: 'Start replay' }))
+    await waitFor(() =>
+      expect(api.startTest).toHaveBeenCalledWith(
+        expect.objectContaining({ replay: true, days: 1, symbols: [], last_day: null })
+      )
+    )
   })
 })

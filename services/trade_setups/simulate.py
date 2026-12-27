@@ -83,7 +83,9 @@ class Prepared:
 
 
 @dataclass(slots=True)
-class _Open:
+class Open:
+    """A trade as it goes, with what it has made and cost so far."""
+
     trade: Trade
     side: Side
     entry_time: int
@@ -120,6 +122,8 @@ class Signal:
     until: float
     #: The candle it came from, or -1 when it did not come from one here.
     index: int = -1
+    #: Why it came, when no candle says so.
+    why: str = ""
 
 
 def trades_on(times: Mapping[str, Any], weekday: int) -> bool:
@@ -378,7 +382,7 @@ class Walk:
         self.delivery = delivery
         self.kept_setup = {} if delivery is None else keeping.kept_setup(setup)
         #: Trades kept for swing. They have limits of their own, not the setup's daily ones.
-        self.kept: dict[str, _Open] = {}
+        self.kept: dict[str, Open] = {}
         #: Today's candles of each, with the place of each moment in them.
         self.kept_today: dict[str, tuple[Candles, Mapping[int, int]]] = {}
         #: What they made today: closed ones in full, and open ones at the last prices.
@@ -404,12 +408,40 @@ class Walk:
         #: When each of those days ended.
         self.ended_at: dict[int, int] = {}
         self.state = DayState()
-        self.open: dict[str, _Open] = {}
+        self.open: dict[str, Open] = {}
         self.waiting: dict[str, Signal] = {}
         #: Stocks this candle closed a trade in. A running setup hears a candle once: for the
         #: trade it holds, or for a new one, never both.
         self.heard: set[str] = set()
         self.week: defaultdict[int, float] = defaultdict(float)
+
+    # --- What an option trade answers in its own way ---
+
+    def _is_bought(self, held: Open) -> bool:
+        return held.trade.is_long
+
+    def _gain(self, held: Open, price: float) -> float:
+        """What one share has made at a price."""
+        return held.trade.gain_at(price)
+
+    def _sold_for(self, held: Open, _moment: int, exit_: Exit) -> float:
+        """What a closing order fills at."""
+        return self._fill(exit_.price, buying=not held.trade.is_long)
+
+    def _judged_close(self, symbol: str, _moment: int, index: int) -> float:
+        """The price a trade's candle rules are judged at."""
+        return float(self.stocks[symbol].candles.close[index])
+
+    def _opening_price(self, symbol: str, moment: int) -> float:
+        """The price a trade closes at when it is closed at the start of a candle."""
+        stock = self.stocks[symbol]
+        index = stock.at.get(moment)
+        if index is None:
+            return self._last_price(symbol, moment)
+        return float(stock.candles.open[index])
+
+    def _after_exit(self, held: Open, moment: int, reason: ExitReason, end: float) -> None:
+        """What follows a trade closed by its candle rules."""
 
     def used(self) -> float:
         """The money in this setup's open trades."""
@@ -427,23 +459,28 @@ class Walk:
                 "side": signal.side.value.lower(),
                 "price": round(signal.price, 2),
                 "reason": reason,
-                "why": self.stocks[symbol].why.get(signal.index, ""),
+                "why": self._why(symbol, signal),
             }
         )
+
+    def _why(self, symbol: str, signal: Signal) -> str:
+        return signal.why or self.stocks[symbol].why.get(signal.index, "")
 
     # --- Fills ---
 
     def _fill(self, price: float, buying: bool) -> float:
         return price * (1 + self.worse if buying else 1 - self.worse)
 
-    def _closed(self, held: _Open, moment: int, now: float, exit_: Exit) -> None:
-        price = self._fill(exit_.price, buying=not held.trade.is_long)
+    def _closed(self, held: Open, moment: int, now: float, exit_: Exit) -> None:
+        price = self._sold_for(held, moment, exit_)
         held.exits.append((moment, Exit(exit_.quantity, price, exit_.reason)))
         charge_for = self.charge_for
         if held.kept and self.delivery is not None:
             charge_for = self.delivery.charge_for
-        held.charges += charge_for("SELL" if held.trade.is_long else "BUY", price * exit_.quantity)
-        held.gross += held.trade.gain_at(price) * exit_.quantity
+        held.charges += charge_for(
+            "SELL" if self._is_bought(held) else "BUY", price * exit_.quantity
+        )
+        held.gross += self._gain(held, price) * exit_.quantity
         if held.trade.quantity > 0:
             return
         net = held.gross - held.charges
@@ -462,8 +499,7 @@ class Walk:
         """A number each Monday-to-Sunday week has of its own; day 0 was a Thursday."""
         return ((moment + 19_800) // 86_400 + 3) // 7
 
-    @staticmethod
-    def _record(held: _Open, net: float) -> dict[str, Any]:
+    def _record(self, held: Open, net: float) -> dict[str, Any]:
         entry = held.trade.risk.entry_price
         return {
             "symbol": held.trade.symbol,
@@ -507,19 +543,22 @@ class Walk:
         reached = candles.low[index] <= limit if buying else candles.high[index] >= limit
         return limit if reached else None
 
-    def _enter(self, symbol: str, signal: Signal, index: int, now: float) -> bool:
-        """Try to open a trade. False while its order would still be waiting to fill."""
-        stock, entry, side = self.stocks[symbol], self.setup["entry"], signal.side
-        moment = int(stock.candles.time[index])
+    def _refusal(self, symbol: str, signal: Signal, price: float, now: float) -> str | None:
+        """Why no trade may be opened for a signal now, whatever it would cost."""
         refusal = why_not_open(self.state, self.limits, symbol, now)
         if refusal is not None:
-            self._skip(symbol, moment, signal, refusal.value)
-            return True
+            return refusal.value
         if self.shared is not None and self.shared.is_full():
-            self._skip(symbol, moment, signal, "section_open")
-            return True
-        if ran_past(entry, signal, float(stock.candles.open[index])):
-            self._skip(symbol, moment, signal, "ran_away")
+            return "section_open"
+        return "ran_away" if ran_past(self.setup["entry"], signal, price) else None
+
+    def _enter(self, symbol: str, signal: Signal, index: int, now: float) -> bool:
+        """Try to open a trade. False while its order would still be waiting to fill."""
+        stock, side = self.stocks[symbol], signal.side
+        moment = int(stock.candles.time[index])
+        refusal = self._refusal(symbol, signal, float(stock.candles.open[index]), now)
+        if refusal is not None:
+            self._skip(symbol, moment, signal, refusal)
             return True
         price = self._order_price(signal, stock.candles, index)
         if price is None:
@@ -545,7 +584,7 @@ class Walk:
             self._skip(symbol, moment, signal, trade.value)
             return True
         self.state = trade_opened(self.state, symbol)
-        self.open[symbol] = _Open(
+        self.open[symbol] = Open(
             trade,
             side,
             moment,
@@ -553,7 +592,7 @@ class Walk:
             price,
             trade.stop or price,
             trade.risk.target_price,
-            stock.why.get(signal.index, ""),
+            self._why(symbol, signal),
             charges=self.charge_for(side.value.upper(), price * trade.quantity),
         )
         return True
@@ -563,7 +602,7 @@ class Walk:
         own = float(self.setup["quantity"]["capital"]) - self.used()
         return own if self.shared is None else min(own, self.shared.free())
 
-    def _add(self, held: _Open, index: int, end: float) -> None:
+    def _add(self, held: Open, index: int, end: float) -> None:
         """Buy more of a winning trade at a candle's opening price, if it is still winning there."""
         trade, candles = held.trade, self.stocks[held.trade.symbol].candles
         first, moment = float(candles.open[index]), int(candles.time[index])
@@ -586,7 +625,7 @@ class Walk:
 
     # --- Keeping a trade for swing ---
 
-    def _decide(self, held: _Open, index: int, end: float) -> None:
+    def _decide(self, held: Open, index: int, end: float) -> None:
         """Close a trade near the end of the day and buy it again for delivery, if it earned that."""
         held.judged = True
         symbol, trade, candles = (
@@ -611,7 +650,7 @@ class Walk:
         kept = manage.open_kept(self.kept_setup, symbol, price, day, quantity)
         if isinstance(kept, NoTrade):
             return
-        self.kept[symbol] = _Open(
+        self.kept[symbol] = Open(
             kept,
             Side.BUY,
             moment,
@@ -626,7 +665,7 @@ class Walk:
         )
         self.kept_today[symbol] = (candles, self.stocks[symbol].at)
 
-    def _manage_kept(self, held: _Open, index: int, start: float, end: float) -> None:
+    def _manage_kept(self, held: Open, index: int, start: float, end: float) -> None:
         """Judge a kept trade over one candle: this morning's rules, then its price."""
         candles = self.kept_today[held.trade.symbol][0]
         moment = int(candles.time[index])
@@ -666,7 +705,7 @@ class Walk:
 
     # --- One moment ---
 
-    def _manage(self, held: _Open, index: int, end: float) -> None:
+    def _manage(self, held: Open, index: int, end: float) -> None:
         stock = self.stocks[held.trade.symbol]
         candles, exits = stock.candles, self.setup["exits"]
         moment = int(candles.time[index])
@@ -682,7 +721,7 @@ class Walk:
                     return
         if not stock.read[index]:
             return
-        last = float(candles.close[index])
+        last = self._judged_close(held.trade.symbol, moment, index)
         against = stock.against_buy if held.trade.is_long else stock.against_sell
         reason = manage.on_candle(held.trade, last, end, bool(against[index]), exits)
         if reason is not None and "square_off" not in self.setup["times"]:
@@ -692,6 +731,7 @@ class Walk:
         if reason is not None:
             self.heard.add(held.trade.symbol)
             self._closed(held, moment, end, manage.close(held.trade, last, reason))
+            self._after_exit(held, moment, reason, end)
             return
         manage.follow_line(held.trade, last, _known(stock.line[index]))
         agrees = stock.still_buy if held.trade.is_long else stock.still_sell
@@ -722,7 +762,7 @@ class Walk:
         unrealized = sum(
             self.open[symbol].gross
             - self.open[symbol].charges
-            + self.open[symbol].trade.gain_at(price) * self.open[symbol].trade.quantity
+            + self._gain(self.open[symbol], price) * self.open[symbol].trade.quantity
             for symbol, price in prices.items()
         )
         self.unrealized = unrealized
@@ -761,13 +801,7 @@ class Walk:
 
     def _square_off(self, moment: int, now: float) -> None:
         for symbol, held in list(self.open.items()):
-            stock = self.stocks[symbol]
-            index = stock.at.get(moment)
-            price = (
-                self._last_price(symbol, moment)
-                if index is None
-                else float(stock.candles.open[index])
-            )
+            price = self._opening_price(symbol, moment)
             self._closed(held, moment, now, manage.close(held.trade, price, ExitReason.SQUARE_OFF))
         self.unrealized = 0.0
 

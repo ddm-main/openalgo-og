@@ -109,8 +109,21 @@ below that point to them have no file here.
 - **Not covered by a past test:** the order of prices inside one minute is not
   known, so it is taken to go against the trade first. Orders are taken to fill
   in full. F&O only uses today's F&O list. The P/E filter uses your latest
-  file for every past day. Option setups have no past test, because brokers
-  keep no prices of expired options.
+  file for every past day.
+- **Option Past Tests and Option Day Replay** take each signal from the index
+  and buy the option your setup would have chosen that day, from NSE's own daily
+  list of contracts. Each option is priced minute by minute from your broker,
+  its high, low and last price are checked against NSE's, and whole lots, option
+  charges, buying more, turning round and the limit on open options work as in a
+  running setup. A day is left out, and named, when its options can no longer be
+  priced.
+- **Option prices are saved each trading evening** from 4:15 PM for the indexes
+  in your option setups, because a broker drops an option once it expires. The
+  switch is under the settings on Run Setups, and is on at first.
+- **Not covered by an option past test:** the gap between buyers and sellers,
+  which nobody keeps, so allow for it with a worse price on each order. SENSEX
+  options, because NSE's file does not hold them. When the index is what a trade
+  is judged on, it sells at the option's price at the end of that minute.
 - **A swing past test** closes a trade on an opposite signal or time limit at the
   next day's opening price, because the day's candle is known only after the
   market has closed.

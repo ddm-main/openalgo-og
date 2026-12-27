@@ -175,7 +175,7 @@ describe('TradeSetups', () => {
     expect(screen.getByLabelText('Start a trade when, Crossover: Fast length')).toHaveValue(7)
   })
 
-  it('shows which option to buy for option setups, and no past test', async () => {
+  it('shows which option to buy for option setups, and tests them in their own section', async () => {
     const setup = savedSetup(1, 'First')
     setup.config.option = { steps: 0 }
     api.setups.mockResolvedValue({
@@ -184,7 +184,10 @@ describe('TradeSetups', () => {
     })
     await open('option')
     expect(api.setups).toHaveBeenCalledWith('option')
-    expect(screen.queryByRole('link', { name: 'Test on past days' })).toBeNull()
+    expect(screen.getByRole('link', { name: 'Test on past days' })).toHaveAttribute(
+      'href',
+      '/option-trading/past-tests'
+    )
     await userEvent.click(screen.getByRole('tab', { name: 'Option' }))
     type('Which option: Steps', '2')
     await userEvent.click(screen.getByRole('button', { name: 'Save' }))

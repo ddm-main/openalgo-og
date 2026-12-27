@@ -21,7 +21,7 @@ INDEXES = {
 }
 
 #: Strikes each side of the index looked at when the option price decides.
-_NEAR = 25
+NEAR = 25
 
 
 class NoContract(Exception):
@@ -83,11 +83,11 @@ def _code(value: float) -> str:
     return f"{value:g}" if value % 1 else str(int(value))
 
 
-def _symbol(index: str, expiry: date, strike: float, kind: str) -> str:
+def symbol_of(index: str, expiry: date, strike: float, kind: str) -> str:
     return f"{index}{expiry.strftime('%d%b%y').upper()}{_code(strike)}{kind}"
 
 
-def _refuse(option: Mapping[str, Any], symbol: str, price: Price) -> None:
+def refuse(option: Mapping[str, Any], symbol: str, price: Price) -> None:
     least, most = option["premium_min"], option["premium_max"]
     if (least and price.last < least) or (most and price.last > most):
         raise NoContract(f"{symbol} costs {price.last:g}, outside the prices you allow.")
@@ -95,6 +95,25 @@ def _refuse(option: Mapping[str, Any], symbol: str, price: Price) -> None:
         raise NoContract(f"{symbol} has traded too little today.")
     if option["min_oi"] and (price.open_interest or 0) < option["min_oi"]:
         raise NoContract(f"{symbol} has too little open interest.")
+
+
+def nearest(strikes: Sequence[float], index_price: float) -> int:
+    """The place of the strike closest to the index."""
+    return min(range(len(strikes)), key=lambda at: abs(strikes[at] - index_price))
+
+
+def at_distance(
+    option: Mapping[str, Any], side: Side, strikes: Sequence[float], index_price: float
+) -> int:
+    """The place of the strike a setup asks for by its distance from the index.
+
+    Raises:
+        NoContract: When the list of strikes does not reach that far.
+    """
+    at = nearest(strikes, index_price) + option["steps"] * (1 if side is Side.BUY else -1)
+    if not 0 <= at < len(strikes):
+        raise NoContract("There is no strike that far from the index.")
+    return at
 
 
 def pick(
@@ -115,20 +134,18 @@ def pick(
     strikes = get_available_strikes(index, expiry.strftime("%d%b%y").upper(), kind, exchange)
     if not strikes:
         raise NoContract("Your broker's option list is not downloaded. Open Master Contract.")
-    nearest = min(range(len(strikes)), key=lambda at: abs(strikes[at] - index_price))
     if option["strike"] == "distance":
-        at = nearest + option["steps"] * (1 if side is Side.BUY else -1)
-        if not 0 <= at < len(strikes):
-            raise NoContract("There is no strike that far from the index.")
-        symbols = [_symbol(index, expiry, strikes[at], kind)]
+        at = at_distance(option, side, strikes, index_price)
+        symbols = [symbol_of(index, expiry, strikes[at], kind)]
     else:
-        near = strikes[max(0, nearest - _NEAR) : nearest + _NEAR + 1]
-        symbols = [_symbol(index, expiry, strike, kind) for strike in near]
+        middle = nearest(strikes, index_price)
+        near = strikes[max(0, middle - NEAR) : middle + NEAR + 1]
+        symbols = [symbol_of(index, expiry, strike, kind) for strike in near]
     found = prices([(symbol, exchange) for symbol in symbols], api_key)
     if not found:
         raise NoContract("Your broker sent no option prices.")
     (symbol, _exchange), price = min(
         found.items(), key=lambda item: abs(item[1].last - option["premium"])
     )
-    _refuse(option, symbol, price)
+    refuse(option, symbol, price)
     return Contract(symbol, exchange, contract((symbol, exchange))[1], price)

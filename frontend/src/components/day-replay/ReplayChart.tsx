@@ -146,10 +146,12 @@ function DrawnChart({
     for (const line of lines.splice(0)) chart.removePrimitive(line)
     const open = seen.find((trade) => trade.exits[trade.exits.length - 1].time >= clock)
     if (open) {
+      // An option judged on its index has levels that are not prices of this chart.
+      const own = (open.judged_on ?? symbol) === symbol
       const levels: [string, number | null, string][] = [
         ['Entry', boughtBy(open, clock).average, colours.quiet],
-        ['First stop loss', open.stop, colours.down],
-        ['Target', open.target, colours.up],
+        ['First stop loss', own ? open.stop : null, colours.down],
+        ['Target', own ? open.target : null, colours.up],
       ]
       for (const [label, price, color] of levels) {
         if (price !== null)
@@ -159,7 +161,7 @@ function DrawnChart({
       }
     }
     chart.fitContent()
-  }, [drawn, prices, trades, clock])
+  }, [drawn, symbol, prices, trades, clock])
 
   if (failed) {
     return <p className="text-text-2 p-4 text-sm">The chart could not be drawn. Reload the page.</p>

@@ -10,11 +10,19 @@ import { INSET } from '@/lib/classes'
 import { cn } from '@/lib/utils'
 import { useDeskAction } from './useDeskAction'
 
-const SWITCHES: { id: 'review_on' | 'review_exit' | 'live_on'; label: string }[] = [
-  { id: 'review_on', label: 'Look at every position at 9:20 each trading day' },
-  { id: 'review_exit', label: "Then close this section's own trades that the review says to exit" },
-  { id: 'live_on', label: 'Allow setups to start in Live, with real money' },
-]
+const SWITCHES: { id: 'review_on' | 'review_exit' | 'live_on' | 'save_options'; label: string }[] =
+  [
+    { id: 'review_on', label: 'Look at every position at 9:20 each trading day' },
+    {
+      id: 'review_exit',
+      label: "Then close this section's own trades that the review says to exit",
+    },
+    { id: 'live_on', label: 'Allow setups to start in Live, with real money' },
+    {
+      id: 'save_options',
+      label: 'Save option prices each evening, so an option can be tested after it expires',
+    },
+  ]
 
 const SECTIONS = [
   { label: 'Stocks', money: 'stock_money', open: 'stock_open' },

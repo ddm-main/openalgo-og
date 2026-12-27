@@ -35,7 +35,7 @@ from services.stock_filter.filters import (
 )
 from services.trade_desk import settings as desk_settings
 from services.trade_setups import comparison, keeping, past_candles, results, simulate
-from services.trade_setups.data_check import NseDay, check_day, session_minutes, volume_off
+from services.trade_setups.data_check import NseDay, Problem, check_day, session_minutes, volume_off
 from services.trade_setups.replay import story
 from services.trade_setups.rules import MARKET_OPEN, Candles, larger
 from services.trade_setups.settings import (
@@ -67,7 +67,7 @@ WARM_UP_DAYS = 50
 SWING_WARM_UP_DAYS = 300
 
 #: More missing stocks than this and the result would mislead.
-_MOST_MISSING = 0.10
+MOST_MISSING = 0.10
 
 NIFTY = ("NSE_INDEX", "NIFTY")
 _EPOCH = date(1970, 1, 1)
@@ -148,6 +148,8 @@ def parse_request(
     longest = MOST_REPLAY_SWING_DAYS if kind == "swing" else MOST_REPLAY_DAYS
     if replay and days > longest:
         raise SetupError(f"A replay of these setups takes up to {longest} days.")
+    if kind == "option" and compare:
+        raise SetupError("Trying every entry rule is for stock setups.")
     if compare and (len(setups) != 1 or days < FEWEST_COMPARED_DAYS):
         raise SetupError(
             f"Choose one setup and at least {FEWEST_COMPARED_DAYS} trading days to try every "
@@ -155,6 +157,8 @@ def parse_request(
         )
     last_day = _last_day(raw.get("last_day"), days, now or now_ist())
     symbols = parse_symbols(raw.get("symbols"))
+    if kind == "option" and symbols:
+        raise SetupError("An option setup trades the index it names, so no stocks can be chosen.")
     return TestRequest(setups, days, symbols, float(worse), kind, last_day, replay, compare)
 
 
@@ -179,7 +183,7 @@ def _last_day(raw: Any, days: int, now: datetime) -> date | None:
 # --- Which days and stocks ---------------------------------------------------
 
 
-def _day_number(day: date) -> int:
+def day_number(day: date) -> int:
     return (day - _EPOCH).days
 
 
@@ -270,7 +274,7 @@ def watch_list(
     candles: Mapping[str, Candles],
 ) -> list[simulate.Watched]:
     """The list the filters would have made that day, from the first scan to the last."""
-    number = _day_number(day)
+    number = day_number(day)
     first, last = minutes_of(config.scan_time), minutes_of(config.last_entry_time)
     joined: dict[str, tuple[int, float, Side]] = {}
     for minute in range(first, last + 1, config.recheck_minutes):
@@ -296,10 +300,10 @@ def watch_list(
 # --- The job -----------------------------------------------------------------
 
 
-_Stocks = tuple[dict[str, Candles], dict[date, list[simulate.Watched]]]
+Stocks = tuple[dict[str, Candles], dict[date, list[simulate.Watched]]]
 
 
-class _Job:
+class Job:
     """One running test: its progress, and the steps in order."""
 
     def __init__(self, test_id: int, user_id: str, request: TestRequest) -> None:
@@ -310,15 +314,16 @@ class _Job:
         #: Signals may come from larger candles; an intraday trade is judged on these.
         self.minutes = past_candles.WHOLE_DAY if request.kind == "swing" else 1
         self.warm_up = SWING_WARM_UP_DAYS if request.kind == "swing" else WARM_UP_DAYS
-        self.charge_for = _charges(request.kind)
+        self.charge_for = charges(request.kind)
         self.last_day = self.first_day = now_ist().date()
         self._daily: dict[str, Candles | None] = {}
         self._months: dict[tuple[str, int, int], Candles | None] = {}
         #: Candles and daily lists by the stocks asked for, and the lists that passed the check.
-        self._known: dict[tuple[str, ...], _Stocks] = {}
+        self._known: dict[tuple[str, ...], Stocks] = {}
         self._good: dict[tuple[tuple[str, ...], bool], dict[date, list[simulate.Watched]]] = {}
         #: What the result cannot know: ``pe`` or ``fno``.
         self.cautions: list[str] = []
+        self.checks = Checks()
 
     def progress(self, stage: str, done: int = 0, total: int = 0) -> None:
         if not trade_setups_db.note_progress(self.test_id, stage, done, total):
@@ -342,7 +347,7 @@ class _Job:
             if candles is not None:
                 found[symbol] = candles if keep is None else keep(candles)
         missing = len(spans) - len(found)
-        if missing > len(spans) * _MOST_MISSING:
+        if missing > len(spans) * MOST_MISSING:
             raise TestRefused(
                 f"Your broker sent no past prices for {missing} of {len(spans)} stocks, so the "
                 "result would mislead. Try again later, or choose fewer days."
@@ -404,7 +409,7 @@ class _Job:
 
     def _nifty(self, days: Sequence[date]) -> dict[int, bool]:
         """Whether NIFTY was above its last close at each candle's close."""
-        if not any(cfg["entry"]["with_nifty"] for cfg in self.request.setups.values()):
+        if not any(cfg["entry"].get("with_nifty") for cfg in self.request.setups.values()):
             return {}
         candles = past_candles.load(
             (*NIFTY, self.minutes), days[0] - timedelta(days=10), days[-1], self.api_key
@@ -415,7 +420,7 @@ class _Job:
 
     def _stocks_of(
         self, setup: Mapping[str, Any], days: Sequence[date], checks: Checks, by_volume: bool
-    ) -> _Stocks:
+    ) -> Stocks:
         """A setup's candles and daily lists; setups that share their stocks share these."""
         entry = setup["entry"]
         symbols = self.request.symbols or (
@@ -504,19 +509,19 @@ class _Job:
         candles: Mapping[str, Candles],
         lists: Mapping[date, list[simulate.Watched]],
         nifty: Mapping[int, bool],
-    ) -> _Ready:
+    ) -> Ready:
         """A setup with its stocks prepared, ready to trade the days."""
         swing = self.request.kind == "swing"
-        most = setup["entry"]["most_stocks"]
+        most = setup["entry"].get("most_stocks")
         watched_on: dict[str, set[int]] = {}
         for day, watched in lists.items():
             for stock in watched[:most]:
-                watched_on.setdefault(stock.symbol, set()).add(_day_number(day))
+                watched_on.setdefault(stock.symbol, set()).add(day_number(day))
         stocks = {}
         for symbol, days in watched_on.items():
             stocks[symbol] = simulate.for_days(setup, candles[symbol], None if swing else days)
             time.sleep(0)  # Lets other requests run between two stocks.
-        return _Ready(setup, stocks, lists, nifty)
+        return Ready(setup, stocks, lists, nifty)
 
     def _daily_up(self, symbol: str, day: int) -> bool | None:
         """Whether a stock's daily Supertrend was up before a day began."""
@@ -546,52 +551,51 @@ class _Job:
         section = desk_settings.section(config, self.request.kind)
         return simulate.Shared(section.money, section.most_open, desk_settings.day_loss(config))
 
-    def _trade(self, ready: Sequence[_Ready], days: Sequence[date]) -> list[simulate.Walk]:
+    def _walk(self, ready: Ready, shared: simulate.Shared) -> simulate.Walk:
+        delivery = simulate.Delivery(charges("swing"), self._daily_up, self._kept_day)
+        return simulate.Walk(
+            ready.setup,
+            ready.stocks,
+            self.charge_for,
+            self.request.worse_pct,
+            ready.nifty,
+            shared,
+            self._inside if self.request.kind == "swing" else None,
+            delivery if keeping.settings_of(ready.setup) else None,
+        )
+
+    def _trade(self, ready: Sequence[Ready], days: Sequence[date]) -> list[simulate.Walk]:
         """Trade the days with these setups side by side, under the limits they share."""
         shared = self._shared()
-        inside = self._inside if self.request.kind == "swing" else None
-        delivery = simulate.Delivery(_charges("swing"), self._daily_up, self._kept_day)
-        walks = [
-            simulate.Walk(
-                each.setup,
-                each.stocks,
-                self.charge_for,
-                self.request.worse_pct,
-                each.nifty,
-                shared,
-                inside,
-                delivery if keeping.settings_of(each.setup) else None,
-            )
-            for each in ready
-        ]
+        walks = [self._walk(each, shared) for each in ready]
         for day in days:
             listed = zip(walks, ready, strict=True)
             simulate.together(
                 [(walk, each.lists[day]) for walk, each in listed if day in each.lists],
-                _day_number(day),
+                day_number(day),
             )
             time.sleep(0)
         for walk in walks:
-            walk.finish(_day_number(self.last_day))
+            walk.finish(day_number(self.last_day))
         return walks
 
     def _story(
-        self, walks: Mapping[str, simulate.Walk], prepared: Sequence[_Ready], days: Sequence[int]
+        self, walks: Mapping[str, simulate.Walk], prepared: Sequence[Ready], days: Sequence[int]
     ) -> dict[str, Any]:
         """Each day's events, for a replay only: a long test would hold very many."""
         if not self.request.replay:
             return {}
         lists: dict[int, dict[str, simulate.Watched]] = {}
         for each in prepared:
-            most = each.setup["entry"]["most_stocks"]
+            most = each.setup["entry"].get("most_stocks")
             for day, watched in each.lists.items():
-                seen = lists.setdefault(_day_number(day), {})
+                seen = lists.setdefault(day_number(day), {})
                 for stock in watched[:most]:
                     seen.setdefault(stock.symbol, stock)
         listed = {day: list(stocks.values()) for day, stocks in lists.items()}
         return {"replay": story(walks, listed, days)}
 
-    def _together(self, prepared: Sequence[_Ready]) -> dict[str, Any]:
+    def _together(self, prepared: Sequence[Ready]) -> dict[str, Any]:
         """What the setups make when they run at once and share the section's limits."""
         days = sorted({day for each in prepared for day in each.lists})
         trades, missed, ended = [], Counter[str](), dict[int, str]()
@@ -601,7 +605,7 @@ class _Job:
             missed.update(walk.missed)
             # Only a limit they share ends the day for all of them.
             ended |= {day: why for day, why in walk.ended.items() if why == DayEnd.TOTAL.value}
-        numbers = [_day_number(day) for day in days]
+        numbers = [day_number(day) for day in days]
         told = self._story(walks, prepared, numbers)
         return {**results.summarise(trades, numbers, ended, missed), **told}
 
@@ -609,7 +613,7 @@ class _Job:
         """The one setup with every entry rule, each trading the same days alone."""
         ((_name, setup),) = self.request.setups.items()
         nifty = self._nifty(days)
-        checks = Checks()
+        checks = self.checks
         tried, untried = [], []
         stocks: set[str] = set()
         tested = rough = 0
@@ -631,9 +635,7 @@ class _Job:
             self.progress(f"Testing {variant.name}"[:80])
             ready = self._prepare(variant.setup, candles, lists, nifty)
             (walk,) = self._trade([ready], list(lists))
-            tried.append(
-                comparison.judge(variant, walk.trades, [_day_number(day) for day in lists])
-            )
+            tried.append(comparison.judge(variant, walk.trades, [day_number(day) for day in lists]))
             stocks |= {stock.symbol for watched in lists.values() for stock in watched}
             tested = max(tested, len(lists))
             rough += walk.rough
@@ -655,12 +657,12 @@ class _Job:
             return self._compare(days)
         nifty = self._nifty(days)
         found: list[dict[str, Any]] = []
-        checks = Checks()
+        checks = self.checks
         by_volume = _reads_volume(self.request.setups.values())
         counts: list[int] = []
         all_listed: set[str] = set()
         tested = rough = 0
-        prepared: list[_Ready] = []
+        prepared: list[Ready] = []
         for name, setup in self.request.setups.items():
             candles, lists = self._stocks_of(setup, days, checks, by_volume)
             all_listed |= {stock.symbol for watched in lists.values() for stock in watched}
@@ -670,7 +672,7 @@ class _Job:
             prepared.append(self._prepare(setup, candles, lists, nifty))
             (walk,) = self._trade(prepared[-1:], list(lists))
             rough += walk.rough
-            numbers = [_day_number(day) for day in lists]
+            numbers = [day_number(day) for day in lists]
             summary = results.summarise(walk.trades, numbers, walk.ended, walk.missed)
             told = self._story({name: walk}, prepared[-1:], numbers)
             found.append({"name": name, **summary, **told})
@@ -707,7 +709,7 @@ def _reads_volume(setups: Iterable[Mapping[str, Any]]) -> bool:
 
 
 @dataclass(frozen=True, slots=True)
-class _Ready:
+class Ready:
     """One setup with its stocks and each day's list."""
 
     setup: Mapping[str, Any]
@@ -722,6 +724,8 @@ class Checks:
     def __init__(self) -> None:
         self.checked = self.unchecked = self.volume_off = 0
         self.left_out: list[dict[str, Any]] = []
+        #: Whole days left out of an option test, and why.
+        self.days_left_out: list[dict[str, str]] = []
 
     def passes(
         self,
@@ -738,15 +742,18 @@ class Checks:
         self.checked += 1
         problem = check_day(candles, truth, session, by_volume)
         if problem is not None:
-            symbol, day = stock_day
-            self.left_out.append({"symbol": symbol, "date": day.isoformat(), **problem.to_dict()})
+            self.leave_out(stock_day, problem)
             return False
         self.volume_off += volume_off(candles, truth)
         return True
 
+    def leave_out(self, stock_day: tuple[str, date], problem: Problem) -> None:
+        symbol, day = stock_day
+        self.left_out.append({"symbol": symbol, "date": day.isoformat(), **problem.to_dict()})
+
     def judge(self) -> None:
         """Refuse a result that rests on too many wrong prices."""
-        if len(self.left_out) > self.checked * _MOST_MISSING:
+        if len(self.left_out) > self.checked * MOST_MISSING:
             first = self.left_out[0]
             raise TestRefused(
                 f"Your broker's past prices differ from NSE's for {len(self.left_out)} of "
@@ -761,6 +768,7 @@ class Checks:
             "volume_off": self.volume_off,
             "left_out": self.left_out[:_MOST_NAMED],
             "left_out_count": len(self.left_out),
+            "days_left_out": self.days_left_out,
         }
 
 
@@ -786,18 +794,24 @@ def nifty_up(candles: Candles) -> dict[int, bool]:
     }
 
 
-def _charges(kind: str) -> simulate.ChargeFor:
-    """Intraday or delivery share charges under the trader's saved brokerage plan, read once."""
+_SEGMENTS = {"stock": "equity_intraday", "swing": "equity_delivery", "option": "fno_options"}
+
+
+def charges(kind: str) -> simulate.ChargeFor:
+    """Intraday share, delivery or option charges under the trader's saved brokerage plan, read once."""
     from decimal import Decimal
 
     from sandbox.charge_manager import brokerage_plan
     from sandbox.charges import compute_charges
 
-    segment = "equity_delivery" if kind == "swing" else "equity_intraday"
+    segment = _SEGMENTS[kind]
+    exchange = "NFO" if kind == "option" else "NSE"
     _enabled, flat, percent = brokerage_plan(segment)
 
     def charge_for(action: str, value: float) -> float:
-        note = compute_charges(segment, "NSE", action, Decimal(str(round(value, 2))), flat, percent)
+        note = compute_charges(
+            segment, exchange, action, Decimal(str(round(value, 2))), flat, percent
+        )
         return float(note.total)
 
     return charge_for
@@ -817,11 +831,19 @@ def _refusal(error: Exception) -> str:
     return "The test stopped because of a fault in OpenAlgo. The details are in its error log."
 
 
+def _job(test_id: int, user_id: str, request: TestRequest) -> Job:
+    if request.kind == "option":
+        from services.trade_setups.option_test import OptionJob
+
+        return OptionJob(test_id, user_id, request)
+    return Job(test_id, user_id, request)
+
+
 def run(test_id: int, user_id: str, request: TestRequest) -> None:
     """Do a test and store how it ended. Runs on a scheduler thread."""
     try:
         try:
-            result = _Job(test_id, user_id, request).run()
+            result = _job(test_id, user_id, request).run()
         except _Stopped:
             return
         except Exception as error:  # noqa: BLE001 - _refusal logs what the trader is not told

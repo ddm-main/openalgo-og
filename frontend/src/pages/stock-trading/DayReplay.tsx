@@ -145,16 +145,17 @@ function Replay({ test }: { test: PastTest }) {
           <Section title="How it ended" detail="Every day of this replay, to its close.">
             <SetupComparison results={results} />
           </Section>
-          <PriceChecks result={result} />
+          <PriceChecks result={result} kind={test.request.kind} />
         </>
       ) : null}
     </>
   )
 }
 
-export default function DayReplay() {
+/** Stocks and options have a page each; a page shows its own section's tests. */
+export default function DayReplay({ section = 'stock' }: { section?: 'stock' | 'option' }) {
   const [chosenId, setChosenId] = useState<number | null>(null)
-  const [kind, setKind] = useState<SetupKind>('stock')
+  const [kind, setKind] = useState<SetupKind>(section)
   const setups = useQuery({
     queryKey: setupsKey(kind),
     queryFn: () => tradeSetupsApi.setups(kind),
@@ -180,8 +181,11 @@ export default function DayReplay() {
       </div>
     )
   }
+  const own = tests.data.tests.filter(
+    (test) => (test.request.kind === 'option') === (section === 'option')
+  )
   const running = tests.data.tests.find((test) => test.status === 'running')
-  const ended = tests.data.tests.filter((test) => test.request.replay && test.status !== 'running')
+  const ended = own.filter((test) => test.request.replay && test.status !== 'running')
   const chosen = ended.find((test) => test.id === chosenId) ?? (running ? undefined : ended[0])
   return (
     <div data-page-flush className="flex min-w-0 flex-col">
@@ -211,7 +215,7 @@ export default function DayReplay() {
         key={setups.data.setups[0].id}
         replay
         kind={kind}
-        onKind={setKind}
+        onKind={section === 'option' ? undefined : setKind}
         setups={setups.data.setups}
         limits={tests.data}
         running={running !== undefined}
