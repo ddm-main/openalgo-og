@@ -85,6 +85,11 @@ below that point to them have no file here.
   made: stocks watched, trades opened and closed, and signals not traded. Play at
   1x to 300x, pause, or step to the next candle or decision, with the trades
   marked on a chart. Intraday stock setups only; it places no orders.
+- **Past Tests, Every entry rule** tries one setup with each entry rule in turn
+  on the same days, up to 60, and lists them by profit after charges. The last
+  third of the days is kept apart. A rule is marked to leave out when it made
+  fewer than 30 trades, lost money in all or in the latest days, or owes its
+  profit to its two best trades. Any other can be saved as a setup.
 - **Not covered by a past test:** the order of prices inside one minute is not
   known, so it is taken to go against the trade first. Orders are taken to fill
   in full. F&O only uses today's F&O list. The P/E filter uses your latest

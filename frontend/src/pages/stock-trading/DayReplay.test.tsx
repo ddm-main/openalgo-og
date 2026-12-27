@@ -141,6 +141,7 @@ function serve(tests: PastTest[]) {
     most_setups: 4,
     most_symbols: 50,
     most_replay_days: 5,
+    fewest_compared_days: 30,
   })
 }
 

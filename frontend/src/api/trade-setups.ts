@@ -150,13 +150,32 @@ export interface SetupResult {
   replay?: { date: string; events: ReplayEvent[] }[]
 }
 
+/** One setup with one entry rule in place of its own. */
+export interface ComparedRule {
+  rule: string
+  name: string
+  /** The rule the setup already has. */
+  own: boolean
+  config: SetupConfig
+  /** Why not to use it: few, loses, latest_loses or lucky. Empty when it passed every check. */
+  doubts: string[]
+  /** Its profit without its two best trades. */
+  without_best: number
+  all: Totals
+  earlier: Totals | null
+  latest: Totals | null
+  latest_from: string | null
+}
+
 export interface TestResult {
   from: string
   to: string
   days: number
-  listed: number[]
+  listed?: number[]
   stocks: number
   setups: SetupResult[]
+  /** One setup with every entry rule, best first. Only in a test that asked for it. */
+  compared?: { rules: ComparedRule[]; untried: { name: string; problem: string }[] }
   /** The money and limits the trades shared. Missing in older tests. */
   account?: { money: number; most_open: number; loss: number | null }
   /** All setups at once, sharing the section's money and limits; null with one setup. */
@@ -187,6 +206,8 @@ export interface PastTest {
     symbols: string[]
     worse_pct: number
     replay?: boolean
+    compare?: boolean
+    kind?: SetupKind
   }
   status: 'running' | 'done' | 'failed' | 'stopped'
   stage: string
@@ -208,6 +229,7 @@ export interface TestList {
   most_setups: number
   most_symbols: number
   most_replay_days: number
+  fewest_compared_days: number
 }
 
 export interface TestRequest {
@@ -217,6 +239,8 @@ export interface TestRequest {
   worse_pct: number
   /** Keep each day minute by minute, to play it back. */
   replay?: boolean
+  /** Try the one setup with every entry rule. */
+  compare?: boolean
   /** The last day to test, YYYY-MM-DD; null for the last one that is over. */
   last_day?: string | null
 }

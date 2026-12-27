@@ -14,6 +14,7 @@ import { FIELD } from '@/components/trade-setups/SettingField'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
+import { NativeSelect } from '@/components/ui/native-select'
 import { Progress } from '@/components/ui/progress'
 import { Segmented } from '@/components/ui/segmented'
 import { INSET, MICRO } from '@/lib/classes'
@@ -22,9 +23,12 @@ import { cn } from '@/lib/utils'
 import { showToast } from '@/utils/toast'
 
 const TEST_DETAIL =
-  'Tradeseach setup on past days with your charges, under the money, trade and loss limits on Run Setups, using only what was known at the time. The first test downloads past prices from your broker, about a second a stock, so it can take many minutes.'
+  'Trades each setup on past days with your charges, under the money, trade and loss limits on Run Setups, using only what was known at the time. The first test downloads past prices from your broker, about a second a stock, so it can take many minutes.'
 const REPLAY_DETAIL =
   'Starts the day with no trades and your practice money, then plays it back minute by minute on real past prices. The money, trade and loss limits on Run Setups apply. Nothing is ordered. The first replay downloads prices from your broker, so it can take many minutes.'
+
+const COMPARE_DETAIL =
+  'Tries one setup with each entry rule in turn on the same past days, and keeps the last third of the days apart to check the winners on. Rules with too few trades, a loss in the latest days, or a profit from only two trades are marked to leave out.'
 
 type Span = 'last' | 'five' | 'chosen'
 
@@ -54,11 +58,15 @@ export function NewTest({
   )
   const [days, setDays] = useState(replay ? '1' : kind === 'swing' ? '250' : '10')
   const [lastDay, setLastDay] = useState('')
+  const [compare, setCompare] = useState(false)
   const [span, setSpan] = useState<Span>('last')
   const [source, setSource] = useState('own')
   const mostDays = kind === 'swing' ? limits.most_swing_days : limits.most_days
   const [symbols, setSymbols] = useState('')
   const [worse, setWorse] = useState('0.05')
+
+  const [picked, setPicked] = useState<number | null>(null)
+  const compared = setups.find((setup) => setup.id === picked)?.id ?? setups[0].id
 
   const start = useMutation({
     mutationFn: async () => {
@@ -66,10 +74,13 @@ export function NewTest({
       if (replay && span === 'chosen' && !lastDay) throw new Error('Choose a day.')
       if (source !== 'own' && names.length === 0) throw new Error('Type at least one stock.')
       return tradeSetupsApi.startTest({
-        setup_ids: chosen.filter((id) => setups.some((setup) => setup.id === id)),
+        setup_ids: compare
+          ? [compared]
+          : chosen.filter((id) => setups.some((setup) => setup.id === id)),
         days: replay ? (span === 'five' ? limits.most_replay_days : 1) : numberFrom(days),
         symbols: names,
         worse_pct: numberFrom(worse),
+        ...(compare ? { compare } : {}),
         ...(replay ? { replay, last_day: span === 'chosen' ? lastDay : null } : {}),
       })
     },
@@ -84,11 +95,11 @@ export function NewTest({
   return (
     <Section
       title={replay ? 'New replay' : 'New test'}
-      detail={replay ? REPLAY_DETAIL : TEST_DETAIL}
+      detail={replay ? REPLAY_DETAIL : compare ? COMPARE_DETAIL : TEST_DETAIL}
       actions={
         <Button
           className={BAND_BUTTON}
-          disabled={running || start.isPending || chosen.length === 0}
+          disabled={running || start.isPending || (!compare && chosen.length === 0)}
           onClick={() => start.mutate()}
         >
           {replay ? 'Start replay' : 'Start test'}
@@ -110,24 +121,59 @@ export function NewTest({
             />
           </div>
         ) : null}
-        <fieldset className="flex flex-col gap-2">
-          <legend className={cn(MICRO, 'mb-1')}>Setups (up to {limits.most_setups})</legend>
-          {setups.map((setup) => {
-            const on = chosen.includes(setup.id)
-            return (
-              <label key={setup.id} className="flex items-center gap-2 text-sm">
-                <Checkbox
-                  checked={on}
-                  disabled={!on && chosen.length >= limits.most_setups}
-                  onCheckedChange={() =>
-                    setChosen(on ? chosen.filter((id) => id !== setup.id) : [...chosen, setup.id])
-                  }
-                />
-                {setup.name}
-              </label>
-            )
-          })}
-        </fieldset>
+        {replay ? null : (
+          <div className="flex flex-col gap-1">
+            <span className={MICRO}>What to test</span>
+            <Segmented
+              aria-label="What to test"
+              value={compare ? 'rules' : 'setups'}
+              options={[
+                { value: 'setups', label: 'My setups' },
+                { value: 'rules', label: 'Every entry rule' },
+              ]}
+              onValueChange={(value) => {
+                setCompare(value === 'rules')
+                // The last third is kept apart, so a comparison needs every day it can have.
+                if (value === 'rules') setDays(String(mostDays))
+              }}
+            />
+          </div>
+        )}
+        {compare ? (
+          <label className="flex flex-col gap-1">
+            <span className={MICRO}>Setup</span>
+            <NativeSelect
+              className={cn(FIELD, 'w-auto max-w-full')}
+              value={compared}
+              onChange={(event) => setPicked(Number(event.target.value))}
+            >
+              {setups.map((setup) => (
+                <option key={setup.id} value={setup.id}>
+                  {setup.name}
+                </option>
+              ))}
+            </NativeSelect>
+          </label>
+        ) : (
+          <fieldset className="flex flex-col gap-2">
+            <legend className={cn(MICRO, 'mb-1')}>Setups (up to {limits.most_setups})</legend>
+            {setups.map((setup) => {
+              const on = chosen.includes(setup.id)
+              return (
+                <label key={setup.id} className="flex items-center gap-2 text-sm">
+                  <Checkbox
+                    checked={on}
+                    disabled={!on && chosen.length >= limits.most_setups}
+                    onCheckedChange={() =>
+                      setChosen(on ? chosen.filter((id) => id !== setup.id) : [...chosen, setup.id])
+                    }
+                  />
+                  {setup.name}
+                </label>
+              )
+            })}
+          </fieldset>
+        )}
         {replay ? (
           <div className="flex flex-col gap-1">
             <span className={MICRO}>Days</span>
@@ -153,10 +199,13 @@ export function NewTest({
           </div>
         ) : (
           <label className="flex flex-col gap-1">
-            <span className={MICRO}>Trading days (up to {mostDays})</span>
+            <span className={MICRO}>
+              Trading days (
+              {compare ? `${limits.fewest_compared_days} to ${mostDays}` : `up to ${mostDays}`})
+            </span>
             <Input
               type="number"
-              min={1}
+              min={compare ? limits.fewest_compared_days : 1}
               max={mostDays}
               className={cn(FIELD, 'w-32 font-mono')}
               value={days}

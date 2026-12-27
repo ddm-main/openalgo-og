@@ -82,6 +82,20 @@ def _brief(name: str, value: Any, trades: Sequence[Trade]) -> dict[str, Any]:
     }
 
 
+def split_totals(
+    trades: Sequence[Trade], days: Sequence[int], latest_share: float = LATEST_SHARE
+) -> dict[str, Any]:
+    """The figures of every trade, and of the earlier and the latest days apart."""
+    latest = max(1, round(len(days) * latest_share)) if len(days) > 1 else 0
+    split = days[-latest] if latest else None
+    return {
+        "all": totals(trades),
+        "earlier": (None if split is None else totals([t for t in trades if day_of(t) < split])),
+        "latest": None if split is None else totals([t for t in trades if day_of(t) >= split]),
+        "latest_from": None if split is None else date_of(split),
+    }
+
+
 def summarise(
     trades: Sequence[Trade], days: Sequence[int], ended: dict[int, str], missed: dict[str, int]
 ) -> dict[str, Any]:
@@ -94,16 +108,11 @@ def summarise(
         missed: Signals not traded, by reason.
     """
     by_day = _grouped(trades, day_of)
-    latest = max(1, round(len(days) * LATEST_SHARE)) if len(days) > 1 else 0
-    split = days[-latest] if latest else None
     stocks = _grouped(trades, lambda trade: trade["symbol"])
     reasons = _grouped(trades, lambda trade: trade["exits"][-1]["reason"])
     sides = _grouped(trades, lambda trade: trade["side"])
     return {
-        "all": totals(trades),
-        "earlier": (None if split is None else totals([t for t in trades if day_of(t) < split])),
-        "latest": None if split is None else totals([t for t in trades if day_of(t) >= split]),
-        "latest_from": None if split is None else date_of(split),
+        **split_totals(trades, days),
         "days": [
             {**_brief("date", date_of(day), by_day.get(day, [])), "ended": ended.get(day)}
             for day in days

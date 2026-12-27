@@ -10,6 +10,7 @@ const api = vi.hoisted(() => ({
   tests: vi.fn(),
   test: vi.fn(),
   startTest: vi.fn(),
+  add: vi.fn(),
   stopTest: vi.fn(),
   removeTest: vi.fn(),
 }))
@@ -103,6 +104,8 @@ function serve(tests: PastTest[]) {
     most_swing_days: 500,
     most_setups: 4,
     most_symbols: 50,
+    most_replay_days: 5,
+    fewest_compared_days: 30,
   })
 }
 
@@ -246,5 +249,77 @@ describe('PastTests', () => {
     renderWithQuery(<PastTests />)
     expect(await screen.findByText('Your broker is not logged in.')).toBeInTheDocument()
     expect(screen.queryByRole('table')).toBeNull()
+  })
+
+  it('asks for one setup with every entry rule, over every day it can have', async () => {
+    api.startTest.mockResolvedValue(6)
+    renderWithQuery(<PastTests />)
+    await userEvent.click(await screen.findByRole('radio', { name: 'Every entry rule' }))
+    expect(screen.queryByRole('checkbox')).toBeNull()
+    await userEvent.selectOptions(screen.getByLabelText('Setup'), 'Second')
+    await userEvent.click(screen.getByRole('button', { name: 'Start test' }))
+    await waitFor(() =>
+      expect(api.startTest).toHaveBeenCalledWith({
+        setup_ids: [2],
+        days: 60,
+        symbols: [],
+        worse_pct: 0.05,
+        compare: true,
+      })
+    )
+  })
+
+  it('shows which entry rules to leave out and saves one as a setup', async () => {
+    const totals = (net: number, trades = 40): Totals => ({ ...none, net, trades, win_rate: 50 })
+    const rule = (name: string, net: number, doubts: string[] = [], own = false) => ({
+      rule: name.toLowerCase(),
+      name,
+      own,
+      config: setups[0].config,
+      doubts,
+      without_best: net - 100,
+      all: totals(net),
+      earlier: totals(net - 50, 30),
+      latest: totals(50, 10),
+      latest_from: '2026-12-01',
+    })
+    const compare = past({ request: { ...past().request, setups: [setups[0]], compare: true } })
+    serve([compare])
+    api.test.mockResolvedValue({
+      ...compare,
+      result: {
+        from: '2026-10-01',
+        to: '2026-12-24',
+        days: 60,
+        stocks: 2,
+        setups: [],
+        compared: {
+          rules: [
+            rule('VWAP', 5000),
+            rule('MACD', 900, ['few', 'lucky']),
+            rule('RSI', -300, ['loses'], true),
+          ],
+          untried: [{ name: 'Supertrend', problem: 'It does not fit.' }],
+        },
+      },
+    })
+    renderWithQuery(<PastTests />)
+    const table = await screen.findByRole('table', { name: 'Every entry rule' })
+    expect(within(table).getByRole('row', { name: /VWAP/ })).toHaveTextContent(
+      'Worth trying in Sandbox'
+    )
+    expect(within(table).getByRole('row', { name: /MACD/ })).toHaveTextContent(
+      'Leave out: fewer than 30 trades, its two best trades made all of its profit'
+    )
+    expect(screen.getByText(/1 of 3 entry rules passed every check/)).toBeVisible()
+    expect(screen.getByText('Supertrend was not tried. It does not fit.')).toBeVisible()
+    expect(screen.queryByRole('table', { name: 'Setups compared' })).toBeNull()
+    // The rule the setup already has is saved already.
+    expect(screen.queryByRole('button', { name: 'Save RSI as a setup' })).toBeNull()
+    api.add.mockResolvedValue(9)
+    await userEvent.click(screen.getByRole('button', { name: 'Save VWAP as a setup' }))
+    await waitFor(() =>
+      expect(api.add).toHaveBeenCalledWith('stock', 'VWAP, from First', setups[0].config)
+    )
   })
 })

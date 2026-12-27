@@ -365,7 +365,7 @@ def test_a_wrong_day_drops_a_stock_from_a_whole_swing_test(broker, kind, days_le
     request = past_test.TestRequest({"A": setup}, 2, (), 0, kind)
     job = past_test._Job(begin(request), "me", request)
     listed = [simulate.Watched(name, "both", 0) for name in names]
-    good = job._checked(candles, {before: listed, LAST: listed}, past_test.Checks())
+    good = job._checked(candles, {before: listed, LAST: listed}, past_test.Checks(), False)
     kept = [[stock.symbol for stock in watched].count("AAA") for watched in good.values()]
     assert kept == [days_left, 0]
     assert [len(watched) for watched in good.values()] == [9 + days_left, 9]
@@ -574,6 +574,57 @@ def test_the_page_gets_the_saved_minutes_of_a_day(broker, client):
         assert client.get(path, query_string=query).status_code == code
     other = client.get("/trade-setups/api/tests/999/prices", query_string={"symbol": "AAA"})
     assert other.status_code == 404
+
+
+# --- Every entry rule ----------------------------------------------------------
+
+
+def rising_days(count, symbol_days=UP_DAY):
+    days = past_test._trading_days(count, NOW)
+    return [row for day in days for row in day_rows(day, symbol_days)]
+
+
+def test_every_entry_rule_is_tried_on_the_same_days(broker):
+    broker.rows["AAA"] = rising_days(30)
+    result = run(ask(days=30, compare=True))["result"]
+    rows = result["compared"]["rules"]
+    assert len(rows) + len(result["compared"]["untried"]) == 13
+    assert (result["days"], result["stocks"], result["setups"]) == (30, 1, [])
+    (own,) = [row for row in rows if row["own"]]
+    assert (own["rule"], own["all"]["trades"]) == ("opening_range", 30)
+    # The same setup in a test of its own makes the same.
+    alone = run(ask(days=30))["result"]["setups"][0]["all"]
+    assert own["all"] == alone
+    # The prices were downloaded once, not once a rule.
+    assert len({tuple(asked) for asked in broker.asked}) == len(broker.asked)
+
+
+def test_wrong_volumes_stop_only_the_rules_that_use_them(broker):
+    broker.rows["AAA"] = rising_days(30)
+    for day in past_test._trading_days(30, NOW):
+        nse_says(day, volume=1_000_000)
+    result = run(ask(days=30, compare=True))["result"]
+    (untried,) = result["compared"]["untried"]
+    assert untried["name"] == "VWAP"
+    assert "differ from NSE" in untried["problem"]
+    assert len(result["compared"]["rules"]) == 12
+    assert result["checks"]["left_out_count"] == 0
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [{"days": 29, "compare": True}, {"days": 30, "compare": 1}, {"compare": True, "replay": True}],
+)
+def test_a_comparison_that_cannot_be_done_is_refused(broker, changes):
+    with pytest.raises(SetupError):
+        ask(**changes)
+
+
+def test_a_comparison_takes_one_setup(broker):
+    setups = {"A": parse_setup(breakout_setup()), "B": parse_setup(breakout_setup())}
+    raw = {"days": 60, "symbols": [], "worse_pct": 0, "compare": True}
+    with pytest.raises(SetupError, match="one setup"):
+        past_test.parse_request(raw, setups)
 
 
 # --- Results -----------------------------------------------------------------

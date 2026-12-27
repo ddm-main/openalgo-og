@@ -154,6 +154,7 @@ def list_tests() -> ResponseReturnValue:
                 "most_swing_days": past_test.MOST_SWING_DAYS,
                 "most_setups": past_test.MOST_SETUPS,
                 "most_symbols": past_test.MOST_SYMBOLS,
+                "fewest_compared_days": past_test.FEWEST_COMPARED_DAYS,
                 "most_replay_days": past_test.MOST_REPLAY_DAYS,
             },
         }
@@ -167,7 +168,9 @@ def start_test() -> ResponseReturnValue:
     """Test saved setups on past days.
 
     Body: ``{"setup_ids": [...], "days": 20, "symbols": [...], "worse_pct": 0.05}``, and
-    optionally ``"last_day": "2026-12-24"`` and ``"replay": true``. With no symbols, each day's stocks come from the saved Intraday Stocks filters.
+    optionally ``"last_day": "2026-12-24"``, and ``"replay": true`` to play the days back or
+    ``"compare": true`` to try one setup with every entry rule. With no symbols, each day's
+    stocks come from the saved Intraday Stocks filters.
     """
     payload, user = _body(), session["user"]
     ids = payload.get("setup_ids")

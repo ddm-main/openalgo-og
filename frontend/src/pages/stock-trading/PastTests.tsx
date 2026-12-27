@@ -12,6 +12,7 @@ import {
 import { BAND_BUTTON } from '@/components/books-a/bookStyles'
 import { Loading, Problem, Section } from '@/components/stock-trading/Section'
 import { PriceChecks } from '@/components/trade-setups/PriceChecks'
+import { RuleComparison } from '@/components/trade-setups/RuleComparison'
 import { FIELD } from '@/components/trade-setups/SettingField'
 import { NewTest, RunningTest } from '@/components/trade-setups/TestForm'
 import { resultsOf, SetupComparison, SetupDetail } from '@/components/trade-setups/TestResults'
@@ -45,7 +46,8 @@ const STATUS: Record<PastTest['status'], string> = {
 
 function nameOf(test: PastTest): string {
   const names = test.request.setups.map((setup) => setup.name).join(', ')
-  return `${when.format(new Date(test.started_at))}: ${names}, ${test.request.days} days (${STATUS[test.status]})`
+  const what = test.request.compare ? `every entry rule for ${names}` : names
+  return `${when.format(new Date(test.started_at))}: ${what}, ${test.request.days} days (${STATUS[test.status]})`
 }
 
 /** A finished test's results. */
@@ -92,8 +94,15 @@ function FinishedTest({ test }: { test: PastTest }) {
           </Problem>
         ) : null}
         {query.isPending ? <Loading>Loading the results</Loading> : null}
-        {result ? <SetupComparison results={results} /> : null}
+        {results.length > 0 ? <SetupComparison results={results} /> : null}
       </Section>
+      {result?.compared ? (
+        <RuleComparison
+          compared={result.compared}
+          kind={test.request.kind ?? 'stock'}
+          setupName={test.request.setups[0].name}
+        />
+      ) : null}
       {result ? <PriceChecks result={result} /> : null}
       {setup ? (
         <>

@@ -34,7 +34,7 @@ from services.stock_filter.filters import (
     side_before_volume,
 )
 from services.trade_desk import settings as desk_settings
-from services.trade_setups import past_candles, results, simulate
+from services.trade_setups import comparison, past_candles, results, simulate
 from services.trade_setups.data_check import NseDay, check_day, session_minutes, volume_off
 from services.trade_setups.replay import story
 from services.trade_setups.rules import MARKET_OPEN, Candles, larger
@@ -52,6 +52,8 @@ logger = get_logger(__name__)
 
 MOST_DAYS = 60
 MOST_REPLAY_DAYS = 5
+#: Fewer days than this leave too few to keep apart when entry rules are compared.
+FEWEST_COMPARED_DAYS = 30
 #: A swing test reads one candle a day, so it can go back further.
 MOST_SWING_DAYS = 500
 MOST_SETUPS = 4
@@ -96,6 +98,8 @@ class TestRequest:
     last_day: date | None = None
     #: Whether each day is told minute by minute.
     replay: bool = False
+    #: Whether the one setup is tried with every entry rule.
+    compare: bool = False
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -107,6 +111,7 @@ class TestRequest:
             "kind": self.kind,
             "last_day": None if self.last_day is None else self.last_day.isoformat(),
             "replay": self.replay,
+            "compare": self.compare,
         }
 
 
@@ -135,14 +140,19 @@ def parse_request(
         raise SetupError(f"Test between 1 and {most} trading days.")
     if isinstance(worse, bool) or not isinstance(worse, (int, float)) or not 0 <= worse <= 5:
         raise SetupError("The allowance for a worse price must be between 0 and 5%.")
-    replay = raw.get("replay", False)
-    if not isinstance(replay, bool):
+    replay, compare = raw.get("replay", False), raw.get("compare", False)
+    if not isinstance(replay, bool) or not isinstance(compare, bool) or (replay and compare):
         raise SetupError("The request could not be read. Reload the page and try again.")
     if replay and (kind != "stock" or days > MOST_REPLAY_DAYS):
         raise SetupError(f"A replay takes intraday setups and up to {MOST_REPLAY_DAYS} days.")
+    if compare and (len(setups) != 1 or days < FEWEST_COMPARED_DAYS):
+        raise SetupError(
+            f"Choose one setup and at least {FEWEST_COMPARED_DAYS} trading days to try every "
+            "entry rule."
+        )
     last_day = _last_day(raw.get("last_day"), days, now or now_ist())
     symbols = parse_symbols(raw.get("symbols"))
-    return TestRequest(setups, days, symbols, float(worse), kind, last_day, replay)
+    return TestRequest(setups, days, symbols, float(worse), kind, last_day, replay, compare)
 
 
 def _last_day(raw: Any, days: int, now: datetime) -> date | None:
@@ -283,6 +293,9 @@ def watch_list(
 # --- The job -----------------------------------------------------------------
 
 
+_Stocks = tuple[dict[str, Candles], dict[date, list[simulate.Watched]]]
+
+
 class _Job:
     """One running test: its progress, and the steps in order."""
 
@@ -297,6 +310,9 @@ class _Job:
         self.charge_for = _charges(request.kind)
         self.last_day = now_ist().date()
         self._months: dict[tuple[str, int, int], Candles | None] = {}
+        #: Candles and daily lists by the stocks asked for, and the lists that passed the check.
+        self._known: dict[tuple[str, ...], _Stocks] = {}
+        self._good: dict[tuple[tuple[str, ...], bool], dict[date, list[simulate.Watched]]] = {}
         #: What the result cannot know: ``pe`` or ``fno``.
         self.cautions: list[str] = []
 
@@ -394,8 +410,8 @@ class _Job:
         return nifty_up(candles)
 
     def _stocks_of(
-        self, setup: Mapping[str, Any], days: Sequence[date], known: dict[Any, Any], checks: Checks
-    ) -> tuple[dict[str, Candles], dict[date, list[simulate.Watched]]]:
+        self, setup: Mapping[str, Any], days: Sequence[date], checks: Checks, by_volume: bool
+    ) -> _Stocks:
         """A setup's candles and daily lists; setups that share their stocks share these."""
         entry = setup["entry"]
         symbols = self.request.symbols or (
@@ -403,11 +419,12 @@ class _Job:
         )
         if not symbols and self.request.kind == "swing":
             raise TestRefused("Name the stocks for a swing test, here or in the setup.")
-        if symbols not in known:
-            candles, lists = self._chosen(days, symbols) if symbols else self._filtered(days)
-            known[symbols] = candles, self._checked(candles, lists, checks)
-        found: tuple[dict[str, Candles], dict[date, list[simulate.Watched]]] = known[symbols]
-        return found
+        if symbols not in self._known:
+            self._known[symbols] = self._chosen(days, symbols) if symbols else self._filtered(days)
+        candles, lists = self._known[symbols]
+        if (symbols, by_volume) not in self._good:
+            self._good[symbols, by_volume] = self._checked(candles, lists, checks, by_volume)
+        return candles, self._good[symbols, by_volume]
 
     def _nse_days(self, days: Sequence[date]) -> dict[date, dict[str, NseDay]]:
         """NSE's own figures for the days tested, as far as they can be had."""
@@ -429,14 +446,10 @@ class _Job:
         candles: Mapping[str, Candles],
         lists: Mapping[date, list[simulate.Watched]],
         checks: Checks,
+        by_volume: bool,
     ) -> dict[date, list[simulate.Watched]]:
         """Each day's list without the stocks whose prices do not agree with NSE's."""
         truth = self._nse_days(list(lists))
-        by_volume = any(
-            rule["rule"] in _BY_VOLUME
-            for cfg in self.request.setups.values()
-            for rule in (cfg["entry"]["trigger"], *cfg["entry"]["confirmations"])
-        )
         good = {}
         for day, watched in lists.items():
             parts = {
@@ -563,19 +576,64 @@ class _Job:
         told = self._story(walks, prepared, numbers)
         return {**results.summarise(trades, numbers, ended, missed), **told}
 
+    def _compare(self, days: Sequence[date]) -> dict[str, Any]:
+        """The one setup with every entry rule, each trading the same days alone."""
+        ((_name, setup),) = self.request.setups.items()
+        nifty = self._nifty(days)
+        checks = Checks()
+        tried, untried = [], []
+        stocks: set[str] = set()
+        tested = rough = 0
+        for variant in comparison.variants(setup, self.request.kind):
+            problem = variant.problem
+            if variant.setup is not None:
+                by_volume = _reads_volume([variant.setup])
+                # A rule that reads volume needs a stricter check, which must not fail the others.
+                own = Checks() if by_volume and not _reads_volume([setup]) else checks
+                try:
+                    candles, lists = self._stocks_of(variant.setup, days, own, by_volume)
+                except TestRefused as error:
+                    if own is checks:
+                        raise
+                    problem = str(error)
+            if variant.setup is None or problem is not None:
+                untried.append({"name": variant.name, "problem": problem})
+                continue
+            self.progress(f"Testing {variant.name}"[:80])
+            ready = self._prepare(variant.setup, candles, lists, nifty)
+            (walk,) = self._trade([ready], list(lists))
+            tried.append(
+                comparison.judge(variant, walk.trades, [_day_number(day) for day in lists])
+            )
+            stocks |= {stock.symbol for watched in lists.values() for stock in watched}
+            tested = max(tested, len(lists))
+            rough += walk.rough
+        return {
+            "from": days[0].isoformat(),
+            "to": days[-1].isoformat(),
+            "days": tested,
+            "stocks": len(stocks),
+            "setups": [],
+            "compared": {"rules": comparison.ranked(tried), "untried": untried},
+            "checks": {**checks.to_dict(), "rough": rough},
+            "cautions": self.cautions,
+        }
+
     def run(self) -> dict[str, Any]:
         days = _trading_days(self.request.days, now_ist(), self.request.last_day)
         self.last_day = days[-1]
+        if self.request.compare:
+            return self._compare(days)
         nifty = self._nifty(days)
         found: list[dict[str, Any]] = []
-        known: dict[Any, Any] = {}
         checks = Checks()
+        by_volume = _reads_volume(self.request.setups.values())
         counts: list[int] = []
         all_listed: set[str] = set()
         tested = rough = 0
         prepared: list[_Ready] = []
         for name, setup in self.request.setups.items():
-            candles, lists = self._stocks_of(setup, days, known, checks)
+            candles, lists = self._stocks_of(setup, days, checks, by_volume)
             all_listed |= {stock.symbol for watched in lists.values() for stock in watched}
             tested = max(tested, len(lists))
             counts = [len(watched) for watched in lists.values()]
@@ -608,6 +666,15 @@ class _Job:
             "checks": {**checks.to_dict(), "rough": rough},
             "cautions": self.cautions,
         }
+
+
+def _reads_volume(setups: Iterable[Mapping[str, Any]]) -> bool:
+    """Whether any rule of these setups needs volume to be right."""
+    return any(
+        rule["rule"] in _BY_VOLUME
+        for setup in setups
+        for rule in (setup["entry"]["trigger"], *setup["entry"]["confirmations"])
+    )
 
 
 @dataclass(frozen=True, slots=True)
