@@ -60,6 +60,9 @@ below that point to them have no file here.
   in full. F&O only uses today's F&O list. The P/E filter uses your latest
   file for every past day. Option setups have no past test, because brokers
   keep no prices of expired options.
+- **A swing past test** closes a trade on an opposite signal or time limit at the
+  next day's opening price, because the day's candle is known only after the
+  market has closed.
 - **Not covered by a running setup:** it does not check how near a stock is to
   its daily price limit, because the broker does not send that limit, and it
   enters when a candle closes, not the moment a price is crossed.

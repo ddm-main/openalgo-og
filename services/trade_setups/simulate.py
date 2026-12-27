@@ -74,6 +74,8 @@ class _Open:
     exits: list[tuple[int, Exit]] = field(default_factory=list)
     charges: float = 0.0
     gross: float = 0.0
+    #: Why a swing trade closes at the next opening price.
+    leaving: ExitReason | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -357,6 +359,10 @@ class Walk:
         stock = self.stocks[held.trade.symbol]
         candles, exits = stock.candles, self.setup["exits"]
         moment = int(candles.time[index])
+        if held.leaving is not None:
+            first = float(candles.open[index])
+            self._closed(held, moment, end, manage.close(held.trade, first, held.leaving))
+            return
         for price in _prices_in(held.trade, candles, index):
             for exit_ in manage.on_price(held.trade, price, exits):
                 self._closed(held, moment, end, exit_)
@@ -365,6 +371,10 @@ class Walk:
         last = float(candles.close[index])
         against = stock.against_buy if held.trade.is_long else stock.against_sell
         reason = manage.on_candle(held.trade, last, end, bool(against[index]), exits)
+        if reason is not None and "square_off" not in self.setup["times"]:
+            # A daily candle is known only after the market has closed.
+            held.leaving = reason
+            return
         if reason is not None:
             self._closed(held, moment, end, manage.close(held.trade, last, reason))
             return

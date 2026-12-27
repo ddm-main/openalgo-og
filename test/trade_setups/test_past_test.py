@@ -520,17 +520,20 @@ def walk_of(setup, prices, kind="stock", minutes=5):
     return simulate, prepared, blank
 
 
-def run_walk(setup, prices, signal_at, kind="stock", minutes=5):
+def run_walk(setup, prices, signal_at, kind="stock", minutes=5, against_at=None):
     import dataclasses
 
     simulate, prepared, blank = walk_of(setup, prices, kind, minutes)
     buy = blank.copy()
     buy[signal_at] = True
+    against = blank.copy()
+    if against_at is not None:
+        against[against_at] = True
     prepared = dataclasses.replace(
         prepared,
         buy=buy,
         sell=blank,
-        against_buy=blank,
+        against_buy=against,
         last_close=np.full(len(blank), prices[0]),
     )
     walk = simulate.Walk(setup, {"AAA": prepared}, lambda _action, _value: 0.0, 0)
@@ -576,6 +579,26 @@ def test_a_swing_test_carries_a_trade_over_days_until_its_stop():
     entry_day = datetime.fromtimestamp(trade["entry_time"], IST).date()
     exit_day = datetime.fromtimestamp(trade["exits"][0]["time"], IST).date()
     assert (exit_day - entry_day).days == 2
+
+
+def test_a_swing_trade_leaves_on_an_opposite_signal_at_the_next_days_open():
+    """The day's candle is known only after the market has closed, so its close cannot be had."""
+    setup = simple_setup("swing")
+    setup["entry"].update(most_run_pct=0)
+    setup["exits"]["opposite"]["on"] = True
+    prices = [100, 100, 101, 104, 102, 103]
+    walk = run_walk(setup, prices, 1, "swing", past_candles.WHOLE_DAY, against_at=3)
+    ((exit_,),) = [trade["exits"] for trade in walk.trades]
+    assert (exit_["reason"], exit_["price"]) == ("opposite", 102)
+
+
+def test_an_intraday_trade_leaves_on_an_opposite_signal_as_its_candle_closes():
+    setup = simple_setup()
+    setup["entry"].update(most_run_pct=0, most_late_pct=0)
+    setup["exits"]["opposite"]["on"] = True
+    walk = run_walk(setup, [100, 100, 100, 101, 104, 102, 103], 2, against_at=4)
+    ((exit_,),) = [trade["exits"] for trade in walk.trades]
+    assert (exit_["reason"], exit_["price"]) == ("opposite", 104)
 
 
 def test_a_swing_trade_still_open_is_valued_at_the_end():
