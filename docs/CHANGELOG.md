@@ -190,6 +190,8 @@ below that point to them have no file here.
 - **A swing past test** closes a trade on an opposite signal or time limit at the
   next day's opening price, because the day's candle is known only after the
   market has closed.
+- **Sandbox** offers 2 lakh as starting capital, so stocks and options can each
+  trade with 1 lakh.
 - **Option Trading** gathers Scalping, Strategies, Option Chain and Strategy
   Builder. Scalping moved there from Terminals and Strategies from Automate.
 - **Not covered:** a stock with a split or bonus in the last 30 trading days is

@@ -101,6 +101,7 @@ const base: Desk = {
 const good = { label: 'Broker', ok: true, words: 'Logged in.', needed: true }
 
 beforeEach(() => {
+  window.history.replaceState(null, '', '/stock-trading/run')
   vi.clearAllMocks()
   api.review.mockResolvedValue(null)
   api.days.mockResolvedValue([])

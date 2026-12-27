@@ -110,6 +110,7 @@ function serve(tests: PastTest[]) {
 }
 
 beforeEach(() => {
+  window.history.replaceState(null, '', '/stock-trading/past-tests')
   vi.clearAllMocks()
   api.setups.mockResolvedValue({ setups, settings })
   api.test.mockResolvedValue({ ...past(), result })

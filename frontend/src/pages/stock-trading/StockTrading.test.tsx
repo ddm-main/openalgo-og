@@ -139,6 +139,7 @@ const lowest = async () => {
 
 describe('StockTrading', () => {
   beforeEach(() => {
+    window.history.replaceState(null, '', '/stock-trading')
     installBlobText()
     api.state.mockResolvedValue(state())
     api.save.mockResolvedValue(undefined)
