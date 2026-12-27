@@ -71,7 +71,12 @@ export function PriceChecks({ result }: { result: TestResult }) {
       }
     >
       {notes.length > 0 ? (
-        <ul className={cn('text-text-2 flex list-disc flex-col gap-1 py-3 pl-8 text-sm', INSET)}>
+        <ul
+          className={cn(
+            'text-text-2 flex list-inside list-disc flex-col gap-1 py-3 pl-8 text-sm',
+            INSET
+          )}
+        >
           {notes.map((note) => (
             <li key={note}>{note}</li>
           ))}

@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import type { SetupResult, TestResult, TestTrade, Totals } from '@/api/trade-setups'
 import { BOOK_TABLE, signTone } from '@/components/books-a/bookStyles'
 import { Section } from '@/components/stock-trading/Section'
-import { DAY_ENDS, EXITS } from '@/components/trade-desk/words'
+import { DAY_ENDS, EXITS, MISSED } from '@/components/trade-desk/words'
 import { Badge } from '@/components/ui/badge'
 import {
   Table,
@@ -30,21 +30,6 @@ const clock = new Intl.DateTimeFormat('en-IN', {
 
 /** Fewer trades than this say little about a setup. */
 const FEW_TRADES = 30
-
-const MISSED: Record<string, string> = {
-  ...DAY_ENDS,
-  open: 'Too many trades open',
-  per_stock: 'Stock already traded that day',
-  wait: 'Waiting after a stop loss',
-  paused: 'Paused after losing trades',
-  section_open: 'Most open stock trades reached',
-  no_stop: 'Stop loss could not be placed',
-  too_small: 'Money too small for one share',
-  moved_too_far: 'Stock had moved too far',
-  against_nifty: 'NIFTY was against it',
-  ran_away: 'Price had already run past the signal',
-  not_filled: 'Limit order not filled in time',
-}
 
 const money = (value: number | null): ReactNode =>
   value === null ? MISSING : <span className={signTone(value)}>{rupees.format(value)}</span>

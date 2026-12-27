@@ -19,6 +19,7 @@ from services.trade_setups.data_check import NseDay, check_day
 from services.trade_setups.settings import (
     SetupError,
     complete,
+    minutes_of,
     parse_setup,
     starting_setup,
     starting_setups,
@@ -457,6 +458,122 @@ def test_filters_that_cannot_know_the_past_are_said(broker, monkeypatch):
     with pytest.raises(nse_daily.NotPublished):
         job._filtered([LAST])
     assert job.cautions == ["pe", "fno"]
+
+
+# --- Replays --------------------------------------------------------------------
+
+
+def test_a_replay_tells_the_day_in_order(broker, monkeypatch):
+    share(monkeypatch, stock_open=1)
+    broker.rows = {"AAA": day_rows(LAST, UP_DAY), "BBB": day_rows(LAST, UP_DAY)}
+    result = run(ask(days=1, symbols=["AAA", "BBB"], replay=True))["result"]
+    assert result["account"] == {"money": 100_000, "most_open": 1, "loss": 1500}
+    (told,) = result["setups"][0]["replay"]
+    assert told["date"] == LAST.isoformat()
+    opens = int(datetime(2026, 12, 24, 9, 15, tzinfo=IST).timestamp())
+    assert [
+        (event["kind"], event.get("symbol"), (event["time"] - opens) // 60)
+        for event in told["events"]
+    ] == [
+        ("watching", None, 0),
+        ("opened", "AAA", 20),
+        ("skipped", "BBB", 20),
+        ("closed", "AAA", 30),
+    ]
+    watching, opened, skipped, closed = told["events"]
+    assert watching["symbols"] == ["AAA", "BBB"]
+    assert opened["why"] == skipped["why"] != ""
+    assert skipped["reason"] == "section_open"
+    assert (closed["reason"], closed["net"]) == ("target", result["setups"][0]["all"]["net"])
+
+
+def test_a_replay_of_two_setups_names_each_and_when_the_day_ended(broker, monkeypatch):
+    share(monkeypatch, total_loss=500, stock_money=1_000_000)
+    fall = [100, 100, 100, 101, 101, *[90] * 70]
+    broker.rows["AAA"] = day_rows(LAST, fall)
+    request = dataclasses.replace(ask_two(["AAA"]), replay=True)
+    (told,) = run(request)["result"]["together"]["replay"]
+    assert {event["setup"] for event in told["events"] if event["kind"] == "opened"} == {"A", "B"}
+    ended = [event for event in told["events"] if event["kind"] == "ended"]
+    # A lost its own limit in the same minute; B is stopped by what they lost together.
+    assert [(event["setup"], event["reason"]) for event in ended] == [("A", "loss"), ("B", "total")]
+    opens = datetime(2026, 12, 24, 9, 15, tzinfo=IST).timestamp()
+    assert all(20 <= (event["time"] - opens) / 60 <= 26 for event in ended)
+
+
+def test_a_day_ended_by_its_last_trade_ends_at_the_square_off():
+    setup = simple_setup()
+    setup["entry"].update(most_run_pct=0, most_late_pct=0)
+    setup["limits"]["losses_in_row"].update(on=True, count=1)
+    (walk,) = minute_walk([setup], [100] * 15 + [99] * 25)
+    (day,) = walk.ended
+    assert walk.ended[day] == "losses_in_row"
+    assert (
+        walk.ended_at[day] == day * 86_400 - 19_800 + minutes_of(setup["times"]["square_off"]) * 60
+    )
+
+
+def test_a_long_test_keeps_no_replay(broker):
+    broker.rows["AAA"] = day_rows(LAST, UP_DAY)
+    assert "replay" not in run(ask(days=1))["result"]["setups"][0]
+
+
+def test_a_chosen_day_is_the_last_one_tested(broker):
+    before = prev_trading_day(LAST)
+    broker.rows["AAA"] = day_rows(before, UP_DAY) + day_rows(LAST, [100] * 75)
+    result = run(ask(days=1, last_day=before.isoformat()))["result"]
+    assert (result["from"], result["to"]) == (before.isoformat(), before.isoformat())
+    assert result["setups"][0]["all"]["trades"] == 1
+
+
+@pytest.mark.parametrize(
+    ("changes", "words"),
+    [
+        ({"last_day": "2026-12-25"}, "Choose a trading day that is over"),
+        ({"last_day": "2026-12-28"}, "Choose a trading day that is over"),
+        ({"last_day": "2020-01-01"}, "Choose a trading day that is over"),
+        ({"last_day": 5}, "could not be read"),
+        ({"last_day": "soon"}, "could not be read"),
+        ({"replay": "true"}, "could not be read"),
+        ({"replay": True, "days": 6}, "up to 5 days"),
+    ],
+)
+def test_a_replay_that_cannot_be_done_is_refused(broker, changes, words):
+    with pytest.raises(SetupError, match=words):
+        ask(**changes)
+
+
+def test_too_few_days_before_the_chosen_one_is_refused(broker):
+    first = past_test._trading_days(past_test.MOST_DAYS, past_test.now_ist())[0]
+    assert ask(days=1, last_day=first.isoformat()).last_day == first
+    with pytest.raises(SetupError, match="not 2 trading days"):
+        ask(days=2, last_day=first.isoformat())
+
+
+def test_swing_setups_are_not_replayed():
+    with pytest.raises(SetupError, match="intraday setups"):
+        past_test.parse_request(
+            {"days": 1, "symbols": [], "worse_pct": 0, "replay": True}, {"A": {}}, "swing"
+        )
+
+
+def test_the_page_gets_the_saved_minutes_of_a_day(broker, client):
+    broker.rows["AAA"] = day_rows(LAST, UP_DAY)
+    test_id = begin(ask(days=1))
+    past_test.run(test_id, "me", ask(days=1))
+    path = f"/trade-setups/api/tests/{test_id}/prices"
+    found = client.get(path, query_string={"symbol": "AAA", "day": LAST.isoformat()}).get_json()
+    assert len(found["data"]["time"]) == 375
+    assert found["data"]["close"][-1] == 103.5
+    for query, code in (
+        ({"symbol": "BBB", "day": LAST.isoformat()}, 404),
+        ({"symbol": "AAA", "day": "2026-01-01"}, 404),
+        ({"symbol": "AAA", "day": "x"}, 400),
+        ({}, 400),
+    ):
+        assert client.get(path, query_string=query).status_code == code
+    other = client.get("/trade-setups/api/tests/999/prices", query_string={"symbol": "AAA"})
+    assert other.status_code == 404
 
 
 # --- Results -----------------------------------------------------------------

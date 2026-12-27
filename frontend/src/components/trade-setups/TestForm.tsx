@@ -1,0 +1,239 @@
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useState } from 'react'
+import {
+  type PastTest,
+  type SavedSetup,
+  type SetupKind,
+  TESTS_KEY,
+  type TestList,
+  tradeSetupsApi,
+} from '@/api/trade-setups'
+import { BAND_BUTTON } from '@/components/books-a/bookStyles'
+import { Section } from '@/components/stock-trading/Section'
+import { FIELD } from '@/components/trade-setups/SettingField'
+import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
+import { Input } from '@/components/ui/input'
+import { Progress } from '@/components/ui/progress'
+import { Segmented } from '@/components/ui/segmented'
+import { INSET, MICRO } from '@/lib/classes'
+import { wordsOf } from '@/lib/errorWords'
+import { cn } from '@/lib/utils'
+import { showToast } from '@/utils/toast'
+
+const TEST_DETAIL =
+  'Tradeseach setup on past days with your charges, under the money, trade and loss limits on Run Setups, using only what was known at the time. The first test downloads past prices from your broker, about a second a stock, so it can take many minutes.'
+const REPLAY_DETAIL =
+  'Starts the day with no trades and your practice money, then plays it back minute by minute on real past prices. The money, trade and loss limits on Run Setups apply. Nothing is ordered. The first replay downloads prices from your broker, so it can take many minutes.'
+
+type Span = 'last' | 'five' | 'chosen'
+
+const numberFrom = (text: string): number => (text.trim() === '' ? Number.NaN : Number(text))
+
+/** Asks for a past test, or with `replay` for a day to be played back. */
+export function NewTest({
+  kind,
+  setups,
+  limits,
+  running,
+  replay = false,
+  onKind,
+  onStarted,
+}: {
+  kind: SetupKind
+  setups: SavedSetup[]
+  limits: TestList
+  running: boolean
+  replay?: boolean
+  onKind?: (kind: SetupKind) => void
+  onStarted: (id: number) => void
+}) {
+  const queryClient = useQueryClient()
+  const [chosen, setChosen] = useState<number[]>(() =>
+    setups.slice(0, limits.most_setups).map((setup) => setup.id)
+  )
+  const [days, setDays] = useState(replay ? '1' : kind === 'swing' ? '250' : '10')
+  const [lastDay, setLastDay] = useState('')
+  const [span, setSpan] = useState<Span>('last')
+  const [source, setSource] = useState('own')
+  const mostDays = kind === 'swing' ? limits.most_swing_days : limits.most_days
+  const [symbols, setSymbols] = useState('')
+  const [worse, setWorse] = useState('0.05')
+
+  const start = useMutation({
+    mutationFn: async () => {
+      const names = source === 'own' ? [] : symbols.split(/[\s,]+/).filter(Boolean)
+      if (replay && span === 'chosen' && !lastDay) throw new Error('Choose a day.')
+      if (source !== 'own' && names.length === 0) throw new Error('Type at least one stock.')
+      return tradeSetupsApi.startTest({
+        setup_ids: chosen.filter((id) => setups.some((setup) => setup.id === id)),
+        days: replay ? (span === 'five' ? limits.most_replay_days : 1) : numberFrom(days),
+        symbols: names,
+        worse_pct: numberFrom(worse),
+        ...(replay ? { replay, last_day: span === 'chosen' ? lastDay : null } : {}),
+      })
+    },
+    onSuccess: async (id) => {
+      onStarted(id)
+      await queryClient.invalidateQueries({ queryKey: TESTS_KEY })
+    },
+    onError: (error) =>
+      showToast.error(wordsOf(error, 'The test could not start. Try again in a minute.')),
+  })
+
+  return (
+    <Section
+      title={replay ? 'New replay' : 'New test'}
+      detail={replay ? REPLAY_DETAIL : TEST_DETAIL}
+      actions={
+        <Button
+          className={BAND_BUTTON}
+          disabled={running || start.isPending || chosen.length === 0}
+          onClick={() => start.mutate()}
+        >
+          {replay ? 'Start replay' : 'Start test'}
+        </Button>
+      }
+    >
+      <div className={cn('flex flex-wrap items-start gap-x-8 gap-y-4 py-3', INSET)}>
+        {onKind ? (
+          <div className="flex flex-col gap-1">
+            <span className={MICRO}>Kind of setup</span>
+            <Segmented
+              aria-label="Kind of setup"
+              value={kind}
+              options={[
+                { value: 'stock', label: 'Intraday' },
+                { value: 'swing', label: 'Swing' },
+              ]}
+              onValueChange={(value) => onKind(value === 'swing' ? 'swing' : 'stock')}
+            />
+          </div>
+        ) : null}
+        <fieldset className="flex flex-col gap-2">
+          <legend className={cn(MICRO, 'mb-1')}>Setups (up to {limits.most_setups})</legend>
+          {setups.map((setup) => {
+            const on = chosen.includes(setup.id)
+            return (
+              <label key={setup.id} className="flex items-center gap-2 text-sm">
+                <Checkbox
+                  checked={on}
+                  disabled={!on && chosen.length >= limits.most_setups}
+                  onCheckedChange={() =>
+                    setChosen(on ? chosen.filter((id) => id !== setup.id) : [...chosen, setup.id])
+                  }
+                />
+                {setup.name}
+              </label>
+            )
+          })}
+        </fieldset>
+        {replay ? (
+          <div className="flex flex-col gap-1">
+            <span className={MICRO}>Days</span>
+            <Segmented
+              aria-label="Days"
+              value={span}
+              options={[
+                { value: 'last', label: 'Last trading day' },
+                { value: 'five', label: `Last ${limits.most_replay_days} trading days` },
+                { value: 'chosen', label: 'A day I choose' },
+              ]}
+              onValueChange={(value) => setSpan(value as Span)}
+            />
+            {span === 'chosen' ? (
+              <Input
+                aria-label="Day to replay"
+                type="date"
+                className={cn(FIELD, 'mt-1 w-44 font-mono')}
+                value={lastDay}
+                onChange={(event) => setLastDay(event.target.value)}
+              />
+            ) : null}
+          </div>
+        ) : (
+          <label className="flex flex-col gap-1">
+            <span className={MICRO}>Trading days (up to {mostDays})</span>
+            <Input
+              type="number"
+              min={1}
+              max={mostDays}
+              className={cn(FIELD, 'w-32 font-mono')}
+              value={days}
+              onChange={(event) => setDays(event.target.value)}
+            />
+          </label>
+        )}
+        <div className="flex flex-col gap-1">
+          <span className={MICRO}>Stocks</span>
+          <Segmented
+            aria-label="Stocks"
+            value={source}
+            options={[
+              { value: 'own', label: "Each setup's own stocks" },
+              { value: 'chosen', label: 'Stocks I choose' },
+            ]}
+            onValueChange={setSource}
+          />
+          {source === 'chosen' ? (
+            <Input
+              aria-label="Stocks to test"
+              placeholder="RELIANCE, SBIN"
+              className={cn(FIELD, 'mt-1 w-80 max-w-full')}
+              value={symbols}
+              onChange={(event) => setSymbols(event.target.value)}
+            />
+          ) : null}
+        </div>
+        <label className="flex flex-col gap-1">
+          <span className={MICRO}>Worse price on each order (%)</span>
+          <Input
+            type="number"
+            min={0}
+            max={5}
+            step="any"
+            className={cn(FIELD, 'w-32 font-mono')}
+            value={worse}
+            onChange={(event) => setWorse(event.target.value)}
+          />
+        </label>
+      </div>
+    </Section>
+  )
+}
+
+export function RunningTest({ test, title }: { test: PastTest; title: string }) {
+  const queryClient = useQueryClient()
+  const stop = useMutation({
+    mutationFn: () => tradeSetupsApi.stopTest(test.id),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: TESTS_KEY }),
+    onError: (error) =>
+      showToast.error(wordsOf(error, 'The test could not be stopped. Try again.')),
+  })
+  const counted = test.total > 0 ? ` ${test.done} of ${test.total} stocks.` : ''
+  return (
+    <Section
+      title={title}
+      detail={`${test.stage || 'Starting'}.${counted} You can leave this page.`}
+      actions={
+        <Button
+          variant="outline"
+          className={BAND_BUTTON}
+          disabled={stop.isPending}
+          onClick={() => stop.mutate()}
+        >
+          Stop test
+        </Button>
+      }
+    >
+      <div className={cn('py-3', INSET)}>
+        <Progress
+          aria-label="Test progress"
+          tone="accent"
+          value={test.total > 0 ? test.done : undefined}
+          max={test.total || 100}
+        />
+      </div>
+    </Section>
+  )
+}

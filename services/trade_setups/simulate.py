@@ -345,6 +345,8 @@ class Walk:
         #: What the open trades would make at the last prices, after charges so far.
         self.unrealized = 0.0
         self.ended: dict[int, str] = {}
+        #: When each of those days ended.
+        self.ended_at: dict[int, int] = {}
         self.state = DayState()
         self.open: dict[str, _Open] = {}
         self.waiting: dict[str, Signal] = {}
@@ -549,6 +551,7 @@ class Walk:
             self.shared.judge()
         if self.state.ended is None:
             return
+        self.ended_at.setdefault((moment + 19_800) // 86_400, moment)
         if not was_over:
             self.waiting.clear()
         locked = self.state.ended.value == "lock"
@@ -659,6 +662,9 @@ class Walk:
             yield minute
             minute = end
         self._square_off(midnight + minute * 60, minute)
+        if self.state.ended is not None:
+            # The trades closed just now can be what reached a limit.
+            self.ended_at.setdefault((midnight + 19_800) // 86_400, midnight + minute * 60)
 
     def _one_candle(self, moment: int, day: int, watched: Sequence[Watched]) -> None:
         """A swing setup's day: one candle, orders from the day before, and nothing closed at its end.

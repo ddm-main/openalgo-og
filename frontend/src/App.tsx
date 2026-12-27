@@ -99,6 +99,7 @@ const PythonStrategyGuide = lazy(() => import('@/pages/python-strategy/PythonStr
 const StockTrading = lazy(() => import('@/pages/stock-trading/StockTrading'))
 const TradeSetups = lazy(() => import('@/pages/stock-trading/TradeSetups'))
 const PastTests = lazy(() => import('@/pages/stock-trading/PastTests'))
+const DayReplay = lazy(() => import('@/pages/stock-trading/DayReplay'))
 const RunSetups = lazy(() => import('@/pages/stock-trading/RunSetups'))
 const StrategyList = lazy(() => import('@/pages/strategy/List'))
 const StrategyWizard = lazy(() => import('@/pages/strategy/Wizard'))
@@ -224,6 +225,7 @@ function App() {
                   element={<TradeSetups key="stock" section="stock" />}
                 />
                 <Route path="/stock-trading/past-tests" element={<PastTests />} />
+                <Route path="/stock-trading/replay" element={<DayReplay />} />
                 <Route
                   path="/stock-trading/run"
                   element={<RunSetups key="stock" section="stock" />}

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import date
 from typing import Any
 
 from flask import Blueprint, jsonify, request, session
@@ -12,7 +13,7 @@ from database import trade_setups_db as store
 from limiter import limiter
 from services.stock_filter.clock import iso, now_ist, stored
 from services.stock_filter.scan import ScanError
-from services.trade_setups import past_test
+from services.trade_setups import past_candles, past_test
 from services.trade_setups.saved import setups_of
 from services.trade_setups.settings import (
     FORMS,
@@ -153,6 +154,7 @@ def list_tests() -> ResponseReturnValue:
                 "most_swing_days": past_test.MOST_SWING_DAYS,
                 "most_setups": past_test.MOST_SETUPS,
                 "most_symbols": past_test.MOST_SYMBOLS,
+                "most_replay_days": past_test.MOST_REPLAY_DAYS,
             },
         }
     )
@@ -164,8 +166,8 @@ def list_tests() -> ResponseReturnValue:
 def start_test() -> ResponseReturnValue:
     """Test saved setups on past days.
 
-    Body: ``{"setup_ids": [...], "days": 20, "symbols": [...], "worse_pct": 0.05}``. With no
-    symbols, each day's stocks come from the saved Intraday Stocks filters.
+    Body: ``{"setup_ids": [...], "days": 20, "symbols": [...], "worse_pct": 0.05}``, and
+    optionally ``"last_day": "2026-12-24"`` and ``"replay": true``. With no symbols, each day's stocks come from the saved Intraday Stocks filters.
     """
     payload, user = _body(), session["user"]
     ids = payload.get("setup_ids")
@@ -200,6 +202,25 @@ def get_test(test_id: int) -> ResponseReturnValue:
     if test is None:
         return _error("That test is no longer saved.", 404)
     return jsonify({"status": "success", "data": _test_reply(test)})
+
+
+@trade_setups_bp.route("/api/tests/<int:test_id>/prices", methods=["GET"])
+@check_session_validity
+@_api_limit
+def get_prices(test_id: int) -> ResponseReturnValue:
+    """A stock's 1-minute candles on a day of a test (``?symbol=SBIN&day=2026-12-24``)."""
+    if store.get_test(session["user"], test_id) is None:
+        return _error("That test is no longer saved.", 404)
+    try:
+        day = date.fromisoformat(request.args.get("day", ""))
+    except ValueError:
+        return _error("Choose the day again. It could not be read.", 400)
+    candles = past_candles.saved_day(request.args.get("symbol", ""), day)
+    if candles is None or not len(candles):
+        return _error("The prices of that day are no longer saved. Run the replay again.", 404)
+    names = ("time", "open", "high", "low", "close", "volume")
+    columns = {name: getattr(candles, name).tolist() for name in names}
+    return jsonify({"status": "success", "data": columns})
 
 
 @trade_setups_bp.route("/api/tests/<int:test_id>/stop", methods=["POST"])

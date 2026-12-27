@@ -29,6 +29,7 @@ const PAGE_TITLES: Record<string, string> = {
   '/stock-trading': 'Intraday Stocks',
   '/stock-trading/setups': 'Trade Setups',
   '/stock-trading/past-tests': 'Past Tests',
+  '/stock-trading/replay': 'Day Replay',
   '/stock-trading/run': 'Run Setups',
   '/option-trading/setups': 'Option Setups',
   '/option-trading/run': 'Run Option Setups',

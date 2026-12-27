@@ -25,3 +25,19 @@ export const DAY_ENDS: Record<string, string> = {
   week: 'Loss for the week',
   total: 'Loss for all setups',
 }
+
+/** Why a signal was not traded. */
+export const MISSED: Record<string, string> = {
+  ...DAY_ENDS,
+  open: 'Too many trades open',
+  per_stock: 'Stock already traded that day',
+  wait: 'Waiting after a stop loss',
+  paused: 'Paused after losing trades',
+  section_open: 'Most open stock trades reached',
+  no_stop: 'Stop loss could not be placed',
+  too_small: 'Money too small for one share',
+  moved_too_far: 'Stock had moved too far',
+  against_nifty: 'NIFTY was against it',
+  ran_away: 'Price had already run past the signal',
+  not_filled: 'Limit order not filled in time',
+}

@@ -146,6 +146,8 @@ export interface SetupResult {
   sides: ({ side: 'buy' | 'sell' } & Brief)[]
   missed: { reason: string; count: number }[]
   trades: TestTrade[]
+  /** Each day's events, in a replay. */
+  replay?: { date: string; events: ReplayEvent[] }[]
 }
 
 export interface TestResult {
@@ -155,6 +157,8 @@ export interface TestResult {
   listed: number[]
   stocks: number
   setups: SetupResult[]
+  /** The money and limits the trades shared. Missing in older tests. */
+  account?: { money: number; most_open: number; loss: number | null }
   /** All setups at once, sharing the section's money and limits; null with one setup. */
   together?: Omit<SetupResult, 'name'> | null
   /** How the prices compared with NSE's file. Missing in tests run before they were compared. */
@@ -182,6 +186,7 @@ export interface PastTest {
     days: number
     symbols: string[]
     worse_pct: number
+    replay?: boolean
   }
   status: 'running' | 'done' | 'failed' | 'stopped'
   stage: string
@@ -202,6 +207,7 @@ export interface TestList {
   most_swing_days: number
   most_setups: number
   most_symbols: number
+  most_replay_days: number
 }
 
 export interface TestRequest {
@@ -209,7 +215,53 @@ export interface TestRequest {
   days: number
   symbols: string[]
   worse_pct: number
+  /** Keep each day minute by minute, to play it back. */
+  replay?: boolean
+  /** The last day to test, YYYY-MM-DD; null for the last one that is over. */
+  last_day?: string | null
 }
+
+/** One day's 1-minute candles, a column for each figure. */
+export interface DayPrices {
+  /** Epoch seconds of each candle's start. */
+  time: number[]
+  open: number[]
+  high: number[]
+  low: number[]
+  close: number[]
+  volume: number[]
+}
+
+/** Something that happened in a replayed day. `time` is the minute's start. */
+export type ReplayEvent = { time: number; setup?: string } & (
+  | { kind: 'watching'; symbols: string[] }
+  | {
+      kind: 'opened'
+      symbol: string
+      side: 'buy' | 'sell'
+      price: number
+      quantity: number
+      why: string
+    }
+  | {
+      kind: 'part' | 'closed'
+      symbol: string
+      side: 'buy' | 'sell'
+      price: number
+      quantity: number
+      reason: string
+      net: number | null
+    }
+  | {
+      kind: 'skipped'
+      symbol: string
+      side: 'buy' | 'sell'
+      price: number
+      reason: string
+      why: string
+    }
+  | { kind: 'ended'; reason: string }
+)
 
 interface Envelope<T> {
   data: T
@@ -240,6 +292,14 @@ export const tradeSetupsApi = {
 
   test: async (id: number): Promise<PastTestWithResult> =>
     (await webClient.get<Envelope<PastTestWithResult>>(`${BASE}/tests/${id}`)).data.data,
+
+  /** A stock's minutes on one day of a test, as the test saved them. */
+  dayPrices: async (id: number, day: string, symbol: string): Promise<DayPrices> =>
+    (
+      await webClient.get<Envelope<DayPrices>>(`${BASE}/tests/${id}/prices`, {
+        params: { day, symbol },
+      })
+    ).data.data,
 
   startTest: async (request: TestRequest): Promise<number> =>
     (await webClient.post<Envelope<{ id: number }>>(`${BASE}/tests`, request)).data.data.id,

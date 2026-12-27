@@ -253,6 +253,11 @@ def react_stock_past_tests() -> ResponseReturnValue:
     return serve_react_app()
 
 
+@react_bp.route("/stock-trading/replay", strict_slashes=False)
+def react_stock_replay() -> ResponseReturnValue:
+    return serve_react_app()
+
+
 @react_bp.route("/stock-trading/run", strict_slashes=False)
 def react_stock_run() -> ResponseReturnValue:
     return serve_react_app()

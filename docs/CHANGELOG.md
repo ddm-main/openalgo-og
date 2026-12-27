@@ -79,6 +79,12 @@ below that point to them have no file here.
   setups are also tested together. Results of older tests can differ.
 - **A setup watches the first 30 stocks on its list**, which it can now change
   from 1 to 50. Past tests watch the same ones.
+- **Day Replay** plays the last trading day, the last 5, or a day you choose
+  from the last 60, on that day's real 1-minute prices. It starts with no trades
+  and your practice money, and shows each decision with its reason as it was
+  made: stocks watched, trades opened and closed, and signals not traded. Play at
+  1x to 300x, pause, or step to the next candle or decision, with the trades
+  marked on a chart. Intraday stock setups only; it places no orders.
 - **Not covered by a past test:** the order of prices inside one minute is not
   known, so it is taken to go against the trade first. Orders are taken to fill
   in full. F&O only uses today's F&O list. The P/E filter uses your latest

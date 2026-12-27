@@ -36,6 +36,7 @@ from services.stock_filter.filters import (
 from services.trade_desk import settings as desk_settings
 from services.trade_setups import past_candles, results, simulate
 from services.trade_setups.data_check import NseDay, check_day, session_minutes, volume_off
+from services.trade_setups.replay import story
 from services.trade_setups.rules import MARKET_OPEN, Candles, larger
 from services.trade_setups.settings import (
     MOST_SYMBOLS,
@@ -50,6 +51,7 @@ from utils.trading_calendar import is_trading_day, prev_trading_day
 logger = get_logger(__name__)
 
 MOST_DAYS = 60
+MOST_REPLAY_DAYS = 5
 #: A swing test reads one candle a day, so it can go back further.
 MOST_SWING_DAYS = 500
 MOST_SETUPS = 4
@@ -90,6 +92,10 @@ class TestRequest:
     symbols: tuple[str, ...]
     worse_pct: float
     kind: str = "stock"
+    #: The last day to test, or None for the last one that is over.
+    last_day: date | None = None
+    #: Whether each day is told minute by minute.
+    replay: bool = False
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -99,6 +105,8 @@ class TestRequest:
             "symbols": list(self.symbols),
             "worse_pct": self.worse_pct,
             "kind": self.kind,
+            "last_day": None if self.last_day is None else self.last_day.isoformat(),
+            "replay": self.replay,
         }
 
 
@@ -113,7 +121,10 @@ def parse_symbols(raw: Any) -> tuple[str, ...]:
 
 
 def parse_request(
-    raw: Mapping[str, Any], setups: Mapping[str, Mapping[str, Any]], kind: str = "stock"
+    raw: Mapping[str, Any],
+    setups: Mapping[str, Mapping[str, Any]],
+    kind: str = "stock",
+    now: datetime | None = None,
 ) -> TestRequest:
     """Check a test's own settings. ``setups`` have been checked already."""
     if not 1 <= len(setups) <= MOST_SETUPS:
@@ -124,7 +135,32 @@ def parse_request(
         raise SetupError(f"Test between 1 and {most} trading days.")
     if isinstance(worse, bool) or not isinstance(worse, (int, float)) or not 0 <= worse <= 5:
         raise SetupError("The allowance for a worse price must be between 0 and 5%.")
-    return TestRequest(setups, days, parse_symbols(raw.get("symbols")), float(worse), kind)
+    replay = raw.get("replay", False)
+    if not isinstance(replay, bool):
+        raise SetupError("The request could not be read. Reload the page and try again.")
+    if replay and (kind != "stock" or days > MOST_REPLAY_DAYS):
+        raise SetupError(f"A replay takes intraday setups and up to {MOST_REPLAY_DAYS} days.")
+    last_day = _last_day(raw.get("last_day"), days, now or now_ist())
+    symbols = parse_symbols(raw.get("symbols"))
+    return TestRequest(setups, days, symbols, float(worse), kind, last_day, replay)
+
+
+def _last_day(raw: Any, days: int, now: datetime) -> date | None:
+    """The day a test ends on, when the trader chose one."""
+    if raw is None:
+        return None
+    try:
+        day = date.fromisoformat(raw)
+    except (TypeError, ValueError):
+        raise SetupError("Choose the day again. It could not be read.") from None
+    known = _trading_days(MOST_DAYS, now)
+    if day not in known:
+        raise SetupError(
+            f"Choose a trading day that is over, from {known[0]:%d %b %Y} to {known[-1]:%d %b %Y}."
+        )
+    if known.index(day) + 1 < days:
+        raise SetupError(f"There are not {days} trading days before that day to test.")
+    return day
 
 
 # --- Which days and stocks ---------------------------------------------------
@@ -134,10 +170,10 @@ def _day_number(day: date) -> int:
     return (day - _EPOCH).days
 
 
-def _trading_days(count: int, now: datetime) -> list[date]:
-    """The last ``count`` trading days that are over, oldest first."""
-    day = now.date()
-    if not is_trading_day(day) or now.hour < 16:
+def _trading_days(count: int, now: datetime, last: date | None = None) -> list[date]:
+    """The ``count`` trading days up to ``last``, else up to the last one over, oldest first."""
+    day = last or now.date()
+    if last is None and (not is_trading_day(day) or now.hour < 16):
         day = prev_trading_day(day)
     days = [day]
     while len(days) < count:
@@ -318,7 +354,8 @@ class _Job:
         with scan.claim("load") as won:
             if not won:
                 raise TestRefused("OpenAlgo is loading or scanning stocks. Test again after it.")
-            nse_daily.load_missing(now_ist(), len(days) + AVERAGE_DAYS, len(days))
+            back = sum(day >= days[0] for day in _trading_days(MOST_DAYS, now_ist()))
+            nse_daily.load_missing(now_ist(), back + AVERAGE_DAYS, back)
             if config.on("delivery"):
                 held = stock_filter_db.loaded_dates()
                 delivery.load(
@@ -375,7 +412,9 @@ class _Job:
     def _nse_days(self, days: Sequence[date]) -> dict[date, dict[str, NseDay]]:
         """NSE's own figures for the days tested, as far as they can be had."""
         self.progress("Loading NSE's daily figures")
-        wanted = min(len(days), MOST_DAYS)
+        # Counted back from today, as the files are loaded, so a chosen earlier day is among them.
+        recent = _trading_days(MOST_DAYS, now_ist())
+        wanted = sum(day >= days[0] for day in recent)
         try:
             with scan.claim("load") as won:
                 if won:
@@ -494,19 +533,38 @@ class _Job:
             walk.finish(_day_number(self.last_day))
         return walks
 
+    def _story(
+        self, walks: Mapping[str, simulate.Walk], prepared: Sequence[_Ready], days: Sequence[int]
+    ) -> dict[str, Any]:
+        """Each day's events, for a replay only: a long test would hold very many."""
+        if not self.request.replay:
+            return {}
+        lists: dict[int, dict[str, simulate.Watched]] = {}
+        for each in prepared:
+            most = each.setup["entry"]["most_stocks"]
+            for day, watched in each.lists.items():
+                seen = lists.setdefault(_day_number(day), {})
+                for stock in watched[:most]:
+                    seen.setdefault(stock.symbol, stock)
+        listed = {day: list(stocks.values()) for day, stocks in lists.items()}
+        return {"replay": story(walks, listed, days)}
+
     def _together(self, prepared: Sequence[_Ready]) -> dict[str, Any]:
         """What the setups make when they run at once and share the section's limits."""
         days = sorted({day for each in prepared for day in each.lists})
         trades, missed, ended = [], Counter[str](), dict[int, str]()
-        for name, walk in zip(self.request.setups, self._trade(prepared, days), strict=True):
+        walks = dict(zip(self.request.setups, self._trade(prepared, days), strict=True))
+        for name, walk in walks.items():
             trades += [{**trade, "setup": name} for trade in walk.trades]
             missed.update(walk.missed)
             # Only a limit they share ends the day for all of them.
             ended |= {day: why for day, why in walk.ended.items() if why == DayEnd.TOTAL.value}
-        return results.summarise(trades, [_day_number(day) for day in days], ended, missed)
+        numbers = [_day_number(day) for day in days]
+        told = self._story(walks, prepared, numbers)
+        return {**results.summarise(trades, numbers, ended, missed), **told}
 
     def run(self) -> dict[str, Any]:
-        days = _trading_days(self.request.days, now_ist())
+        days = _trading_days(self.request.days, now_ist(), self.request.last_day)
         self.last_day = days[-1]
         nifty = self._nifty(days)
         found: list[dict[str, Any]] = []
@@ -527,12 +585,19 @@ class _Job:
             rough += walk.rough
             numbers = [_day_number(day) for day in lists]
             summary = results.summarise(walk.trades, numbers, walk.ended, walk.missed)
-            found.append({"name": name, **summary})
+            told = self._story({name: walk}, prepared[-1:], numbers)
+            found.append({"name": name, **summary, **told})
         together = None
         if len(prepared) > 1:
             self.progress("Testing the setups together")
             together = self._together(prepared)
+        shared = self._shared()
         return {
+            "account": {
+                "money": shared.money,
+                "most_open": shared.most_open,
+                "loss": shared.loss,
+            },
             "together": together,
             "from": days[0].isoformat(),
             "to": days[-1].isoformat(),

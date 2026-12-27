@@ -180,6 +180,14 @@ def load(stock: tuple[str, str, int], first: date, last: date, api_key: str) -> 
     return between(found, first, last)
 
 
+def saved_day(symbol: str, day: date) -> Candles | None:
+    """A stock's 1-minute candles of one day as a test saved them, or None when it saved none."""
+    saved = trade_setups_db.get_candles("NSE", symbol, 1)
+    if saved is None or not saved[0] <= day <= saved[1]:
+        return None
+    return between(_unpack(saved[2], 1), day, day)
+
+
 def with_today(
     stock: tuple[str, str, int], past: Candles, today: date, closed_by: int, api_key: str
 ) -> Candles | None:
