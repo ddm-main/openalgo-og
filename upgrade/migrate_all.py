@@ -120,6 +120,7 @@ MIGRATIONS = [
     ("migrate_agent_approval_levels.py", "Agent Approval Levels for Every Tool"),
     ("migrate_sandbox_average_precision.py", "Sandbox Average Prices Keep Every Decimal"),
     ("migrate_agent_send_places.py", "Agent Also Send To Slack or Discord Keeps Its Alert Channel"),
+    ("migrate_alert_setup_trades.py", "Trade Setups Alert Group on Saved Channels"),
 ]
 
 # Legacy migrations historically used non-zero exits for best-effort warnings,

@@ -16,6 +16,10 @@ export function useDeskAction<T = void>(
       await queryClient.invalidateQueries({ queryKey: DESK_KEY })
       onDone?.()
     },
-    onError: (error) => showToast.error(wordsOf(error, fallback)),
+    onError: async (error) => {
+      showToast.error(wordsOf(error, fallback))
+      // Part of what was asked may have been done, such as the first of several setups started.
+      await queryClient.invalidateQueries({ queryKey: DESK_KEY })
+    },
   })
 }

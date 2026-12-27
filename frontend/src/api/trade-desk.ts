@@ -45,6 +45,12 @@ export interface DeskTrade {
   held: number
   entry_price: number | null
   last_price: number | null
+  /** The entry price times the quantity, once it has filled. */
+  amount: number | null
+  /** What the first stop loss would lose, or null when it is an index level. */
+  risked: number | null
+  /** Why the trade was opened, or empty. */
+  why: string
   stop: number | null
   target: number | null
   money: number
@@ -69,6 +75,11 @@ export interface DeskSettings {
   review_on: boolean
   review_exit: boolean
   live_on: boolean
+  /** What stock setups may use together, in Sandbox and in Live each. */
+  stock_money: number
+  stock_open: number
+  option_money: number
+  option_open: number
 }
 
 export interface StockValues {

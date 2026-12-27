@@ -1,0 +1,140 @@
+"""Says in one line why a setup's signal came, for the trader. No I/O."""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Mapping
+from typing import Any
+
+import numpy as np
+
+from services.risk import Side
+from services.trade_setups import rules
+from services.trade_setups.rules import Candles
+from services.trade_setups.settings import CANDLE_MINUTES
+
+Values = Mapping[str, Any]
+
+#: Candles the usual volume is taken over.
+USUAL_CANDLES = 20
+
+
+def _side(up: bool, high: str, low: str) -> str:
+    return high if up else low
+
+
+def _average(values: Values, length: str) -> str:
+    return f"{values[length]} {values['type'].upper()}"
+
+
+def _opening_range(v: Values, up: bool) -> str:
+    return f"it closed {_side(up, 'above the high', 'below the low')} of the first {v['minutes']} minutes"
+
+
+#: What each rule says when it starts a trade: its values, and whether it is a buy.
+_BEGAN: dict[str, Callable[[Values, bool], str]] = {
+    "opening_range": _opening_range,
+    "average_cross": lambda v, up: (
+        f"the {_average(v, 'fast')} crossed {_side(up, 'above', 'below')} the {_average(v, 'slow')}"
+    ),
+    "price_average": lambda v, up: (
+        f"it crossed {_side(up, 'above', 'below')} its {_average(v, 'length')}"
+    ),
+    "supertrend": lambda _v, up: f"Supertrend turned {_side(up, 'up', 'down')}",
+    "vwap": lambda _v, up: f"it crossed {_side(up, 'above', 'below')} VWAP",
+    "rsi": lambda v, up: f"RSI rose above {v['buy']:g}" if up else f"RSI fell below {v['sell']:g}",
+    "macd": lambda _v, up: f"MACD crossed {_side(up, 'above', 'below')} its signal line",
+    "bollinger": lambda _v, up: (
+        f"it closed {_side(up, 'above the upper', 'below the lower')} Bollinger Band"
+    ),
+    "stochastic": lambda _v, up: (
+        f"Stochastic crossed {_side(up, 'above', 'below')} its signal line"
+    ),
+    "sar": lambda _v, up: f"Parabolic SAR turned {_side(up, 'up', 'down')}",
+    "donchian": lambda v, up: (
+        f"it closed {_side(up, 'above the highest', 'below the lowest')} price of the last "
+        f"{v['length']} candles"
+    ),
+    "cci": lambda v, up: f"CCI rose above {v['buy']:g}" if up else f"CCI fell below {v['sell']:g}",
+    "previous_day": lambda _v, up: (
+        f"it closed {_side(up, 'above the high', 'below the low')} of the day before"
+    ),
+}
+
+#: What each rule says while it agrees with a trade another rule started.
+_AGREES: dict[str, Callable[[Values, bool], str]] = {
+    "opening_range": lambda v, up: (
+        f"price {_side(up, 'above', 'below')} the first {v['minutes']} minutes' range"
+    ),
+    "average_cross": lambda v, up: (
+        f"the {_average(v, 'fast')} {_side(up, 'above', 'below')} the {_average(v, 'slow')}"
+    ),
+    "price_average": lambda v, up: (
+        f"price {_side(up, 'above', 'below')} its {_average(v, 'length')}"
+    ),
+    "supertrend": lambda _v, up: f"Supertrend {_side(up, 'up', 'down')}",
+    "vwap": lambda _v, up: f"price {_side(up, 'above', 'below')} VWAP",
+    "rsi": lambda v, up: f"RSI above {v['buy']:g}" if up else f"RSI below {v['sell']:g}",
+    "macd": lambda _v, up: f"MACD {_side(up, 'above', 'below')} its signal line",
+    "adx": lambda v, _up: f"ADX above {v['above']:g}",
+    "bollinger": lambda _v, up: (
+        f"price {_side(up, 'above the upper', 'below the lower')} Bollinger Band"
+    ),
+    "stochastic": lambda _v, up: f"Stochastic {_side(up, 'above', 'below')} its signal line",
+    "sar": lambda _v, up: f"Parabolic SAR {_side(up, 'up', 'down')}",
+    "donchian": lambda v, up: (
+        f"price {_side(up, 'above', 'below')} the range of the last {v['length']} candles"
+    ),
+    "cci": lambda v, up: f"CCI above {v['buy']:g}" if up else f"CCI below {v['sell']:g}",
+    "previous_day": lambda _v, up: (
+        f"price {_side(up, 'above', 'below')} the range of the day before"
+    ),
+    "volume": lambda v, _up: (
+        f"volume at least {v['times']:g} times the average of {v['length']} candles"
+    ),
+}
+
+
+def usual_volume_times(candles: Candles) -> rules.Floats:
+    """How many times its usual volume each candle traded, blank where that is not known."""
+    times = np.full(len(candles), np.nan)
+    if len(candles) <= USUAL_CANDLES:
+        return times
+    totals = np.concatenate(([0.0], np.cumsum(candles.volume)))
+    usual = (totals[USUAL_CANDLES:-1] - totals[: -USUAL_CANDLES - 1]) / USUAL_CANDLES
+    volume = candles.volume[USUAL_CANDLES:]
+    np.divide(volume, usual, out=times[USUAL_CANDLES:], where=usual > 0)
+    return times
+
+
+def why(entry: Mapping[str, Any], base: Candles, index: int, side: Side) -> str:
+    """Why the setup traded at the close of one candle.
+
+    Args:
+        entry: The setup's entry settings.
+        base: The candles the signal was read from; they may be smaller than the setup's own.
+        index: The candle in ``base`` that closed.
+        side: The side that was signalled.
+    """
+    size = CANDLE_MINUTES[entry["candle"]]
+    candles, at = base, index
+    if size != base.minutes:
+        candles, finished = rules.larger(base, size)
+        at = int(finished[index])
+    up = side is Side.BUY
+    trigger = entry["trigger"]
+    words = _BEGAN[trigger["rule"]](trigger["values"], up)
+    agreed = [
+        _AGREES[rule["rule"]](rule["values"], up)
+        for rule in entry["confirmations"]
+        if rules.confirms(rule, candles)[0 if up else 1][at]
+    ]
+    times = float(usual_volume_times(candles)[at])
+    if not np.isnan(times):
+        agreed.append(f"volume {times:.1f} times usual")
+    if not agreed:
+        return words
+    last = agreed.pop()
+    return f"{words}, with {', '.join(agreed)}{' and ' if agreed else ''}{last}"
+
+
+__all__ = ["usual_volume_times", "why"]

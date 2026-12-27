@@ -41,6 +41,20 @@ below that point to them have no file here.
   watches the stop loss and target, keeps a stop order with the exchange as a
   backup, and closes intraday trades at your time. You can change a trade's
   stop loss or target, close it, or stop the setup.
+- **Stocks and options each have their own money and trade limit**: 1,00,000
+  rupees and 5 open trades to start with, for Sandbox and Live each, changed on
+  Run Setups. All setups of a section share them. Setups already running follow
+  them too, so a setup allowed more now stops at the section's limit.
+- **When several stocks signal together**, the one trading the most above its
+  usual volume is bought first; a setup can choose the biggest move or the
+  list's order. To compare them, an entry can wait up to about 30 seconds while
+  the other stocks are read. Past tests choose the same way, so an older test
+  can give other trades when run again.
+- **Starting asks first**, in Sandbox too, with the money, trade limit and loss
+  limit. All setups of a section can be checked and started at once.
+- **Every trade says why it was opened**, its amount and the money at risk, on
+  Run Setups, in Past Tests and in a new Trade setups alert group for WhatsApp
+  and the other channels. Run `migrate_all.py` to tick it on channels you saved.
 - **One loss limit covers every running setup together**, for each of Sandbox
   and Live. A tighter limit applies at once, a looser one from the next day.
 - **At 9:20 each trading day** every open position is looked at against your

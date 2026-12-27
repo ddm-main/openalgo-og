@@ -7,6 +7,8 @@ from desk_world import World
 
 from database import trade_desk_db as store
 from database import trade_setups_db
+from events.agent_events import NeedsYouEvent
+from events.desk_events import SetupTradeEvent
 from services.strategy_module import order_dispatch
 from services.trade_desk import desk, market, signals
 
@@ -34,7 +36,10 @@ def world(monkeypatch: pytest.MonkeyPatch) -> World:
     monkeypatch.setattr(market, "net_held", made.net)
     monkeypatch.setattr(market, "contract", lambda _instrument: (0.05, 1))
     monkeypatch.setattr(market, "charge", lambda *_args: 1.0)
-    monkeypatch.setattr(
-        "services.trade_desk.context.bus.publish", lambda event: made.alerts.append(event.text)
-    )
+
+    def publish(event: SetupTradeEvent | NeedsYouEvent) -> None:
+        said = made.told if isinstance(event, SetupTradeEvent) else made.alerts
+        said.append(event.text)
+
+    monkeypatch.setattr("services.trade_desk.context.bus.publish", publish)
     return made

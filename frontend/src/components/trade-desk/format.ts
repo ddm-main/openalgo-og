@@ -10,6 +10,13 @@ const dayClock = new Intl.DateTimeFormat('en-IN', {
   ...zone,
 })
 
+/** Whole rupees with their sign, such as ₹1,00,000. */
+export const rupees = new Intl.NumberFormat('en-IN', {
+  style: 'currency',
+  currency: 'INR',
+  maximumFractionDigits: 0,
+})
+
 export const priceText = (value: number): string => paise.format(value)
 export const timeText = (iso: string): string => clock.format(new Date(iso))
 export const dayTimeText = (iso: string): string => dayClock.format(new Date(iso))

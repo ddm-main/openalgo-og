@@ -1,8 +1,9 @@
-"""What holds for every running setup together: one loss limit, Live on or off, the morning review."""
+"""What holds for running setups together: each section's money and trades, one loss limit, Live."""
 
 from __future__ import annotations
 
 from collections.abc import Mapping
+from dataclasses import dataclass
 from datetime import date
 from typing import Any
 
@@ -15,8 +16,33 @@ START: dict[str, Any] = {
     "review_on": True,
     "review_exit": False,
     "live_on": False,
+    "stock_money": 100_000,
+    "stock_open": 5,
+    "option_money": 100_000,
+    "option_open": 5,
 }
 _MOST = 100_000_000
+_LEAST_MONEY = 1_000
+_MOST_OPEN = 50
+
+
+@dataclass(frozen=True, slots=True)
+class Section:
+    """Stocks or options: what its setups may use together, in Sandbox and in Live each."""
+
+    name: str
+    money: float
+    most_open: int
+
+
+def section_name(kind: str) -> str:
+    """The section a kind of setup belongs to. Swing trades are stock trades."""
+    return "option" if kind == "option" else "stock"
+
+
+def section(config: Mapping[str, Any], kind: str) -> Section:
+    name = section_name(kind)
+    return Section(name, float(config[f"{name}_money"]), int(config[f"{name}_open"]))
 
 
 def load(user_id: str) -> dict[str, Any]:
@@ -34,6 +60,16 @@ def parse(raw: Any) -> dict[str, Any]:
     loss = raw["total_loss"]
     if isinstance(loss, bool) or not isinstance(loss, (int, float)) or not 1 <= loss <= _MOST:
         raise SetupError("The loss limit for all setups must be 1 rupee or more.")
+    for name, words in (("stock", "stocks"), ("option", "options")):
+        money, most = raw[f"{name}_money"], raw[f"{name}_open"]
+        if (
+            isinstance(money, bool)
+            or not isinstance(money, (int, float))
+            or not _LEAST_MONEY <= money <= _MOST
+        ):
+            raise SetupError(f"The money for {words} must be 1,000 rupees or more.")
+        if type(most) is not int or not 1 <= most <= _MOST_OPEN:
+            raise SetupError(f"The most open trades for {words} must be from 1 to {_MOST_OPEN}.")
     return dict(raw)
 
 

@@ -152,17 +152,20 @@ def _unclear(asked: Asked) -> Check:
 
 
 def _alerts(_asked: Asked) -> Check:
-    from services.alerts.categories import NEEDS_YOU
+    from services.alerts.categories import NEEDS_YOU, SETUP_TRADES
     from services.alerts.registry import CHANNELS
     from services.alerts.router import receivers
 
-    names = [channel.name for channel in receivers(NEEDS_YOU, CHANNELS)]
-    words = (
-        "Problems are sent to you."
-        if names
-        else ("Problems will only show here. Turn on an alert channel to get them on your phone.")
-    )
-    return Check("Alerts", bool(names), words, needed=False)
+    problems, trades = (bool(receivers(group, CHANNELS)) for group in (NEEDS_YOU, SETUP_TRADES))
+    if problems and trades:
+        words = "Trades and problems are sent to you."
+    elif problems:
+        words = "Problems are sent to you. Tick Trade setups on the Alerts page to get trades too."
+    elif trades:
+        words = "Trades are sent to you. Tick Needs you on the Alerts page to get problems too."
+    else:
+        words = "Nothing is sent to your phone. Turn on WhatsApp or another channel under Alerts."
+    return Check("Alerts", problems and trades, words, needed=False)
 
 
 def _live_on(asked: Asked) -> Check:

@@ -58,9 +58,10 @@ BOT_REPORT = "botreport"
 RELEASE_NOTICE = "releasenotice"
 #: The ``api_type`` of WhatsApp logging OpenAlgo's linked device out.
 WHATSAPP_LOGGED_OUT = "whatsapploggedout"
+SETUP_TRADE = "setuptrade"
 #: Alerts that are not about an order: no mode banner, and their words escaped.
 #: OpenAlgo writes their ``request_data`` itself, so its ``skip`` can be trusted.
-NOTICE_TYPES = frozenset({BOT_REPORT, RELEASE_NOTICE, WHATSAPP_LOGGED_OUT})
+NOTICE_TYPES = frozenset({BOT_REPORT, RELEASE_NOTICE, WHATSAPP_LOGGED_OUT, SETUP_TRADE})
 RELEASE_TITLE = "OpenAlgo Update Available"
 WHATSAPP_LOGGED_OUT_TITLE = "WhatsApp Logged Out"
 
@@ -143,6 +144,8 @@ def build_message(
         return report_message(request, now)
     if api_type == RELEASE_NOTICE:
         return release_message(request)
+    if api_type == SETUP_TRADE:
+        return setup_trade_message(request, now)
     if api_type == WHATSAPP_LOGGED_OUT:
         return logged_out_message(request, now)
     title = TITLES.get(api_type, DEFAULT_TITLE)
@@ -184,6 +187,19 @@ def report_message(report: dict[str, Any], now: datetime | None = None) -> Alert
     lines.append("Open the Inbox in OpenAlgo.")
     lines.append(time_line)
     return AlertMessage(title=REPORT_TITLES.get(kind, DEFAULT_REPORT_TITLE), lines=tuple(lines))
+
+
+def setup_trade_message(trade: dict[str, Any], now: datetime | None = None) -> AlertMessage:
+    """A running setup's trade as an alert: what it did, why, and for how much."""
+    mode = "Live" if trade.get("mode") == "live" else "Sandbox"
+    return AlertMessage(
+        title=f"{mode}: trade {'opened' if trade.get('opened') else 'closed'}",
+        lines=(
+            f"Setup: {trade.get('setup') or 'Trade setups'}",
+            str(trade.get("text") or ""),
+            f"Time: {(now or datetime.now()).strftime('%H:%M:%S')}",
+        ),
+    )
 
 
 def release_message(release: dict[str, Any]) -> AlertMessage:

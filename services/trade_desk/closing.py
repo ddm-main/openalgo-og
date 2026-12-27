@@ -7,6 +7,7 @@ from datetime import timedelta
 from typing import Any
 
 from database import trade_desk_db as store
+from services.agent.data_text import indian_grouped
 from services.risk import Side
 from services.risk.day_limits import trade_closed, trade_undone
 from services.trade_desk import book, market, orders
@@ -54,6 +55,37 @@ def words_for(reason: str) -> str:
     }.get(reason, reason)
 
 
+def risk_of(row: Mapping[str, Any]) -> float | None:
+    """What the whole trade loses at its first stop loss, before charges, when that is known."""
+    if row["entry_price"] is None or row["first_stop"] is None:
+        return None
+    if judged(row) != (row["symbol"], row["exchange"]):
+        # An index level does not say what the option would then cost.
+        return None
+    lost = (row["entry_price"] - row["first_stop"]) * row["quantity"] * direction(row)
+    return float(max(lost, 0.0))
+
+
+def opened_words(row: Mapping[str, Any]) -> str:
+    """One line on a trade that opened: the amount, the reason, and what it risks."""
+    done = "Bought" if row["action"] == "BUY" else "Sold"
+    paid, quantity = row["entry_price"], row["quantity"]
+    line = f"{done} {quantity} {row['symbol']} at {paid:.2f} ({indian_grouped(round(paid * quantity))} rupees)"
+    why = row["state"].get("why")
+    line += f" because {why}." if why else "."
+    risk = row["state"]["risk"]
+    levels = [f"Stop loss {row['first_stop']:.2f}"]
+    if risk.get("target_price") is not None:
+        levels.append(f"target {risk['target_price']:.2f}")
+    follows = judged(row)
+    if follows != (row["symbol"], row["exchange"]):
+        levels[0] += f" on {follows[0]}"
+    at_risk = risk_of(row)
+    if at_risk is not None:
+        levels.append(f"{indian_grouped(round(at_risk))} rupees at risk")
+    return f"{line} {', '.join(levels)}."
+
+
 # --- Fills ---------------------------------------------------------------------
 
 
@@ -80,10 +112,9 @@ def opened(ctx: Context, row: Row, quantity: int, average: float | None) -> None
         charges=charges,
         opened_at=ctx.at,
         note="",
-        state=book.trade_to_dict(trade, levels),
+        state={**book.trade_to_dict(trade, levels), "why": row["state"].get("why", "")},
     )
-    done = "Bought" if row["action"] == "BUY" else "Sold"
-    ctx.say(row["run_id"], f"{done} {quantity} {row['symbol']} at {paid:.2f}.")
+    ctx.tell(row["run_id"], opened_words(row), opened=True)
 
 
 def never_opened(ctx: Context, row: Row, words: str) -> None:
@@ -118,7 +149,7 @@ def reduced(ctx: Context, row: Row, quantity: int, price: float, reason: str) ->
         trade.quantity = held
         ctx.change(row, held=held, gross=gross, charges=charges, last_price=price)
         ctx.keep(row, trade, levels)
-        ctx.say(row["run_id"], done)
+        ctx.tell(row["run_id"], done, opened=False)
         return
     run_id, net = row["run_id"], gross - charges
     state = trade_closed(
@@ -144,7 +175,8 @@ def reduced(ctx: Context, row: Row, quantity: int, price: float, reason: str) ->
             "close_asked": False,
         },
     )
-    ctx.say(run_id, f"{done} It made {net:.2f} after charges.")
+    ended = f"made {net:.2f}" if net >= 0 else f"lost {-net:.2f}"
+    ctx.tell(run_id, f"{done} It {ended} rupees after charges.", opened=False)
 
 
 # --- Orders that are out -----------------------------------------------------------

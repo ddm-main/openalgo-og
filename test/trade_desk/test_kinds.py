@@ -371,7 +371,7 @@ def test_a_closed_candle_that_crosses_is_a_signal_once(world, candles):
     world.now = datetime(2026, 12, 24, 10, 0, 4, tzinfo=IST)
     signals.look(USER, world.now)
     signals.look(USER, world.now + timedelta(seconds=15))
-    (reading,) = signals.found
+    ((reading,),) = signals.found
     assert (reading.run_id, reading.side, reading.price) == (run_id, Side.BUY, 103)
 
 
@@ -391,7 +391,7 @@ def test_a_candle_the_broker_has_not_sent_yet_is_not_judged_and_is_read_later(wo
     assert run is not None and "no fresh candles for 1 of 1" in run["note"]
     candles["SBIN"].append(late)
     signals.look(USER, moment + timedelta(seconds=15))
-    assert [reading.side for reading in signals.found] == [Side.BUY]
+    assert [reading.side for (reading,) in signals.found] == [Side.BUY]
     run = store.get_run(run_id)
     assert run is not None and run["note"] == ""
 
@@ -400,7 +400,7 @@ def test_the_candle_still_forming_is_left_out(world, candles):
     start(world, crossing())
     candles["SBIN"] += rows(date(2026, 12, 24), [0.0] * 9 + [50.0])[-1:]
     signals.look(USER, datetime(2026, 12, 24, 10, 0, 4, tzinfo=IST))
-    assert [reading.price for reading in signals.found] == [103]
+    assert [reading.price for (reading,) in signals.found] == [103]
 
 
 def test_a_day_the_setup_does_not_trade_is_skipped(world, candles):
@@ -416,7 +416,7 @@ def test_outside_the_entry_times_a_stock_is_not_opened(world, candles):
     setup["times"]["last_entry"] = "09:55"
     start(world, setup)
     signals.look(USER, datetime(2026, 12, 24, 10, 0, 4, tzinfo=IST))
-    assert [reading.side for reading in signals.found] == [None]
+    assert [reading.side for (reading,) in signals.found] == [None]
 
 
 def test_a_swing_setup_reads_the_last_finished_day_once_in_the_morning(world, monkeypatch):
@@ -443,7 +443,7 @@ def test_a_swing_setup_reads_the_last_finished_day_once_in_the_morning(world, mo
     assert not signals.found
     signals.look(USER, datetime(2026, 12, 24, 9, 20, 4, tzinfo=IST))
     signals.look(USER, datetime(2026, 12, 24, 9, 21, 4, tzinfo=IST))
-    assert [reading.side for reading in signals.found] == [Side.BUY]
+    assert [reading.side for (reading,) in signals.found] == [Side.BUY]
 
 
 # --- The ready check ---------------------------------------------------------------------

@@ -185,6 +185,8 @@ def hear(ctx: Context, reading: Reading) -> Want | None:
         reading.price,
         reading.until,
         reading.levels,
+        reading.why,
+        reading.strength,
     )
 
 
@@ -208,6 +210,7 @@ def _hear_open(ctx: Context, row: Row, reading: Reading) -> None:
             reading.price,
             reading.until,
             reading.levels,
+            "the opposite signal closed the trade before it",
         )
     ctx.mark(row, "closing", reason.value)
 
@@ -245,7 +248,7 @@ def _pass(ctx: Context) -> None:
     start_day(ctx)
     _answers(ctx)
     busy = settle_orders(ctx)
-    readings = [signals.found.popleft() for _ in range(len(signals.found))]
+    readings = [reading for _ in range(len(signals.found)) for reading in signals.found.popleft()]
     mine = [reading for reading in readings if reading.run_id in ctx.runs]
     read_prices(
         ctx,
@@ -256,6 +259,8 @@ def _pass(ctx: Context) -> None:
         ],
     )
     wants = [want for each in mine if (want := hear(ctx, each)) is not None]
+    # Equals keep the order they were read in.
+    wants.sort(key=lambda want: -want.strength)
     for row in list(ctx.trades):
         if row["status"] == "open" and row["id"] not in busy:
             closing.follow(ctx, row)

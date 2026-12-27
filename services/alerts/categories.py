@@ -5,6 +5,8 @@ is the smallest thing a trader decides about: "tell me on Slack when a GTT
 fires" is a sensible choice, "tell me about gtt.modified but not gtt.placed"
 is not one anybody makes.
 
+Trade setups adds the reason and amounts to the orders a running setup sends.
+
 Two groups are not about an order. Needs you is something that waits on the
 trader, such as a bot's order waiting for approval, a question it asked, a
 routine that failed, or an engine a safety test switched off. OpenAlgo updates
@@ -27,10 +29,12 @@ from dataclasses import dataclass
 
 from events.agent_events import NEEDS_YOU_TOPIC
 from events.channel_events import WHATSAPP_LOGGED_OUT_TOPIC
+from events.desk_events import SETUP_TRADE_TOPIC
 from events.update_events import RELEASE_TOPIC
 
 NEEDS_YOU = "needs_you"
 OPENALGO_UPDATES = "openalgo_updates"
+SETUP_TRADES = "setup_trades"
 ALERTS_STOPPED = "alerts_stopped"
 #: The group before Needs you, which also carried every result; a stored one reads as Needs you.
 LEGACY_BOT_REPORTS = "bot_reports"
@@ -94,6 +98,12 @@ CATEGORIES: tuple[AlertCategory, ...] = (
         label="GTT orders",
         description="GTT orders placed, modified, cancelled, triggered or expired.",
         topics=("gtt.placed", "gtt.modified", "gtt.cancelled", "gtt.triggered", "gtt.expired"),
+    ),
+    AlertCategory(
+        id=SETUP_TRADES,
+        label="Trade setups",
+        description="Each trade a running setup opens or closes, with its reason and amount.",
+        topics=(SETUP_TRADE_TOPIC,),
     ),
     AlertCategory(
         id=NEEDS_YOU,

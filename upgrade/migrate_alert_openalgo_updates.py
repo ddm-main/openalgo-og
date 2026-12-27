@@ -49,6 +49,7 @@ sys.path.insert(0, PROJECT_ROOT)
 import _pragmas  # noqa: F401,E402
 
 GROUP = "openalgo_updates"
+LABEL = "OpenAlgo updates"
 CHANNELS_TABLE = "alert_channels"
 
 
@@ -107,13 +108,16 @@ def _split(categories: str | None) -> list[str]:
     return [name for name in (categories or "").split(",") if name]
 
 
-def plan(session: Session, *, offers_table: bool = True) -> dict[str, list[str]]:
+def plan(
+    session: Session, *, offers_table: bool = True, group: str = GROUP
+) -> dict[str, list[str]]:
     """What the migration would change.
 
     Args:
         session: A session on the main database.
         offers_table: Whether alert_channel_offers exists yet. Without it no
             channel has been offered the group.
+        group: The alert group to offer.
 
     Returns:
         dict: ``add`` (channels that get the group), ``record`` (channels to
@@ -127,7 +131,7 @@ def plan(session: Session, *, offers_table: bool = True) -> dict[str, list[str]]
         offered = {
             str(row.channel)
             for row in session.query(AlertChannelOffer.channel)
-            .filter(AlertChannelOffer.category == GROUP)
+            .filter(AlertChannelOffer.category == group)
             .all()
         }
     add: list[str] = []
@@ -137,27 +141,27 @@ def plan(session: Session, *, offers_table: bool = True) -> dict[str, list[str]]
         name = str(row.channel)
         if not row.enabled or name in offered:
             continue
-        if GROUP not in _split(row.categories):
+        if group not in _split(row.categories):
             add.append(name)
         record.append(name)
     return {"add": add, "record": record}
 
 
-def apply(session: Session, planned: dict[str, list[str]]) -> None:
+def apply(session: Session, planned: dict[str, list[str]], group: str = GROUP) -> None:
     """Make the changes :func:`plan` found, in one transaction."""
     from database.alert_channels_db import AlertChannelOffer, AlertChannelRow
 
     now = datetime.now(UTC).replace(tzinfo=None)
     for name in planned["add"]:
         row: Any = session.get(AlertChannelRow, name)
-        row.categories = ",".join([*_split(row.categories), GROUP])
+        row.categories = ",".join([*_split(row.categories), group])
         row.updated_at = now
     for name in planned["record"]:
-        session.add(AlertChannelOffer(channel=name, category=GROUP, offered_at=now))
+        session.add(AlertChannelOffer(channel=name, category=group, offered_at=now))
     session.commit()
 
 
-def migrate(engine: Engine, *, status: bool = False) -> dict[str, list[str]]:
+def migrate(engine: Engine, *, status: bool = False, group: str = GROUP) -> dict[str, list[str]]:
     """Find, and unless ``status``, make the change on ``engine``'s database.
 
     Returns:
@@ -176,20 +180,20 @@ def migrate(engine: Engine, *, status: bool = False) -> dict[str, list[str]]:
         AlertChannelOffer.__table__.create(engine, checkfirst=True)
     offers_table = not status or AlertChannelOffer.__tablename__ in tables
     with Session(engine) as session:
-        planned = plan(session, offers_table=offers_table)
+        planned = plan(session, offers_table=offers_table, group=group)
         if not status and planned["record"]:
-            apply(session, planned)
+            apply(session, planned, group)
         return planned
 
 
-def main() -> int:
-    """Entry point.
+def main(group: str = GROUP, label: str = LABEL) -> int:
+    """Entry point, also for the scripts that offer a later group the same way.
 
     Returns:
         int: 0 on success, 1 on failure.
     """
     parser = argparse.ArgumentParser(
-        description="Tick the OpenAlgo updates alert group on channels saved before it existed"
+        description=f"Tick the {label} alert group on channels saved before it existed"
     )
     parser.add_argument(
         "--status", action="store_true", help="Report what would change without changing it"
@@ -211,14 +215,14 @@ def main() -> int:
     engine = create_db_engine(db_url)
     try:
         print("=" * 62)
-        print("Migration: OpenAlgo updates alert group")
+        print(f"Migration: {label} alert group")
         print("=" * 62)
-        planned = migrate(engine, status=args.status)
+        planned = migrate(engine, status=args.status, group=group)
         if not planned["record"]:
             print("  Up to date. Nothing to do.")
             return 0
         verb = "Would tick" if args.status else "Ticked"
-        print(f"  {verb} OpenAlgo updates on: {', '.join(planned['add']) or 'none'}")
+        print(f"  {verb} {label} on: {', '.join(planned['add']) or 'none'}")
         if args.status:
             return 0
         print("  [OK] Applied")

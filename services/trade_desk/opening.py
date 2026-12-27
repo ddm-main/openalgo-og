@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from copy import deepcopy
 from dataclasses import dataclass
 from datetime import timedelta
@@ -33,6 +33,8 @@ class Want:
     price: float
     until: Any
     levels: Levels
+    why: str = ""
+    strength: float = 0.0
 
 
 class Skip(Exception):
@@ -85,6 +87,9 @@ def _allowed_now(ctx: Context, want: Want, setup: Mapping[str, Any]) -> None:
     refusal = why_not_open(ctx.day(want.run_id), ctx.limits(want.run_id), want.instrument[0], clock)
     if refusal is not None:
         raise Skip(NOT_OPENED[refusal.value])
+    section = ctx.section(want.run_id)
+    if len(ctx.of_section(want.run_id)) >= section.most_open:
+        raise Skip(f"the most open {section.name} trades allowed is {section.most_open}.")
 
 
 def _spread_allows(entry: Mapping[str, Any], price: Price) -> None:
@@ -144,18 +149,26 @@ def with_override(setup: Mapping[str, Any], own: Mapping[str, Any] | None) -> di
     return used
 
 
-def _free_money(ctx: Context, want: Want, setup: Mapping[str, Any]) -> float:
-    used = sum(
+def _used(rows: Iterable[Mapping[str, Any]]) -> float:
+    return sum(
         (row["entry_price"] or row["last_price"] or 0) * (row["held"] or row["quantity"])
-        for row in ctx.of_run(want.run_id)
+        for row in rows
     )
-    return float(setup["quantity"]["capital"] - used)
+
+
+def _free_money(ctx: Context, want: Want, setup: Mapping[str, Any]) -> tuple[float, bool]:
+    """What a new trade may use, and whether the section's money is what limits it."""
+    own = float(setup["quantity"]["capital"]) - _used(ctx.of_run(want.run_id))
+    shared = ctx.section(want.run_id).money - _used(ctx.of_section(want.run_id))
+    return min(own, shared), shared < own
 
 
 def _plan(
     ctx: Context, want: Want, setup: Mapping[str, Any], buying: _Buying, price: float
 ) -> Trade:
-    clock, free = book.clock(ctx.runs[want.run_id]["kind"], ctx.now), _free_money(ctx, want, setup)
+    clock = book.clock(ctx.runs[want.run_id]["kind"], ctx.now)
+    free, by_section = _free_money(ctx, want, setup)
+    name = ctx.section(want.run_id).name
     symbol = want.instrument[0]
     if "option" not in setup:
         trade = manage.open_trade(setup, symbol, buying.side, price, clock, want.levels, free)
@@ -163,10 +176,13 @@ def _plan(
         trade = manage.open_lots(
             setup, symbol, buying.side, buying.judged, clock, want.levels, buying.lot
         )
+    if trade is NoTrade.TOO_SMALL and by_section and free < price:
+        raise Skip(f"the money for {name} trades is in use.")
     if isinstance(trade, NoTrade):
         raise Skip(NOT_OPENED[trade.value])
     if "option" in setup and price * trade.quantity > free:
-        raise Skip("the lots cost more than the capital left for this setup.")
+        whose = f"{name} trades" if by_section else "this setup"
+        raise Skip(f"the lots cost more than the money left for {whose}.")
     return trade
 
 
@@ -226,7 +242,7 @@ def _open(ctx: Context, want: Want) -> None:
         "quantity": trade.quantity,
         "held": 0,
         "last_price": buying.price.last,
-        "state": book.trade_to_dict(trade, want.levels),
+        "state": {**book.trade_to_dict(trade, want.levels), "why": want.why},
         "created_at": ctx.at,
     }
     trade_id = store.add_trade(values, state)

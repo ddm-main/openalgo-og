@@ -136,10 +136,12 @@ jobs:
             test/test_stock_filter.py \
             test/trade_setups/test_trade_rules.py \
             test/trade_setups/test_past_test.py \
+            test/trade_setups/test_reasons.py \
             test/test_stock_extra_data.py \
             test/trade_desk/test_desk.py \
             test/trade_desk/test_kinds.py \
             test/trade_desk/test_routes.py \
+            test/trade_desk/test_sections.py \
             test/test_core_credential_logging.py \
             test/test_multi_option_greeks_regression.py \
             test/test_history_format.py \

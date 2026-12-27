@@ -37,6 +37,8 @@ class World:
         #: Whether an order that got no answer reached the broker all the same.
         self.silent_arrives = False
         self.alerts: list[str] = []
+        #: What was sent about trades that opened or closed.
+        self.told: list[str] = []
 
     # --- The broker ---
 
@@ -116,7 +118,7 @@ class World:
             "against_sell": False,
             "line": None,
         }
-        signals.found.append(Reading(**{**values, **changes}))
+        signals.found.append((Reading(**{**values, **changes}),))
 
     def sent(self, *pricetypes: str) -> list[tuple[str, int]]:
         return [
@@ -163,7 +165,9 @@ def start(world: World, setup: dict[str, Any], kind: str = "stock", mode: str = 
         }
     )
     assert run_id is not None
-    store.save_settings(USER, {"total_on": False})
+    # Tests of one setup leave the section's own limits out of the way.
+    wide = {"stock_money": 10_000_000, "option_money": 10_000_000, "stock_open": 50}
+    store.save_settings(USER, {"total_on": False, "option_open": 50, **wide})
     return run_id
 
 

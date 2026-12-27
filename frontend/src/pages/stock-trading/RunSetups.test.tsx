@@ -52,6 +52,9 @@ const trade: DeskTrade = {
   held: 100,
   entry_price: 100,
   last_price: 101,
+  amount: 10_000,
+  risked: 100,
+  why: 'Supertrend turned up',
   stop: 99,
   target: 102,
   money: 99,
@@ -77,6 +80,10 @@ const base: Desk = {
     review_on: true,
     review_exit: false,
     live_on: false,
+    stock_money: 100_000,
+    stock_open: 5,
+    option_money: 100_000,
+    option_open: 5,
   },
   overrides: [],
 }
@@ -107,7 +114,88 @@ describe('RunSetups', () => {
     await userEvent.click(button('Check'))
     await waitFor(() => expect(button('Start in Sandbox')).toBeEnabled())
     await userEvent.click(button('Start in Sandbox'))
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Start Opening range in Sandbox?',
+    })
+    expect(dialog).toHaveTextContent('may use ₹1,00,000 together and hold 5 trades at once')
+    expect(dialog).toHaveTextContent('every setup together loses ₹1,500')
+    expect(api.start).not.toHaveBeenCalled()
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Start in Sandbox' }))
     await waitFor(() => expect(api.start).toHaveBeenCalledWith(1, 'sandbox'))
+  })
+
+  it('checks and starts every setup that is not already running', async () => {
+    api.check.mockImplementation(async (id: number) => ({
+      ready: true,
+      checks: [good, { ...good, label: 'Money', words: `Enough for ${id}.` }],
+    }))
+    const third = { id: 3, name: 'Third', kind: 'stock' as const }
+    await open({ setups: [...base.setups, third], runs: [run] })
+    fireEvent.change(screen.getByLabelText('Setup'), { target: { value: 'all' } })
+    await userEvent.click(button('Check'))
+    await waitFor(() => expect(button('Start in Sandbox')).toBeEnabled())
+    expect(api.check.mock.calls).toEqual([
+      [2, 'sandbox'],
+      [3, 'sandbox'],
+    ])
+    await userEvent.click(button('Start in Sandbox'))
+    const dialog = await screen.findByRole('dialog')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Start in Sandbox' }))
+    await waitFor(() =>
+      expect(api.start.mock.calls).toEqual([
+        [2, 'sandbox'],
+        [3, 'sandbox'],
+      ])
+    )
+  })
+
+  it('names the setup that is not ready when all are checked', async () => {
+    api.check.mockImplementation(async (id: number) => ({
+      ready: id !== 2,
+      checks: [id === 2 ? { ...good, ok: false, words: 'Log in first.' } : good],
+    }))
+    await open()
+    fireEvent.change(screen.getByLabelText('Setup'), { target: { value: 'all' } })
+    await userEvent.click(button('Check'))
+    const list = await screen.findByRole('list', { name: 'Ready check' })
+    expect(list).toHaveTextContent('BrokerNot readyDaily trend: Log in first.')
+    expect(button('Start in Sandbox')).toBeDisabled()
+  })
+
+  it('says once what every setup needs when all are checked', async () => {
+    const alerts = { ...good, label: 'Alerts', ok: false, needed: false, words: 'Turn one on.' }
+    api.check.mockResolvedValue({ ready: true, checks: [alerts] })
+    await open()
+    fireEvent.change(screen.getByLabelText('Setup'), { target: { value: 'all' } })
+    await userEvent.click(button('Check'))
+    const list = await screen.findByRole('list', { name: 'Ready check' })
+    expect(list).toHaveTextContent('AlertsLook at thisTurn one on.')
+  })
+
+  it('shows why a trade was opened, its amount and its risk', async () => {
+    await open({ open: [trade] })
+    expect(
+      screen.getByText('Opened because Supertrend turned up. ₹10,000.00 used, ₹100.00 at risk')
+    ).toBeVisible()
+  })
+
+  it('saves the money and the most open trades of each section', async () => {
+    api.saveSettings.mockResolvedValue(undefined)
+    await open()
+    fireEvent.change(screen.getByLabelText('Money for options in rupees'), {
+      target: { value: '50000' },
+    })
+    fireEvent.change(screen.getByLabelText('Most open trades for stocks'), {
+      target: { value: '4' },
+    })
+    await userEvent.click(button('Save settings'))
+    await waitFor(() =>
+      expect(api.saveSettings).toHaveBeenCalledWith({
+        ...base.settings,
+        option_money: 50_000,
+        stock_open: 4,
+      })
+    )
   })
 
   it('keeps Start off and says what is missing', async () => {
@@ -214,7 +302,7 @@ describe('RunSetups', () => {
 
   it('offers nothing for a trade that is closing', async () => {
     await open({ open: [{ ...trade, closing: true }] })
-    expect(screen.getByRole('cell', { name: 'Closing' })).toBeInTheDocument()
+    expect(screen.getByRole('cell', { name: /^Closing/ })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Close SBIN' })).toBeNull()
   })
 

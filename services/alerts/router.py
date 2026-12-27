@@ -18,10 +18,17 @@ from events.agent_events import NeedsYouEvent
 from events.alert_events import AlertRaisedEvent
 from events.base import OrderEvent
 from events.channel_events import WhatsAppLoggedOutEvent
+from events.desk_events import SetupTradeEvent
 from events.update_events import ReleaseAvailableEvent
 from services.alerts.categories import CATEGORY_BY_TOPIC
 from services.alerts.channels.base import AlertChannel
-from services.alerts.formatting import BOT_REPORT, NOTICE_TYPES, RELEASE_NOTICE, WHATSAPP_LOGGED_OUT
+from services.alerts.formatting import (
+    BOT_REPORT,
+    NOTICE_TYPES,
+    RELEASE_NOTICE,
+    SETUP_TRADE,
+    WHATSAPP_LOGGED_OUT,
+)
 from services.alerts.settings import settings_for
 from utils.event_bus import Event
 
@@ -41,6 +48,19 @@ def alert_for(event: Event) -> AlertRaisedEvent | None:
                 "subject": event.subject,
                 "text": event.text,
                 "skip": list(event.skip),
+            },
+            category=category,
+            source_topic=event.topic,
+            username=event.username,
+        )
+    if isinstance(event, SetupTradeEvent):
+        return AlertRaisedEvent(
+            api_type=SETUP_TRADE,
+            request_data={
+                "setup": event.setup,
+                "mode": event.mode,
+                "opened": event.opened,
+                "text": event.text,
             },
             category=category,
             source_topic=event.topic,

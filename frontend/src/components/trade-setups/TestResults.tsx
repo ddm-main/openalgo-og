@@ -189,7 +189,12 @@ function TradeTable({ trades }: { trades: TestTrade[] }) {
               <TableCell className="text-right font-mono">
                 {trade.target === null ? MISSING : paise.format(trade.target)}
               </TableCell>
-              <TableCell>{exitsOf(trade)}</TableCell>
+              <TableCell className="min-w-64 whitespace-normal">
+                {exitsOf(trade)}
+                {trade.why ? (
+                  <span className="text-text-2 block text-xs">Opened because {trade.why}</span>
+                ) : null}
+              </TableCell>
               <TableCell className="text-right font-mono">{paise.format(trade.charges)}</TableCell>
               <TableCell className={cn('text-right font-mono', signTone(trade.net))}>
                 {paise.format(trade.net)}

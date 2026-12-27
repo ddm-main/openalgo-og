@@ -20,7 +20,7 @@ from services.stock_filter.clock import now_ist, stored
 from services.trade_desk import market
 from services.trade_desk.contracts import INDEXES
 from services.trade_desk.market import Instrument
-from services.trade_setups import past_candles, simulate
+from services.trade_setups import past_candles, reasons, simulate
 from services.trade_setups.manage import Levels
 from services.trade_setups.rules import MARKET_OPEN, Candles
 from services.trade_setups.settings import (
@@ -66,6 +66,9 @@ class Reading:
     against_sell: bool
     #: The indicator line a trailing stop follows, if any.
     line: float | None
+    #: Why the side was signalled, and how strongly it asks to go before others.
+    why: str = ""
+    strength: float = 0.0
 
 
 #: The candle each setup last read for each stock, so one is not acted on twice.
@@ -74,7 +77,8 @@ _read: dict[tuple[int, Instrument], int] = {}
 _READ_KEPT = 15 * 24 * 3600
 
 #: Appended here and emptied by the desk. A deque's append and popleft are one step each.
-found: deque[Reading] = deque(maxlen=2000)
+#: Readings that belong together arrive as one tuple.
+found: deque[tuple[Reading, ...]] = deque(maxlen=2000)
 
 
 def setup_of(run: Mapping[str, Any]) -> dict[str, Any]:
@@ -180,9 +184,12 @@ class _Pass:
             setup["times"], self.now.hour * 60 + self.now.minute
         )
         expected = self._newest(minutes)
+        holding = list(holding)
+        ranked = setup["entry"].get("first", "list") != "list"
         # What is held comes first, because closing a trade matters more than opening one.
         instruments = dict.fromkeys([*holding, *listed])
         missing = 0
+        asking: list[Reading] = []
         for instrument in instruments:
             if _read.get((run["id"], instrument)) == expected:
                 continue
@@ -192,8 +199,15 @@ class _Pass:
                 missing += 1
                 continue
             may = allowed.get(instrument, "") if entries and instrument in listed else ""
-            found.append(self._read(run, setup, instrument, may, candles))
+            reading = self._read(run, setup, instrument, may, candles)
             _read[run["id"], instrument] = expected
+            if reading.side is None or instrument in holding or not ranked:
+                found.append((reading,))
+            else:
+                asking.append(reading)
+        # Handed over together, so the strongest signal can be taken first.
+        if asking:
+            found.append(tuple(asking))
         words = []
         if missing:
             words.append(f"Your broker sent no fresh candles for {missing} of {len(instruments)}.")
@@ -224,12 +238,15 @@ class _Pass:
         needs_nifty = bool(allowed) and entry.get("with_nifty")
         wait = 30 if run["kind"] == "swing" else CANDLE_MINUTES[entry["candle"]]
         at = stored(self.now)
+        side = (
+            _entry_side(prepared, setup, allowed, self.nifty_up() if needs_nifty else None)
+            if allowed
+            else None
+        )
         return Reading(
             run_id=run["id"],
             instrument=instrument,
-            side=_entry_side(prepared, setup, allowed, self.nifty_up() if needs_nifty else None)
-            if allowed
-            else None,
+            side=side,
             price=float(candles.close[-1]),
             at=at,
             until=at + timedelta(minutes=wait),
@@ -241,6 +258,8 @@ class _Pass:
             against_buy=bool(prepared.against_buy[-1]),
             against_sell=bool(prepared.against_sell[-1]),
             line=_known(prepared.line[-1]),
+            why="" if side is None else reasons.why(entry, candles, len(candles) - 1, side),
+            strength=simulate.first_strength(entry, prepared, len(candles) - 1),
         )
 
 

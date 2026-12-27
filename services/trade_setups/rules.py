@@ -362,7 +362,8 @@ def larger(candles: Candles, minutes: int) -> tuple[Candles, Whole]:
     return grouped, np.where(ends_at >= closes_at, own, own - 1)
 
 
-def _confirms(rule: Mapping[str, Any], candles: Candles) -> tuple[Flags, Flags]:
+def confirms(rule: Mapping[str, Any], candles: Candles) -> tuple[Flags, Flags]:
+    """The candles at which a confirming rule agrees with a buy, and with a sell."""
     size = CANDLE_MINUTES[rule["candle"]]
     if size == candles.minutes:
         signal = judge(rule, candles)
@@ -379,7 +380,7 @@ def entries(entry: Mapping[str, Any], candles: Candles) -> tuple[Flags, Flags]:
         nothing = np.zeros(0, dtype=bool)
         return nothing, nothing
     trigger = judge(entry["trigger"], candles)
-    votes = [_confirms(rule, candles) for rule in entry["confirmations"]]
+    votes = [confirms(rule, candles) for rule in entry["confirmations"]]
     needed = entry["needed"] or len(votes)
     buy, sell = trigger.turns_up.copy(), trigger.turns_down.copy()
     if votes:

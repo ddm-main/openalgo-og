@@ -19,12 +19,13 @@ import database.alert_channels_db as alert_channels_db
 from database.alert_channels_db import AlertChannelOffer, AlertChannelRow
 from database.engine_factory import create_db_engine
 from services.alerts import settings
-from services.alerts.categories import CATEGORY_IDS, OPENALGO_UPDATES
+from services.alerts.categories import CATEGORY_IDS, OPENALGO_UPDATES, SETUP_TRADES
 from services.alerts.registry import get_channel
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "upgrade"))
 
 import migrate_alert_openalgo_updates as migration
+import migrate_alert_setup_trades as setup_trades
 
 BEFORE = "orders_placed,orders_cancelled,needs_you"
 SAVED_AT = alert_channels_db._now()
@@ -206,8 +207,25 @@ def test_the_script_ticks_once_then_says_nothing_to_do(engine, db_path, monkeypa
     assert dumped(db_path) == before
 
 
-def test_the_script_ticks_the_group_the_alerts_page_names():
+def test_the_scripts_tick_the_groups_the_alerts_page_names():
     assert migration.GROUP == OPENALGO_UPDATES
+    assert setup_trades.GROUP == SETUP_TRADES
+
+
+def test_the_trade_setups_group_is_offered_once_beside_the_updates_group(engine):
+    saved(engine, "whatsapp")
+    saved(engine, "slack", enabled=False)
+    migration.migrate(engine)
+
+    planned = migration.migrate(engine, group=setup_trades.GROUP)
+    again = migration.migrate(engine, group=setup_trades.GROUP)
+
+    assert planned["add"] == ["whatsapp"]
+    assert again == {"add": [], "record": []}
+    assert groups(engine) == {
+        "whatsapp": f"{BEFORE},{OPENALGO_UPDATES},{SETUP_TRADES}",
+        "slack": BEFORE,
+    }
 
 
 def test_the_migration_runs_once_after_the_alert_channels_table_exists():
@@ -225,3 +243,4 @@ def test_the_migration_runs_once_after_the_alert_channels_table_exists():
     assert names.index("migrate_alert_openalgo_updates.py") > names.index(
         "migrate_agent_needs_you.py"
     )
+    assert names.count("migrate_alert_setup_trades.py") == 1

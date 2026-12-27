@@ -115,6 +115,8 @@ export interface TestTrade {
   /** Epoch seconds. */
   entry_time: number
   entry_price: number
+  /** Missing in tests run before reasons were kept. */
+  why?: string
   quantity: number
   stop: number
   target: number | null

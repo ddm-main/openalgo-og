@@ -73,7 +73,7 @@ export default function RunSetups({ section }: { section: 'stock' | 'option' }) 
         </Problem>
       ) : null}
       {desk.setups.length > 0 ? (
-        <StartSetup desk={desk} />
+        <StartSetup desk={desk} section={section} />
       ) : (
         <Problem>You have no saved setups yet. Open Change setups first.</Problem>
       )}

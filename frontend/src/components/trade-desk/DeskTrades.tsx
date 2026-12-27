@@ -169,6 +169,17 @@ function OpenActions({ trade }: { trade: DeskTrade }) {
   )
 }
 
+/** Why the trade was opened, what it cost, and what its first stop loss would lose. */
+function Why({ trade }: { trade: DeskTrade }) {
+  if (trade.amount === null) return null
+  const risked = trade.risked === null ? '' : `, ₹${priceText(trade.risked)} at risk`
+  return (
+    <span className="text-text-2 block text-xs">
+      {trade.why ? `Opened because ${trade.why}. ` : null}₹{priceText(trade.amount)} used{risked}
+    </span>
+  )
+}
+
 function stateOf(trade: DeskTrade): string {
   if (trade.note) return trade.note
   if (trade.status === 'check') return 'Needs you'
@@ -215,8 +226,9 @@ export function OpenTrades({ trades }: { trades: DeskTrade[] }) {
               <TableCell className={cn('text-right font-mono', signTone(trade.money))}>
                 {priceText(trade.money)}
               </TableCell>
-              <TableCell className="min-w-40 whitespace-normal">
+              <TableCell className="min-w-56 whitespace-normal">
                 {stateOf(trade)}
+                <Why trade={trade} />
                 {trade.judged_on === trade.symbol ? null : (
                   <span className="text-text-2 block text-xs">
                     Stop loss and target are {trade.judged_on} levels
@@ -270,8 +282,9 @@ export function ClosedTrades({ trades }: { trades: DeskTrade[] }) {
               <TableCell className="whitespace-nowrap">
                 {trade.closed_at ? dayTimeText(trade.closed_at) : MISSING}
               </TableCell>
-              <TableCell className="min-w-40 whitespace-normal">
+              <TableCell className="min-w-56 whitespace-normal">
                 {trade.exit_reason ? (EXITS[trade.exit_reason] ?? trade.exit_reason) : trade.note}
+                <Why trade={trade} />
               </TableCell>
               <TableCell className="text-right font-mono">{priceText(trade.charges)}</TableCell>
               <TableCell className={cn('text-right font-mono', signTone(trade.money))}>

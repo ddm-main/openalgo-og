@@ -23,7 +23,7 @@ from services.stock_filter.clock import iso, now_ist, stored
 from services.stock_filter.scan import ScanError
 from services.strategy_module.order_dispatch import resolve_session
 from services.trade_desk import book, checks, schedule, settings
-from services.trade_desk.closing import levels_make_sense
+from services.trade_desk.closing import levels_make_sense, risk_of
 from services.trade_desk.context import judged, open_gain
 from services.trade_setups.saved import setups_of
 from services.trade_setups.settings import FORMS, SetupError, complete, parse_setup
@@ -67,7 +67,7 @@ def _money(value: float) -> float:
 
 def _trade_reply(row: Mapping[str, Any]) -> dict[str, Any]:
     risk = row["state"].get("risk", {})
-    follows = judged(row)
+    follows, risked = judged(row), risk_of(row)
     return {
         "id": row["id"],
         "run_id": row["run_id"],
@@ -83,6 +83,11 @@ def _trade_reply(row: Mapping[str, Any]) -> dict[str, Any]:
         "held": row["held"],
         "entry_price": row["entry_price"],
         "last_price": row["last_price"],
+        "amount": None
+        if row["entry_price"] is None
+        else _money(row["entry_price"] * row["quantity"]),
+        "risked": None if risked is None else _money(risked),
+        "why": row["state"].get("why", ""),
         "stop": risk.get("stop_price"),
         "target": risk.get("target_price"),
         "money": _money(row["gross"] - row["charges"] + open_gain(row)),

@@ -16,15 +16,40 @@ const SWITCHES: { id: 'review_on' | 'review_exit' | 'live_on'; label: string }[]
   { id: 'live_on', label: 'Allow setups to start in Live, with real money' },
 ]
 
+const SECTIONS = [
+  { label: 'Stocks', money: 'stock_money', open: 'stock_open' },
+  { label: 'Options', money: 'option_money', open: 'option_open' },
+] as const
+
 /** What holds for every setup together. */
 export function DeskSettingsForm({ saved }: { saved: DeskSettings }) {
   // react-doctor-disable-next-line react-doctor/no-derived-useState -- RunSetups keys this form by the saved settings, so new ones start a new form
   const [draft, setDraft] = useState(saved)
   const [loss, setLoss] = useState(String(saved.total_loss))
-  const next = { ...draft, total_loss: Number(loss) }
+  // react-doctor-disable-next-line react-doctor/no-derived-useState -- RunSetups keys this form by the saved settings, so new ones start a new form
+  const [limits, setLimits] = useState({
+    stock_money: String(saved.stock_money),
+    stock_open: String(saved.stock_open),
+    option_money: String(saved.option_money),
+    option_open: String(saved.option_open),
+  })
+  const next = {
+    ...draft,
+    total_loss: Number(loss),
+    stock_money: Number(limits.stock_money),
+    stock_open: Number(limits.stock_open),
+    option_money: Number(limits.option_money),
+    option_open: Number(limits.option_open),
+  }
   const save = useDeskAction(
     async () => {
       if (!(next.total_loss > 0)) throw new Error('Enter the loss limit in rupees.')
+      if (!(next.stock_money > 0 && next.option_money > 0)) {
+        throw new Error('Enter the money for stocks and for options in rupees.')
+      }
+      if (!(Number.isInteger(next.stock_open) && Number.isInteger(next.option_open))) {
+        throw new Error('Enter the most open trades as whole numbers.')
+      }
       await tradeDeskApi.saveSettings(next)
     },
     { said: 'Settings saved.', fallback: 'The settings could not be saved. Try again.' }
@@ -32,7 +57,7 @@ export function DeskSettingsForm({ saved }: { saved: DeskSettings }) {
   return (
     <Section
       title="For every setup together"
-      detail="Stocks and options share these. A tighter loss limit applies now, a looser one from tomorrow."
+      detail="Sandbox and Live are counted apart. A tighter loss limit applies now, a looser one from tomorrow."
       actions={
         <Button
           className={BAND_BUTTON}
@@ -44,6 +69,30 @@ export function DeskSettingsForm({ saved }: { saved: DeskSettings }) {
       }
     >
       <div className={cn('flex flex-col items-start gap-3 py-3 text-sm', INSET)}>
+        {SECTIONS.map(({ label, money, open }) => (
+          <div key={label} className="flex flex-wrap items-center gap-3">
+            {label} may use together
+            <Input
+              type="number"
+              min={1000}
+              aria-label={`Money for ${label.toLowerCase()} in rupees`}
+              className={cn(FIELD, 'w-32 font-mono')}
+              value={limits[money]}
+              onChange={(event) => setLimits({ ...limits, [money]: event.target.value })}
+            />
+            rupees and hold
+            <Input
+              type="number"
+              min={1}
+              max={50}
+              aria-label={`Most open trades for ${label.toLowerCase()}`}
+              className={cn(FIELD, 'w-20 font-mono')}
+              value={limits[open]}
+              onChange={(event) => setLimits({ ...limits, [open]: event.target.value })}
+            />
+            trades at once
+          </div>
+        ))}
         <div className="flex flex-wrap items-center gap-3">
           <label className="flex items-center gap-3">
             <Switch

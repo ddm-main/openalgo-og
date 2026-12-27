@@ -272,6 +272,13 @@ ENTRY: dict[str, Setting] = {
         100,
         "%",
     ),
+    "first": _choice(
+        "When several stocks signal together, take first",
+        "volume",
+        ("volume", "The one trading the most above its usual volume"),
+        ("move", "The one that has moved the most today"),
+        ("list", "The one that is first on the list"),
+    ),
     "stocks": _choice(
         "Stocks",
         "filters",
@@ -625,7 +632,7 @@ def _option_form() -> Form:
         "lots": _when(_count("Lots for each trade", 1, 1, 1000, "lots"), "method", "fixed"),
         "risk": QUANTITY["risk"],
     }
-    entry = _without(ENTRY, "with_nifty", "stocks", "symbols")
+    entry = _without(ENTRY, "with_nifty", "first", "stocks", "symbols")
     entry["spread_pct"] = replace(entry["spread_pct"], default=1)
     entry["most_late_pct"] = replace(entry["most_late_pct"], default=0.3)
     entry["most_run_pct"] = replace(

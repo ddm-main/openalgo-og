@@ -28,7 +28,7 @@ from services.risk.day_limits import (
     trade_opened,
     why_not_open,
 )
-from services.trade_setups import manage, rules
+from services.trade_setups import manage, reasons, rules
 from services.trade_setups.manage import Exit, ExitReason, Levels, NoTrade, Trade
 from services.trade_setups.rules import Candles, Flags, Floats
 from services.trade_setups.settings import CANDLE_MINUTES, minutes_of
@@ -60,6 +60,8 @@ class Prepared:
     range_low: Floats
     line: Floats
     last_close: Floats
+    #: How many times its usual volume the signal candle traded.
+    busy: Floats
     at: Mapping[int, int]
 
 
@@ -71,6 +73,7 @@ class _Open:
     quantity: int
     first_stop: float
     target: float | None
+    why: str
     exits: list[tuple[int, Exit]] = field(default_factory=list)
     charges: float = 0.0
     gross: float = 0.0
@@ -85,6 +88,8 @@ class Signal:
     side: Side
     price: float
     until: float
+    #: The candle it came from, or -1 when it did not come from one here.
+    index: int = -1
 
 
 def trades_on(times: Mapping[str, Any], weekday: int) -> bool:
@@ -115,6 +120,18 @@ def limit_price(entry: Mapping[str, Any], signal: Signal) -> float:
     """The worst price a limit order for a signal accepts."""
     share = entry["limit_pct"] / 100
     return signal.price * (1 + share if signal.side is Side.BUY else 1 - share)
+
+
+def first_strength(entry: Mapping[str, Any], stock: Prepared, index: int) -> float:
+    """How strongly a signal asks to be taken before others that came with it. Zero is unranked."""
+    first = entry.get("first", "list")
+    if first == "volume":
+        value = float(stock.busy[index])
+    elif first == "move":
+        value = abs(float(stock.candles.close[index] / stock.last_close[index]) - 1)
+    else:
+        return 0.0
+    return 0.0 if np.isnan(value) else value
 
 
 def refused_by_day(
@@ -183,6 +200,7 @@ def prepare(setup: Mapping[str, Any], base: Candles) -> Prepared:
         range_low=_expand(low, finished),
         line=_expand(_trail_line(exits["trail"], candles), finished),
         last_close=rules.previous_day(base)[2],
+        busy=_expand(reasons.usual_volume_times(candles), finished),
         at={int(moment): index for index, moment in enumerate(base.time)},
     )
 
@@ -278,6 +296,7 @@ class Walk:
             "side": "buy" if held.trade.is_long else "sell",
             "entry_time": held.entry_time,
             "entry_price": round(entry, 2),
+            "why": held.why,
             "quantity": held.quantity,
             "stop": round(held.first_stop, 2),
             "target": None if held.target is None else round(held.target, 2),
@@ -349,6 +368,7 @@ class Walk:
             trade.quantity,
             trade.stop or price,
             trade.risk.target_price,
+            reasons.why(entry, stock.candles, signal.index, side) if signal.index >= 0 else "",
             charges=self.charge_for(side.value.upper(), price * trade.quantity),
         )
         return True
@@ -422,7 +442,7 @@ class Walk:
         if refusal is not None:
             self.missed[refusal] += 1
             return None
-        return Signal(side, price, end + entry["cancel_minutes"])
+        return Signal(side, price, end + entry["cancel_minutes"], index)
 
     def _square_off(self, moment: int, now: float) -> None:
         for symbol, held in list(self.open.items()):
@@ -463,13 +483,18 @@ class Walk:
         self._judge_day(moment, end)
 
     def _look(self, moment: int, end: float, watched: Sequence[Watched]) -> None:
+        found: list[tuple[float, str, Signal]] = []
         for stock in watched:
             index = self.stocks[stock.symbol].at.get(moment)
             if index is None or stock.symbol in self.open or stock.symbol in self.waiting:
                 continue
             wanted = self._wanted(stock, index, end)
             if wanted is not None:
-                self.waiting[stock.symbol] = wanted
+                strength = first_strength(self.setup["entry"], self.stocks[stock.symbol], index)
+                found.append((strength, stock.symbol, wanted))
+        # Sorting keeps the list's own order between equals.
+        for _strength, symbol, wanted in sorted(found, key=lambda item: -item[0]):
+            self.waiting[symbol] = wanted
 
     def _intraday(self, midnight: int, watched: Sequence[Watched]) -> None:
         times = self.setup["times"]
