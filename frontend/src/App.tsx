@@ -97,10 +97,10 @@ const PythonStrategyGuide = lazy(() => import('@/pages/python-strategy/PythonStr
 
 // Strategy module: multi-leg options strategies with risk management
 const StockTrading = lazy(() => import('@/pages/stock-trading/StockTrading'))
-const TradeSetups = lazy(() => import('@/pages/stock-trading/TradeSetups'))
+const Strategies = lazy(() => import('@/pages/stock-trading/Strategies'))
 const PastTests = lazy(() => import('@/pages/stock-trading/PastTests'))
 const DayReplay = lazy(() => import('@/pages/stock-trading/DayReplay'))
-const RunSetups = lazy(() => import('@/pages/stock-trading/RunSetups'))
+const RunStrategies = lazy(() => import('@/pages/stock-trading/RunStrategies'))
 const StrategyList = lazy(() => import('@/pages/strategy/List'))
 const StrategyWizard = lazy(() => import('@/pages/strategy/Wizard'))
 const StrategyDetail = lazy(() => import('@/pages/strategy/Detail'))
@@ -222,7 +222,7 @@ function App() {
                 <Route path="/stock-trading" element={<StockTrading />} />
                 <Route
                   path="/stock-trading/setups"
-                  element={<TradeSetups key="stock" section="stock" />}
+                  element={<Strategies key="stock" section="stock" />}
                 />
                 <Route
                   path="/stock-trading/past-tests"
@@ -234,11 +234,11 @@ function App() {
                 />
                 <Route
                   path="/stock-trading/run"
-                  element={<RunSetups key="stock" section="stock" />}
+                  element={<RunStrategies key="stock" section="stock" />}
                 />
                 <Route
                   path="/option-trading/setups"
-                  element={<TradeSetups key="option" section="option" />}
+                  element={<Strategies key="option" section="option" />}
                 />
                 <Route
                   path="/option-trading/past-tests"
@@ -250,7 +250,7 @@ function App() {
                 />
                 <Route
                   path="/option-trading/run"
-                  element={<RunSetups key="option" section="option" />}
+                  element={<RunStrategies key="option" section="option" />}
                 />
                 <Route path="/scalping" element={<Scalping />} />
                 <Route path="/optionchain" element={<OptionChain />} />

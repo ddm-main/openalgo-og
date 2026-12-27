@@ -72,7 +72,7 @@ def parse(raw: Any) -> dict[str, Any]:
             raise SetupError("Each switch must be on or off. Reload the page.")
     loss = raw["total_loss"]
     if isinstance(loss, bool) or not isinstance(loss, (int, float)) or not 1 <= loss <= _MOST:
-        raise SetupError("The loss limit for all setups must be 1 rupee or more.")
+        raise SetupError("The loss limit for all strategies must be 1 rupee or more.")
     for name, words in (("stock", "stocks"), ("option", "options")):
         money, most = raw[f"{name}_money"], raw[f"{name}_open"]
         if (

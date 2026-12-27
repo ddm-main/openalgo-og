@@ -56,7 +56,7 @@ function Figure({ label, value }: { label: string; value: string }) {
   )
 }
 
-/** What one trade of the setup puts in, risks, makes and pays, as it is being changed. */
+/** What one trade of the strategy puts in, risks, makes and pays, as it is being changed. */
 export function SetupCostBand({ kind, config }: { kind: SetupKind; config: SetupConfig }) {
   const option = kind === 'option'
   const [price, setPrice] = useState(option ? '100' : '500')

@@ -163,6 +163,12 @@ beforeEach(() => {
 
 const press = (name: string) => userEvent.click(screen.getByRole('button', { name }))
 
+/** The page with the form of a new replay open. */
+async function openForm(section: 'stock' | 'option' = 'stock') {
+  renderWithQuery(<DayReplay section={section} />)
+  await userEvent.click(await screen.findByRole('button', { name: 'New replay' }))
+}
+
 describe('DayReplay', () => {
   it('starts the day empty and adds each decision as its minute closes', async () => {
     renderWithQuery(<DayReplay />)
@@ -214,8 +220,8 @@ describe('DayReplay', () => {
   it('asks for a chosen day, and not before one is chosen', async () => {
     serve([])
     api.startTest.mockResolvedValue(9)
-    renderWithQuery(<DayReplay />)
-    await userEvent.click(await screen.findByRole('radio', { name: 'A day I choose' }))
+    await openForm()
+    await userEvent.click(screen.getByRole('radio', { name: 'A day I choose' }))
     await press('Start replay')
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Choose a day.'))
     expect(api.startTest).not.toHaveBeenCalled()
@@ -260,15 +266,15 @@ describe('DayReplay', () => {
     expect(screen.getByRole('button', { name: 'Next day' })).toBeDisabled()
   })
 
-  it('asks for a number of days for swing setups', async () => {
+  it('asks for a number of days for swing strategies', async () => {
     serve([])
     api.startTest.mockResolvedValue(9)
     api.setups.mockImplementation(async (kind: string) => ({
       setups: kind === 'swing' ? [savedSetup(7, 'Daily trend')] : setups,
       settings,
     }))
-    renderWithQuery(<DayReplay />)
-    await userEvent.click(await screen.findByRole('radio', { name: 'Swing' }))
+    await openForm()
+    await userEvent.click(screen.getByRole('radio', { name: 'Swing' }))
     expect(await screen.findByLabelText('Trading days (up to 60)')).toHaveValue(20)
     await press('Start replay')
     await waitFor(() =>
@@ -291,8 +297,8 @@ describe('DayReplay', () => {
 
   it('replays options in the option section, and stocks stay out of it', async () => {
     serve([replay()])
-    renderWithQuery(<DayReplay section="option" />)
-    expect(await screen.findByText('No replays yet')).toBeVisible()
+    await openForm('option')
+    expect(screen.getByText('No replays yet')).toBeInTheDocument()
     expect(api.setups).toHaveBeenCalledWith('option')
     expect(screen.queryByRole('radio', { name: 'Swing' })).toBeNull()
     await userEvent.click(screen.getByRole('button', { name: 'Start replay' }))

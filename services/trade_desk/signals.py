@@ -114,7 +114,7 @@ def setup_of(run: Mapping[str, Any]) -> dict[str, Any]:
     """
     saved = trade_setups_db.get_setup(run["user_id"], run["setup_id"])
     if saved is None:
-        raise SetupError("This setup is no longer saved.")
+        raise SetupError("This strategy is no longer saved.")
     return parse_setup(complete(saved["config"], run["kind"]), run["kind"])
 
 
@@ -464,6 +464,6 @@ def tick() -> None:
         for user_id in store.users_with_runs():
             look(user_id, now)
     except Exception:
-        logger.exception("Reading candles for running setups failed")
+        logger.exception("Reading candles for running strategies failed")
     finally:
         remove_all_scoped_sessions()

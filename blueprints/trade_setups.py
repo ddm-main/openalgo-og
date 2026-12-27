@@ -13,7 +13,7 @@ from database import trade_setups_db as store
 from limiter import limiter
 from services.stock_filter.clock import iso, now_ist, stored
 from services.stock_filter.scan import ScanError
-from services.trade_setups import cost, option_days, past_candles, past_test
+from services.trade_setups import cost, option_days, outcomes, past_candles, past_test
 from services.trade_setups import request as asked
 from services.trade_setups.saved import setups_of
 from services.trade_setups.settings import (
@@ -86,6 +86,19 @@ def list_setups() -> ResponseReturnValue:
     )
 
 
+@trade_setups_bp.route("/api/records", methods=["GET"])
+@check_session_validity
+@_api_limit
+def show_records() -> ResponseReturnValue:
+    """What each setup of a kind has made: in its newest past test, in Sandbox and in Live."""
+    user, kind = session["user"], _kind(request.args.get("kind", "stock"))
+    found = outcomes.records(user, kind)
+    for run in trade_desk_db.list_runs(user):
+        if run["setup_id"] in found:
+            found[run["setup_id"]].setdefault("running", []).append(run["mode"])
+    return jsonify({"status": "success", "data": {str(key): row for key, row in found.items()}})
+
+
 def _save(setup_id: int | None) -> ResponseReturnValue:
     payload = _body()
     user = session["user"]
@@ -94,12 +107,12 @@ def _save(setup_id: int | None) -> ResponseReturnValue:
     else:
         existing = store.get_setup(user, setup_id)
         if existing is None:
-            return _error("That setup is no longer saved. Reload the page.", 404)
+            return _error("That strategy is no longer saved. Reload the page.", 404)
         kind = existing["kind"]
     name, config = parse_name(payload.get("name")), parse_setup(payload.get("config"), kind)
     saved = store.save_setup(user, kind, name, config, stored(now_ist()), setup_id)
     if saved is None:
-        return _error(f"You already have a setup called {name}. Choose another name.", 409)
+        return _error(f"You already have a strategy called {name}. Choose another name.", 409)
     return jsonify({"status": "success", "data": {"id": saved}})
 
 
@@ -126,11 +139,11 @@ def delete_setup(setup_id: int) -> ResponseReturnValue:
     user = session["user"]
     setup = store.get_setup(user, setup_id)
     if setup is None:
-        return _error("That setup is no longer saved. Reload the page.", 404)
+        return _error("That strategy is no longer saved. Reload the page.", 404)
     if len(store.list_setups(user, setup["kind"])) <= 1:
-        return _error("Keep at least one setup. Change this one instead.", 409)
+        return _error("Keep at least one strategy. Change this one instead.", 409)
     if any(run["setup_id"] == setup_id for run in trade_desk_db.list_runs(user)):
-        return _error("This setup is running. Stop it first, then delete it.", 409)
+        return _error("This strategy is running. Stop it first, then delete it.", 409)
     store.delete_setup(user, setup_id)
     return jsonify({"status": "success"})
 
@@ -147,6 +160,19 @@ def setup_costs() -> ResponseReturnValue:
     return jsonify({"status": "success", "data": found})
 
 
+@trade_setups_bp.route("/api/days/<day>", methods=["GET"])
+@check_session_validity
+@_api_limit
+def show_day(day: str) -> ResponseReturnValue:
+    """What past tests traded on a day (``?kind=stock``), from the newest test of each setup."""
+    kind = _kind(request.args.get("kind", "stock"))
+    try:
+        chosen = date.fromisoformat(day)
+    except ValueError:
+        raise SetupError("Choose the day again. It could not be read.") from None
+    return jsonify({"status": "success", "data": outcomes.on_day(session["user"], kind, chosen)})
+
+
 def _test_reply(test: dict[str, Any]) -> dict[str, Any]:
     return {
         **test,
@@ -159,12 +185,16 @@ def _test_reply(test: dict[str, Any]) -> dict[str, Any]:
 @check_session_validity
 @_api_limit
 def list_tests() -> ResponseReturnValue:
-    """The trader's past tests, newest first, without their trades."""
+    """The trader's past tests, newest first, with their results in short."""
+    user = session["user"]
     return jsonify(
         {
             "status": "success",
             "data": {
-                "tests": [_test_reply(test) for test in store.list_tests(session["user"])],
+                "tests": [
+                    {**_test_reply(test), "summary": outcomes.summary(user, test)}
+                    for test in store.list_tests(user)
+                ],
                 "most_days": asked.MOST_DAYS,
                 "most_swing_days": asked.MOST_SWING_DAYS,
                 "most_setups": asked.MOST_SETUPS,
@@ -191,16 +221,16 @@ def start_test() -> ResponseReturnValue:
     payload, user = _body(), session["user"]
     ids = payload.get("setup_ids")
     if not isinstance(ids, list) or not all(type(item) is int for item in ids):
-        raise SetupError("Choose the setups to test.")
+        raise SetupError("Choose the strategies to test.")
     chosen, kinds = {}, set()
     for setup_id in dict.fromkeys(ids):
         setup = store.get_setup(user, setup_id)
         if setup is None:
-            return _error("A setup you chose is no longer saved. Reload the page.", 404)
+            return _error("A strategy you chose is no longer saved. Reload the page.", 404)
         kinds.add(setup["kind"])
         chosen[setup["name"]] = parse_setup(complete(setup["config"], setup["kind"]), setup["kind"])
     if len(kinds) > 1:
-        raise SetupError("Test intraday, swing and option setups separately.")
+        raise SetupError("Test intraday, swing and option strategies separately.")
     try:
         test_id = past_test.start(user, asked.parse_request(payload, chosen, *kinds))
     except ScanError as error:

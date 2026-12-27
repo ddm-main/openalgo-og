@@ -808,7 +808,7 @@ def test_a_comparison_that_cannot_be_done_is_refused(broker, changes):
 def test_a_comparison_takes_one_setup(broker):
     setups = {"A": parse_setup(breakout_setup()), "B": parse_setup(breakout_setup())}
     raw = {"days": 60, "symbols": [], "worse_pct": 0, "compare": True}
-    with pytest.raises(SetupError, match="one setup"):
+    with pytest.raises(SetupError, match="one strategy"):
         wanted.parse_request(raw, setups)
 
 
@@ -923,8 +923,8 @@ def test_the_last_setup_is_kept(client):
     ("change", "words"),
     [
         ({"setup_ids": []}, "Choose 1 to 4"),
-        ({"setup_ids": ["1"]}, "Choose the setups"),
-        ({"setup_ids": [True]}, "Choose the setups"),
+        ({"setup_ids": ["1"]}, "Choose the strategies"),
+        ({"setup_ids": [True]}, "Choose the strategies"),
         ({"days": 0}, "between 1 and 60"),
         ({"days": 61}, "between 1 and 60"),
         ({"days": "20"}, "between 1 and 60"),
@@ -1292,7 +1292,7 @@ def test_options_are_tested_apart_from_stocks(client, monkeypatch):
     asked = {"days": 2, "symbols": [], "worse_pct": 0}
     reply = client.post(f"{BASE}/tests", json={**asked, "setup_ids": [setup_id, stock_id]})
     assert (reply.status_code, started) == (400, [])
-    assert "option setups separately" in reply.json["message"]
+    assert "option strategies separately" in reply.json["message"]
     assert client.post(f"{BASE}/tests", json={**asked, "setup_ids": [setup_id]}).status_code == 202
     assert [request.kind for request in started] == ["option"]
 

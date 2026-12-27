@@ -541,7 +541,7 @@ def test_options_take_no_chosen_stocks_and_no_rule_comparison():
     assert wanted.parse_request(asked, setups, "option").kind == "option"
     with pytest.raises(SetupError, match="no stocks"):
         wanted.parse_request({**asked, "symbols": ["SBIN"]}, setups, "option")
-    with pytest.raises(SetupError, match="stock setups"):
+    with pytest.raises(SetupError, match="stock strategies"):
         wanted.parse_request({**asked, "days": 30, "compare": True}, setups, "option")
 
 

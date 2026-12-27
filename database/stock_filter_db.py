@@ -258,6 +258,14 @@ def ranges_on(trade_date: date) -> dict[str, tuple[float, float]]:
     return {row.symbol: (row.high, row.low) for row in rows.filter_by(trade_date=trade_date)}
 
 
+def closes_on(trade_date: date, symbols: Iterable[str]) -> dict[str, float]:
+    """The closing prices of some shares on a date, as far as NSE's file of it is loaded."""
+    rows = db_session.query(NseDailyShare.symbol, NseDailyShare.close).filter(
+        NseDailyShare.trade_date == trade_date, NseDailyShare.symbol.in_(list(symbols))
+    )
+    return {row.symbol: row.close for row in rows}
+
+
 def price_changes_between(after: date, until: date) -> set[str]:
     """The shares with a split, bonus or similar after one date, up to and including another."""
     rows = db_session.query(NsePriceChange.symbol).filter(
@@ -548,6 +556,58 @@ def get_list(user_id: str, trade_date: date) -> dict[str, Any] | None:
             for item in items
         ],
     }
+
+
+def save_past_list(
+    user_id: str,
+    trade_date: date,
+    items: list[dict[str, Any]],
+    counts: tuple[int, int],
+    now: datetime,
+) -> bool:
+    """Store the list worked out afterwards for a day that is over.
+
+    ``items`` say when each stock would have joined. A list made on the day
+    itself is what really happened, so it is kept and False comes back.
+    """
+    try:
+        row = _day_row(user_id, trade_date, now)
+        if row.scanned_at is not None and row.scanned_at.date() == trade_date:
+            db_session.rollback()
+            return False
+        db_session.query(StockDayItem).filter_by(list_id=row.id).delete()
+        db_session.bulk_insert_mappings(
+            StockDayItem, [{**item, "list_id": row.id, "removed": False} for item in items]
+        )
+        row.scanned_at = row.checked_at = row.attempted_at = now
+        row.problem = None
+        row.checked, row.not_checked = counts
+        db_session.commit()
+        return True
+    except Exception:
+        db_session.rollback()
+        raise
+
+
+def listed_between(user_id: str, first: date, last: date) -> dict[date, tuple[int, datetime]]:
+    """How many stocks each day's list holds and when it was made, for the days that have one."""
+    rows = (
+        db_session.query(
+            StockDayList.trade_date, StockDayList.scanned_at, func.count(StockDayItem.id)
+        )
+        .outerjoin(
+            StockDayItem,
+            (StockDayItem.list_id == StockDayList.id) & StockDayItem.removed.is_(False),
+        )
+        .filter(
+            StockDayList.user_id == user_id,
+            StockDayList.trade_date >= first,
+            StockDayList.trade_date <= last,
+            StockDayList.scanned_at.is_not(None),
+        )
+        .group_by(StockDayList.id)
+    )
+    return {day: (count, made) for day, made, count in rows}
 
 
 def set_removed(user_id: str, item_id: int, removed: bool) -> bool:

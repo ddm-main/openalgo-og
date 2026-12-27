@@ -348,7 +348,7 @@ def test_a_position_closed_elsewhere_is_not_sold_again(world):
     world.step(61)
     assert world.sent() == [("BUY", 100)]
     assert trades()[0]["status"] == "closed"
-    assert "outside this setup" in world.alerts[-1]
+    assert "outside this strategy" in world.alerts[-1]
     assert trades()[0]["exit_reason"] == "elsewhere"
 
 

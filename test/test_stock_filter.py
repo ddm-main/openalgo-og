@@ -590,7 +590,7 @@ def test_state_shows_the_starting_filters_and_that_nothing_is_loaded(client):
     data = client.get("/stock-trading/api/state").get_json()["data"]
     assert data["config"] == filters.default_config().to_dict()
     assert data["enabled"] is False
-    assert (data["nse"]["ready"], data["nse"]["days"], data["list"]) == (False, 0, None)
+    assert (data["nse"]["ready"], data["nse"]["days"]) == (False, 0)
 
 
 def test_settings_are_saved_and_read_back(client):

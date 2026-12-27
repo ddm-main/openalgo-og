@@ -107,7 +107,7 @@ def parse_request(
 ) -> TestRequest:
     """Check a test's own settings. ``setups`` have been checked already."""
     if not 1 <= len(setups) <= MOST_SETUPS:
-        raise SetupError(f"Choose 1 to {MOST_SETUPS} setups to test.")
+        raise SetupError(f"Choose 1 to {MOST_SETUPS} strategies to test.")
     days, worse = raw.get("days"), raw.get("worse_pct")
     most = MOST_SWING_DAYS if kind == "swing" else MOST_DAYS
     if isinstance(days, bool) or not isinstance(days, int) or not 1 <= days <= most:
@@ -119,18 +119,18 @@ def parse_request(
         raise SetupError("The request could not be read. Reload the page and try again.")
     longest = MOST_REPLAY_SWING_DAYS if kind == "swing" else MOST_REPLAY_DAYS
     if replay and days > longest:
-        raise SetupError(f"A replay of these setups takes up to {longest} days.")
+        raise SetupError(f"A replay of these strategies takes up to {longest} days.")
     if kind == "option" and compare:
-        raise SetupError("Trying every entry rule is for stock setups.")
+        raise SetupError("Trying every entry rule is for stock strategies.")
     if compare and (len(setups) != 1 or days < FEWEST_COMPARED_DAYS):
         raise SetupError(
-            f"Choose one setup and at least {FEWEST_COMPARED_DAYS} trading days to try every "
+            f"Choose one strategy and at least {FEWEST_COMPARED_DAYS} trading days to try every "
             "entry rule."
         )
     last_day = _last_day(raw.get("last_day"), days, now or now_ist())
     symbols = parse_symbols(raw.get("symbols"))
     if kind == "option" and symbols:
-        raise SetupError("An option setup trades the index it names, so no stocks can be chosen.")
+        raise SetupError("An option strategy trades the index it names, so no stocks can be chosen.")
     return TestRequest(setups, days, symbols, float(worse), kind, last_day, replay, compare)
 
 

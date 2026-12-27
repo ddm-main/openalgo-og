@@ -251,49 +251,64 @@ export function OpenTrades({ trades }: { trades: DeskTrade[] }) {
   )
 }
 
-export function ClosedTrades({ trades }: { trades: DeskTrade[] }) {
+/** Trades of one day that have ended, and any of them still open. */
+export function ClosedTrades({
+  trades,
+  title = 'Closed today',
+}: {
+  trades: DeskTrade[]
+  title?: string
+}) {
   return (
-    <Section title="Closed today">
-      <Table className={BOOK_TABLE} aria-label="Closed today">
+    <Section title={title}>
+      <Table className={cn(BOOK_TABLE, '[&_tbody_td]:py-1.5')} aria-label={title}>
         <TableHeader>
           <TableRow>
             <TableHead>Symbol</TableHead>
             <TableHead>Side</TableHead>
-            <TableHead>Mode</TableHead>
-            <TableHead className="text-right">Quantity</TableHead>
-            <TableHead>Entered</TableHead>
-            <TableHead className="text-right">Entry price</TableHead>
-            <TableHead>Closed</TableHead>
-            <TableHead>Last exit</TableHead>
+            <TableHead>Entry</TableHead>
+            <TableHead>Exit</TableHead>
+            <TableHead className="text-right">Profit (₹)</TableHead>
             <TableHead className="text-right">Charges (₹)</TableHead>
-            <TableHead className="text-right">After charges (₹)</TableHead>
+            <TableHead>Mode</TableHead>
+            <TableHead>Why</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
           {trades.map((trade) => (
             <TableRow key={trade.id}>
-              <TableCell className="font-medium">{trade.symbol}</TableCell>
+              <TableCell className="font-medium">
+                {trade.symbol}
+                <span className="text-text-2 block text-xs font-normal">{trade.setup}</span>
+              </TableCell>
               <TableCell>
                 <Side trade={trade} />
+                <span className="text-text-2 block font-mono text-xs">{trade.quantity}</span>
               </TableCell>
+              <TableCell className="whitespace-nowrap">
+                <span className="font-mono">{price(trade.entry_price)}</span>
+                <span className="text-text-2 block text-xs">
+                  {trade.opened_at ? dayTimeText(trade.opened_at) : null}
+                </span>
+              </TableCell>
+              <TableCell className="whitespace-nowrap">
+                <span className="font-mono">{price(trade.exit_price)}</span>
+                <span className="text-text-2 block text-xs">
+                  {trade.closed_at
+                    ? `${EXITS[trade.exit_reason ?? ''] ?? trade.exit_reason ?? 'Closed'}, ${dayTimeText(trade.closed_at)}`
+                    : 'Still open'}
+                </span>
+              </TableCell>
+              <TableCell className={cn('text-right font-mono', signTone(trade.money))}>
+                {priceText(trade.money)}
+              </TableCell>
+              <TableCell className="text-right font-mono">{priceText(trade.charges)}</TableCell>
               <TableCell>
                 <ModeBadge mode={trade.mode} />
               </TableCell>
-              <TableCell className="text-right font-mono">{trade.quantity}</TableCell>
-              <TableCell className="whitespace-nowrap">
-                {trade.opened_at ? dayTimeText(trade.opened_at) : MISSING}
-              </TableCell>
-              <TableCell className="text-right font-mono">{price(trade.entry_price)}</TableCell>
-              <TableCell className="whitespace-nowrap">
-                {trade.closed_at ? dayTimeText(trade.closed_at) : MISSING}
-              </TableCell>
               <TableCell className="min-w-56 whitespace-normal">
-                {trade.exit_reason ? (EXITS[trade.exit_reason] ?? trade.exit_reason) : trade.note}
+                {trade.note}
                 <Why trade={trade} />
-              </TableCell>
-              <TableCell className="text-right font-mono">{priceText(trade.charges)}</TableCell>
-              <TableCell className={cn('text-right font-mono', signTone(trade.money))}>
-                {priceText(trade.money)}
               </TableCell>
             </TableRow>
           ))}

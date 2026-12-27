@@ -2,7 +2,7 @@ import { useMutation } from '@tanstack/react-query'
 import { useState } from 'react'
 import { type Desk, type ReadyCheck, type TradeMode, tradeDeskApi } from '@/api/trade-desk'
 import { BAND_BUTTON } from '@/components/books-a/bookStyles'
-import { Section } from '@/components/stock-trading/Section'
+import { SidePanel } from '@/components/stock-trading/SidePanel'
 import { FIELD } from '@/components/trade-setups/SettingField'
 import {
   AlertDialog,
@@ -53,7 +53,7 @@ function CheckList({ checks }: { checks: ReadyCheck[] }) {
 
 const ALL = 'all'
 
-/** One list from several setups' checks: each check once, with the setups that fail it. */
+/** One list from several strategies' checks: each check once, with the strategies that fail it. */
 function together(found: { name: string; checks: ReadyCheck[] }[]): ReadyCheck[] {
   if (found.length === 1) return found[0].checks
   const labels = [...new Set(found.flatMap(({ checks }) => checks.map(({ label }) => label)))]
@@ -64,7 +64,7 @@ function together(found: { name: string; checks: ReadyCheck[] }[]): ReadyCheck[]
     const failed = each.filter(({ check }) => !check.ok)
     if (failed.length === 0) return each[0].check
     const words = [...new Set(failed.map(({ check }) => check.words))]
-    // What every setup says is said once; the rest names its setups.
+    // What every strategy says is said once; the rest names its strategies.
     const said =
       words.length === 1 && failed.length === found.length
         ? words
@@ -80,9 +80,20 @@ function together(found: { name: string; checks: ReadyCheck[] }[]): ReadyCheck[]
   })
 }
 
-/** Choose one setup or all of them, check they are ready, and start them in Sandbox or Live. */
-export function StartSetup({ desk, section }: { desk: Desk; section: 'stock' | 'option' }) {
-  const [chosenId, setChosenId] = useState<number | typeof ALL | null>(null)
+/** Choose one strategy or all of them, check they are ready, and start them in Sandbox or Live. */
+export function StartSetup({
+  desk,
+  section,
+  first = null,
+  onClose,
+}: {
+  desk: Desk
+  section: 'stock' | 'option'
+  /** The strategy to have chosen at first. */
+  first?: number | null
+  onClose: () => void
+}) {
+  const [chosenId, setChosenId] = useState<number | typeof ALL | null>(first)
   const [mode, setMode] = useState<TradeMode>('sandbox')
   const [confirming, setConfirming] = useState(false)
   const setup = desk.setups.find((item) => item.id === chosenId) ?? desk.setups[0]
@@ -91,7 +102,7 @@ export function StartSetup({ desk, section }: { desk: Desk; section: 'stock' | '
     desk.runs.flatMap((run) => (run.mode === mode && run.status !== 'off' ? [run.setup_id] : []))
   )
   const targets = all ? desk.setups.filter((item) => !running.has(item.id)) : [setup]
-  const name = all ? `all ${section} setups` : setup.name
+  const name = all ? `all ${section} strategies` : setup.name
   const { settings } = desk
   const money = section === 'stock' ? settings.stock_money : settings.option_money
   const most = section === 'stock' ? settings.stock_open : settings.option_open
@@ -114,20 +125,22 @@ export function StartSetup({ desk, section }: { desk: Desk; section: 'stock' | '
       for (const target of targets) await tradeDeskApi.start(target.id, mode)
     },
     {
-      said: all ? 'Setups started.' : 'Setup started.',
-      fallback: 'The setup could not be started. Try again in a minute.',
-      onDone: check.reset,
+      said: all ? 'Strategies started.' : 'Strategy started.',
+      fallback: 'The strategy could not be started. Try again in a minute.',
+      onDone: onClose,
     }
   )
   const busy = check.isPending || start.isPending
   const ready = check.data?.ready === true
 
   return (
-    <Section
-      title="Start a setup"
+    <SidePanel
+      open
+      onOpenChange={(open) => !open && onClose()}
+      title="Start a strategy"
       detail="Check it first. Start is offered once everything it needs is ready."
-      actions={
-        <div className="flex flex-wrap gap-2">
+      footer={
+        <>
           <Button
             variant="outline"
             className={BAND_BUTTON}
@@ -143,12 +156,12 @@ export function StartSetup({ desk, section }: { desk: Desk; section: 'stock' | '
           >
             Start in {mode === 'live' ? 'Live' : 'Sandbox'}
           </Button>
-        </div>
+        </>
       }
     >
       <div className={cn('flex flex-wrap items-end gap-x-8 gap-y-3 py-3', INSET)}>
         <label className="flex max-w-full flex-col gap-1">
-          <span className={MICRO}>Setup</span>
+          <span className={MICRO}>Strategy</span>
           <NativeSelect
             className={cn(FIELD, 'w-auto max-w-full')}
             disabled={busy}
@@ -187,7 +200,7 @@ export function StartSetup({ desk, section }: { desk: Desk; section: 'stock' | '
         ) : null}
         {settings[section === 'stock' ? 'live_stock' : 'live_option'] ? null : (
           <p className="text-text-2 pb-1.5 text-sm">
-            Live is off for {section === 'stock' ? 'stocks' : 'options'} in the settings below.
+            Live is off for {section === 'stock' ? 'stocks' : 'options'} in Settings.
           </p>
         )}
       </div>
@@ -202,11 +215,11 @@ export function StartSetup({ desk, section }: { desk: Desk; section: 'stock' | '
               {mode === 'live'
                 ? 'Real orders go to your broker without asking again until you stop. Trades can lose more than the stop loss when a price jumps. '
                 : 'Trades are made with practice money at real prices until you stop. '}
-              {section === 'stock' ? 'Stock' : 'Option'} setups may use {rupees.format(money)}{' '}
+              {section === 'stock' ? 'Stock' : 'Option'} strategies may use {rupees.format(money)}{' '}
               together and hold {most} trades at once.
               {settings.total_on
-                ? ` New trades stop for the day once every setup together loses ${rupees.format(settings.total_loss)}.`
-                : ' No loss limit is set for every setup together.'}
+                ? ` New trades stop for the day once every strategy together loses ${rupees.format(settings.total_loss)}.`
+                : ' No loss limit is set for every strategy together.'}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -217,6 +230,6 @@ export function StartSetup({ desk, section }: { desk: Desk; section: 'stock' | '
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </Section>
+    </SidePanel>
   )
 }

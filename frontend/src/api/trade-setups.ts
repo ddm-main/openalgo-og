@@ -14,6 +14,9 @@ export type SetupKind = 'stock' | 'swing' | 'option'
 export const SETUPS_KEY = ['trade-setups', 'setups'] as const
 export const setupsKey = (kind: SetupKind) => [...SETUPS_KEY, kind] as const
 export const TESTS_KEY = ['trade-setups', 'tests'] as const
+export const RECORDS_KEY = ['trade-setups', 'records'] as const
+/** What past tests traded on a day; it changes when a test ends. */
+export const TESTED_DAY_KEY = [...TESTS_KEY, 'day'] as const
 
 /** A number is null while its field is empty; the page refuses to save one. */
 export type SettingValue = number | string | boolean | null
@@ -232,6 +235,50 @@ export interface SetupCost {
   assumed_stop_pct: number | null
 }
 
+/** A strategy's figures in a list, without its trades. */
+export interface BriefTotals extends Brief {
+  name: string
+  win_rate: number | null
+  charges: number
+  profit_factor: number | null
+  largest_fall: number
+}
+
+export interface TestSummary {
+  from: string
+  to: string
+  days: number
+  stocks: number
+  setups: BriefTotals[]
+  /** All of them at once, as they would run; null when every entry rule was tried. */
+  all: BriefTotals | null
+  by_day: ({ date: string; ended: string | null } & Brief)[]
+}
+
+/** What a strategy's own trades made in Sandbox or in Live. */
+export interface TradedRecord extends Brief {
+  charges: number
+  days: number
+}
+
+export interface SetupRecord {
+  /** Its newest past test; `changed` when its settings were changed since. */
+  test:
+    | (BriefTotals & { id: number; from: string; to: string; days: number; changed: boolean })
+    | null
+  sandbox: TradedRecord | null
+  live: TradedRecord | null
+  /** The modes it is running in now. */
+  running?: ('sandbox' | 'live')[]
+}
+
+/** One strategy's trades on a day, from the newest past test of it that covers the day. */
+export interface TestedDay {
+  test_id: number
+  setup: string
+  trades: TestTrade[]
+}
+
 export interface PastTest {
   id: number
   request: {
@@ -242,6 +289,7 @@ export interface PastTest {
     replay?: boolean
     compare?: boolean
     kind?: SetupKind
+    last_day?: string | null
   }
   status: 'running' | 'done' | 'failed' | 'stopped'
   stage: string
@@ -250,6 +298,8 @@ export interface PastTest {
   problem: string | null
   started_at: string
   finished_at: string | null
+  /** Its results in short, in the list of tests; null unless it is done. */
+  summary?: TestSummary | null
 }
 
 export interface PastTestWithResult extends PastTest {
@@ -340,6 +390,18 @@ export const tradeSetupsApi = {
         `${BASE}/setups?kind=${kind}`
       )
     ).data.data,
+
+  /** What each strategy has made, by its id. */
+  records: async (kind: SetupKind): Promise<Record<string, SetupRecord>> =>
+    (
+      await webClient.get<Envelope<Record<string, SetupRecord>>>(`${BASE}/records`, {
+        params: { kind },
+      })
+    ).data.data,
+
+  testedDay: async (kind: SetupKind, date: string): Promise<TestedDay[]> =>
+    (await webClient.get<Envelope<TestedDay[]>>(`${BASE}/days/${date}`, { params: { kind } })).data
+      .data,
 
   add: async (kind: SetupKind, name: string, config: SetupConfig): Promise<number> =>
     (await webClient.post<Envelope<{ id: number }>>(`${BASE}/setups`, { kind, name, config })).data

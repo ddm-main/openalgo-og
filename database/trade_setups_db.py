@@ -172,7 +172,7 @@ def save_setup(  # noqa: PLR0913 - a row is these six values
         _commit()
     except IntegrityError:
         # The unique name decides, so two saves at once cannot both win.
-        logger.debug("Setup name already used", exc_info=True)
+        logger.debug("Strategy name already used", exc_info=True)
         return None
     return row.id
 

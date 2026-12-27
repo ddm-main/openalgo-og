@@ -29,8 +29,8 @@ const SWITCHES: {
     label: "Then close this section's own trades that the review says to exit",
   },
   { id: 'skip_held', label: 'Do not trade a stock you already hold for delivery' },
-  { id: 'live_stock', label: 'Allow stock setups to start in Live, with real money' },
-  { id: 'live_option', label: 'Allow option setups to start in Live, with real money' },
+  { id: 'live_stock', label: 'Allow stock strategies to start in Live, with real money' },
+  { id: 'live_option', label: 'Allow option strategies to start in Live, with real money' },
   {
     id: 'save_options',
     label: 'Save option prices each evening, so an option can be tested after it expires',
@@ -46,12 +46,12 @@ const SECTIONS = [
   { label: 'Options', money: 'option_money', open: 'option_open' },
 ] as const
 
-/** What holds for every setup together. */
+/** What holds for every strategy together. */
 export function DeskSettingsForm({ saved }: { saved: DeskSettings }) {
-  // react-doctor-disable-next-line react-doctor/no-derived-useState -- RunSetups keys this form by the saved settings, so new ones start a new form
+  // react-doctor-disable-next-line react-doctor/no-derived-useState -- RunStrategies keys this form by the saved settings, so new ones start a new form
   const [draft, setDraft] = useState(saved)
   const [loss, setLoss] = useState(String(saved.total_loss))
-  // react-doctor-disable-next-line react-doctor/no-derived-useState -- RunSetups keys this form by the saved settings, so new ones start a new form
+  // react-doctor-disable-next-line react-doctor/no-derived-useState -- RunStrategies keys this form by the saved settings, so new ones start a new form
   const [limits, setLimits] = useState({
     stock_money: String(saved.stock_money),
     stock_open: String(saved.stock_open),
@@ -81,7 +81,7 @@ export function DeskSettingsForm({ saved }: { saved: DeskSettings }) {
   )
   return (
     <Section
-      title="For every setup together"
+      title="For every strategy together"
       detail="Sandbox and Live are counted apart. A tighter loss limit applies now, a looser one from tomorrow."
       actions={
         <Button
@@ -124,12 +124,12 @@ export function DeskSettingsForm({ saved }: { saved: DeskSettings }) {
               checked={draft.total_on}
               onCheckedChange={(on) => setDraft({ ...draft, total_on: on })}
             />
-            Stop every setup for the day once together they lose
+            Stop every strategy for the day once together they lose
           </label>
           <Input
             type="number"
             min={1}
-            aria-label="Loss for all setups in rupees"
+            aria-label="Loss for all strategies in rupees"
             className={cn(FIELD, 'w-32 font-mono')}
             disabled={!draft.total_on}
             value={loss}

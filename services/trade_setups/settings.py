@@ -270,7 +270,7 @@ def parse_name(raw: Any) -> str:
     """The name a setup is saved under."""
     name = raw.strip() if isinstance(raw, str) else ""
     if not name:
-        raise SetupError("Give the setup a name.")
+        raise SetupError("Give the strategy a name.")
     if len(name) > _NAME_LENGTH or not name.isprintable():
         raise SetupError(f"Keep the name to {_NAME_LENGTH} characters on one line.")
     return name
@@ -298,7 +298,7 @@ def _refuse_rules(setup: Mapping[str, Any], form: Form) -> None:
     for used in (entry["trigger"], *entry["confirmations"], setup["exits"]["opposite"]):
         if used["rule"] in form.without_rules:
             raise SetupError(
-                f"{RULES[used['rule']].label} needs candles within the day, so a swing setup "
+                f"{RULES[used['rule']].label} needs candles within the day, so a swing strategy "
                 "cannot use it."
             )
 
@@ -314,10 +314,10 @@ def parse_setup(raw: Any, kind: str = "stock") -> dict[str, Any]:
     if form.option is not None:
         parts.add("option")
     if not isinstance(raw, dict) or set(raw) != parts:
-        raise SetupError("The setup is incomplete. Reload the page.")
+        raise SetupError("The strategy is incomplete. Reload the page.")
     entry_raw, exits_raw, limits_raw = raw["entry"], raw["exits"], raw["limits"]
     if not all(isinstance(part, dict) for part in (entry_raw, exits_raw, limits_raw)):
-        raise SetupError("The setup is incomplete. Reload the page.")
+        raise SetupError("The strategy is incomplete. Reload the page.")
     entry_rest = {k: v for k, v in entry_raw.items() if k not in ("trigger", "confirmations")}
     entry = _values(entry_rest, form.entry, "Entry")
     trigger = _rule(entry_raw.get("trigger"), "trigger")

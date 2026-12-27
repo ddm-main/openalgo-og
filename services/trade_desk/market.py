@@ -74,7 +74,7 @@ def prices(instruments: Iterable[Instrument], api_key: str) -> dict[Instrument, 
         [{"symbol": symbol, "exchange": exchange} for symbol, exchange in wanted], api_key=api_key
     )
     if not ok:
-        logger.warning("No prices for running setups (%s): %s", code, response.get("message"))
+        logger.warning("No prices for running strategies (%s): %s", code, response.get("message"))
         return {}
     found = {key: _price(row) for key, row in quote_rows(response).items()}
     return {key: price for key, price in found.items() if price is not None}

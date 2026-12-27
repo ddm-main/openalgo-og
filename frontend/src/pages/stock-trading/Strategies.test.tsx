@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { SavedSetup, SetupConfig } from '@/api/trade-setups'
+import type { SavedSetup, SetupConfig, SetupRecord } from '@/api/trade-setups'
 import { renderWithQuery } from '@/test/queryRender'
-import { fireEvent, screen, userEvent, waitFor } from '@/test/test-utils'
+import { fireEvent, screen, userEvent, waitFor, within } from '@/test/test-utils'
+import Strategies from './Strategies'
 import { savedSetup, settings } from './setupFixture'
-import TradeSetups from './TradeSetups'
 
 const api = vi.hoisted(() => ({
   setups: vi.fn(),
@@ -11,6 +11,7 @@ const api = vi.hoisted(() => ({
   change: vi.fn(),
   remove: vi.fn(),
   cost: vi.fn(),
+  records: vi.fn(),
 }))
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }))
 
@@ -26,6 +27,8 @@ let stored: SavedSetup[]
 beforeEach(() => {
   vi.clearAllMocks()
   stored = [savedSetup(1, 'First'), savedSetup(2, 'Second')]
+  api.records.mockResolvedValue({})
+  api.cost.mockReturnValue(new Promise(() => {}))
   api.setups.mockImplementation(async () => ({ setups: structuredClone(stored), settings }))
   api.change.mockImplementation(async (id: number, name: string, config: SetupConfig) => {
     stored = stored.map((setup) => (setup.id === id ? { ...setup, name, config } : setup))
@@ -39,12 +42,15 @@ beforeEach(() => {
 const type = (name: string, value: string) =>
   fireEvent.change(screen.getByLabelText(name), { target: { value } })
 
+const press = (name: string) => userEvent.click(screen.getByRole('button', { name }))
+
+/** The page with the first strategy's settings open. */
 async function open(section: 'stock' | 'option' = 'stock') {
-  renderWithQuery(<TradeSetups section={section} />)
-  await screen.findByRole('heading', { name: 'First' })
+  renderWithQuery(<Strategies section={section} />)
+  await userEvent.click(await screen.findByRole('button', { name: 'Configure First' }))
 }
 
-describe('TradeSetups', () => {
+describe('Strategies', () => {
   it('saves a changed indicator value and nothing else', async () => {
     await open()
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
@@ -108,12 +114,15 @@ describe('TradeSetups', () => {
     expect(screen.queryByRole('switch', { name: 'Stop loss' })).toBeNull()
   })
 
-  it('keeps unsaved changes while another setup is looked at', async () => {
+  it('keeps unsaved changes while another strategy is looked at', async () => {
     await open()
     type('Start a trade when, Crossover: Fast length', '7')
-    fireEvent.change(screen.getByLabelText('Setup to change'), { target: { value: '2' } })
+    await press('Close')
+    expect(screen.getByRole('row', { name: /First.*Changes not saved/ })).toBeVisible()
+    await press('Configure Second')
     expect(screen.getByLabelText('Start a trade when, Crossover: Fast length')).toHaveValue(10)
-    fireEvent.change(screen.getByLabelText('Setup to change'), { target: { value: '1' } })
+    await press('Close')
+    await press('Configure First')
     expect(screen.getByLabelText('Start a trade when, Crossover: Fast length')).toHaveValue(7)
   })
 
@@ -133,7 +142,10 @@ describe('TradeSetups', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Delete' }))
     expect(api.remove).not.toHaveBeenCalled()
     await userEvent.click(await screen.findByRole('button', { name: 'Delete' }))
-    await screen.findByRole('heading', { name: 'Second' })
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: 'Configure First' })).toBeNull()
+    )
+    expect(screen.getByRole('button', { name: 'Configure Second' })).toBeVisible()
     expect(api.remove).toHaveBeenCalledWith(1)
   })
 
@@ -161,22 +173,23 @@ describe('TradeSetups', () => {
     })
   })
 
-  it('keeps an unsaved change while the swing setups are looked at', async () => {
+  it('keeps an unsaved change while the swing strategies are looked at', async () => {
     await open()
     type('Start a trade when, Crossover: Fast length', '7')
     api.setups.mockImplementation(async (kind: string) => ({
       setups: kind === 'swing' ? [savedSetup(5, 'Daily trend')] : structuredClone(stored),
       settings,
     }))
+    await press('Close')
     await userEvent.click(screen.getByRole('radio', { name: 'Swing' }))
-    await screen.findByRole('heading', { name: 'Daily trend' })
+    await screen.findByRole('button', { name: 'Configure Daily trend' })
     expect(api.setups).toHaveBeenCalledWith('swing')
     await userEvent.click(screen.getByRole('radio', { name: 'Intraday' }))
-    await screen.findByRole('heading', { name: 'First' })
+    await userEvent.click(await screen.findByRole('button', { name: 'Configure First' }))
     expect(screen.getByLabelText('Start a trade when, Crossover: Fast length')).toHaveValue(7)
   })
 
-  it('shows which option to buy for option setups, and tests them in their own section', async () => {
+  it('shows which option to buy for option strategies, and tests them in their own section', async () => {
     const setup = savedSetup(1, 'First')
     setup.config.option = { steps: 0 }
     api.setups.mockResolvedValue({
@@ -185,13 +198,69 @@ describe('TradeSetups', () => {
     })
     await open('option')
     expect(api.setups).toHaveBeenCalledWith('option')
-    expect(screen.getByRole('link', { name: 'Test on past days' })).toHaveAttribute(
-      'href',
-      '/option-trading/past-tests'
-    )
     await userEvent.click(screen.getByRole('tab', { name: 'Option' }))
     type('Which option: Steps', '2')
     await userEvent.click(screen.getByRole('button', { name: 'Save' }))
     await waitFor(() => expect(api.change.mock.calls[0]?.[2].option).toEqual({ steps: 2 }))
+  })
+
+  it('shows how often each strategy won, in a past test, in Sandbox and in Live', async () => {
+    const figures = {
+      name: 'First',
+      win_rate: 25,
+      charges: 80,
+      profit_factor: 0.5,
+      largest_fall: 9,
+    }
+    const record: SetupRecord = {
+      test: {
+        ...figures,
+        id: 4,
+        trades: 4,
+        wins: 1,
+        net: -1234,
+        from: '2026-12-11',
+        to: '2026-12-24',
+        days: 10,
+        changed: true,
+      },
+      sandbox: { trades: 2, wins: 2, net: 500, charges: 40, days: 1 },
+      live: null,
+      running: ['sandbox'],
+    }
+    api.records.mockResolvedValue({ 1: record, 2: { test: null, sandbox: null, live: null } })
+    renderWithQuery(<Strategies section="option" />)
+    const tested = await screen.findByRole('cell', { name: /25%.*1 of 4 won/ })
+    expect(within(tested).getByText('-₹1,234')).toHaveClass('text-loss')
+    const first = within(screen.getByRole('row', { name: /First/ }))
+    expect(first.getByText('₹500')).toHaveClass('text-profit')
+    expect(first.getByText('Crossover + Trend')).toBeVisible()
+    expect(first.getByText('Sandbox')).toBeVisible()
+    expect(
+      first.getByRole('link', { name: '11 Dec to 24 Dec, before your changes' })
+    ).toHaveAttribute('href', '/option-trading/past-tests?test=4')
+    expect(first.getByRole('link', { name: 'Test First' })).toHaveAttribute(
+      'href',
+      '/option-trading/past-tests?new=1&kind=option'
+    )
+    expect(first.getByRole('link', { name: 'Run First' })).toHaveAttribute(
+      'href',
+      '/option-trading/run?start=1'
+    )
+  })
+
+  it('starts a new strategy from a saved one, with the entry signal chosen', async () => {
+    renderWithQuery(<Strategies section="stock" />)
+    await userEvent.click(await screen.findByRole('button', { name: 'New strategy' }))
+    expect(screen.getByRole('button', { name: 'Create' })).toBeDisabled()
+    type('Name', 'Mine')
+    fireEvent.change(screen.getByLabelText('Start from'), { target: { value: '2' } })
+    fireEvent.change(screen.getByLabelText('Start a trade when'), { target: { value: 'trend' } })
+    await press('Create')
+    const expected = savedSetup(2, 'Second').config
+    expected.entry.trigger = { rule: 'trend', values: { length: 10 } }
+    await waitFor(() => expect(api.add).toHaveBeenCalledWith('stock', 'Mine', expected))
+    // Its settings open at once, to change the rest.
+    expect(await screen.findByLabelText('Name')).toHaveValue('Mine')
   })
 })

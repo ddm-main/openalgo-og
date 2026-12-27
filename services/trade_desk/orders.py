@@ -83,7 +83,7 @@ def send(trade: Mapping[str, Any], order: Order, account: Account, now: datetime
         action=order.action,
         quantity=order.quantity,
         product=trade["product"],
-        strategy_name="Trade setup",
+        strategy_name="Trade strategy",
         pricetype=order.pricetype,
         price=order.price,
         trigger_price=order.trigger,

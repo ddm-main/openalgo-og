@@ -34,6 +34,8 @@ export interface DeskRun {
 export interface DeskTrade {
   id: number
   run_id: number
+  /** The strategy that took it. */
+  setup: string
   mode: TradeMode
   symbol: string
   exchange: string
@@ -45,6 +47,8 @@ export interface DeskTrade {
   held: number
   entry_price: number | null
   last_price: number | null
+  /** The average price it was let go at, or null while any of it is held. */
+  exit_price: number | null
   /** The entry price times the quantity, once it has filled. */
   amount: number | null
   /** What the first stop loss would lose, or null when it is an index level. */
@@ -64,6 +68,15 @@ export interface DeskTrade {
   closing: boolean
   opened_at: string | null
   closed_at: string | null
+}
+
+/** What the trades closed on one day made in one mode. */
+export interface DeskDay {
+  date: string
+  mode: TradeMode
+  trades: number
+  wins: number
+  net: number
 }
 
 export interface DeskEvent {
@@ -148,6 +161,22 @@ interface Envelope<T> {
 export const tradeDeskApi = {
   desk: async (kinds: SetupKind[]): Promise<Desk> =>
     (await webClient.get<Envelope<Desk>>(`${BASE}/desk?kinds=${kinds.join(',')}`)).data.data,
+
+  /** What each day of a month such as 2026-12 made. */
+  days: async (kinds: SetupKind[], month: string): Promise<DeskDay[]> =>
+    (
+      await webClient.get<Envelope<DeskDay[]>>(`${BASE}/days`, {
+        params: { kinds: kinds.join(','), month },
+      })
+    ).data.data,
+
+  /** Every trade that opened or closed on a day. */
+  day: async (kinds: SetupKind[], date: string): Promise<DeskTrade[]> =>
+    (
+      await webClient.get<Envelope<DeskTrade[]>>(`${BASE}/days/${date}`, {
+        params: { kinds: kinds.join(',') },
+      })
+    ).data.data,
 
   check: async (
     setup_id: number,

@@ -1,4 +1,4 @@
-"""What the Run Setups page can ask for, and what it is refused."""
+"""What the Run Strategies pages can ask for, and what it is refused."""
 
 from __future__ import annotations
 
@@ -53,7 +53,7 @@ def test_a_setup_starts_once_and_is_shown(client, world):
     body = {"setup_id": saved(world), "mode": "sandbox"}
     assert client.post("/trade-desk/api/runs", json=body).status_code == 200
     again = client.post("/trade-desk/api/runs", json=body)
-    assert (again.status_code, again.json["message"]) == (409, "This setup is already running.")
+    assert (again.status_code, again.json["message"]) == (409, "This strategy is already running.")
     data = client.get("/trade-desk/api/desk?kinds=stock,swing").json["data"]
     assert [(run["name"], run["mode"], run["status"]) for run in data["runs"]] == [
         ("Mine", "sandbox", "on")
@@ -186,3 +186,63 @@ def test_a_stocks_own_values(client, world, change, code):
         body.update(stop_pct=None)
         client.put("/trade-desk/api/overrides", json=body)
         assert store.get_overrides(USER, world.now.date()) == {}
+
+
+def closed_at(world: World, price: float) -> int:
+    """A trade of 100 bought at 100 and closed at a price, on the world's day."""
+    world.price(100)
+    opened(world)
+    trade_id = int(trades()[-1]["id"])
+    world.price(price)
+    world.step()
+    store.ask_change(USER, trade_id, close_asked=True)
+    world.step()
+    world.step()
+    return trade_id
+
+
+def test_a_past_day_shows_its_trades_with_how_each_left(client, world):
+    closed_at(world, 101)
+    (trade,) = client.get("/trade-desk/api/days/2026-12-24?kinds=stock").json["data"]
+    assert (trade["setup"], trade["status"], trade["entry_price"]) == ("Setup 1", "closed", 100)
+    # 100 shares bought at 100 and sold at 101, less the 2 of charges a test pays.
+    assert (trade["exit_price"], trade["money"], trade["charges"]) == (101, 98, 2)
+    assert client.get("/trade-desk/api/days/2026-12-24?kinds=option").json["data"] == []
+    assert client.get("/trade-desk/api/days/2026-12-23?kinds=stock").json["data"] == []
+
+
+def test_an_open_trade_has_no_exit_price(client, world):
+    opened(world)
+    (trade,) = client.get("/trade-desk/api/days/2026-12-24?kinds=stock").json["data"]
+    assert (trade["status"], trade["exit_price"]) == ("open", None)
+
+
+def test_a_month_adds_up_each_day_and_keeps_live_apart(client, world):
+    first, second = closed_at(world, 101), closed_at(world, 99)
+    days = client.get("/trade-desk/api/days?kinds=stock&month=2026-12").json["data"]
+    assert days == [{"date": "2026-12-24", "mode": "sandbox", "trades": 2, "wins": 1, "net": -4}]
+    store.change_trade(second, mode="live")
+    days = client.get("/trade-desk/api/days?kinds=stock&month=2026-12").json["data"]
+    assert [(day["mode"], day["net"]) for day in days] == [("live", -102), ("sandbox", 98)]
+    assert client.get("/trade-desk/api/days?kinds=stock&month=2026-11").json["data"] == []
+    # Another trader's day is not this one's.
+    store.change_trade(first, user_id="you")
+    days = client.get("/trade-desk/api/days?kinds=stock&month=2026-12").json["data"]
+    assert [day["mode"] for day in days] == ["live"]
+
+
+@pytest.mark.parametrize(
+    "asked",
+    [
+        "days?kinds=stock",
+        "days?kinds=stock&month=2026-13",
+        "days?kinds=stock&month=December",
+        "days?month=2026-12",
+        "days/2026-12-24",
+        "days/2026-12-24?kinds=shares",
+        "days/yesterday?kinds=stock",
+        "desk?kinds=stock,shares",
+    ],
+)
+def test_a_day_that_cannot_be_read_is_refused(client, asked):
+    assert client.get(f"/trade-desk/api/{asked}").status_code == 400

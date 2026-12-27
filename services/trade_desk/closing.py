@@ -55,7 +55,7 @@ def words_for(reason: str) -> str:
         "square_off": "it was time to close for the day",
         "day_limit": "a daily limit was reached",
         "by_hand": "you closed it",
-        "elsewhere": "it was closed outside this setup",
+        "elsewhere": "it was closed outside this strategy",
         "review": "the morning review said to exit",
         "kept": "it is winning and is bought again to keep for swing",
         "daily_trend": "the daily Supertrend turned down",
@@ -365,7 +365,7 @@ def look_into(ctx: Context, row: Row, order: Row) -> None:
     ctx.alert_once(
         row,
         f"OpenAlgo got no clear answer for an order in {row['symbol']} and is not watching its "
-        "stop loss. Check your broker's positions, then answer on the Run Setups page.",
+        "stop loss. Check your broker's positions, then answer on the Run Strategies page.",
     )
 
 
@@ -423,13 +423,13 @@ def _closed_elsewhere(ctx: Context, row: Row) -> None:
         ctx.alert_once(
             row,
             f"Your broker does not show {row['symbol']}, so its closing order was not sent. "
-            "Check your holdings, then answer on the Run Setups page.",
+            "Check your holdings, then answer on the Run Strategies page.",
         )
         return
     price = row["last_price"] or row["entry_price"]
     ctx.alert(
         row["run_id"],
-        f"{row['symbol']} was already closed outside this setup. It is counted at the last "
+        f"{row['symbol']} was already closed outside this strategy. It is counted at the last "
         f"price, {price:.2f}.",
     )
     reduced(ctx, row, row["held"], price, ExitReason.ELSEWHERE.value)

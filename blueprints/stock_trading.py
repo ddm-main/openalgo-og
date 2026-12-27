@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from typing import Any
 
 from flask import Blueprint, jsonify, request, session
@@ -11,16 +11,17 @@ from flask.typing import ResponseReturnValue
 from database import stock_filter_db as store
 from limiter import limiter
 from services.stock_filter import delivery, details, fundamentals, nse_daily, scan, schedule
-from services.stock_filter.clock import iso, now_ist, stored
+from services.stock_filter.clock import iso, month_of, now_ist, stored
 from services.stock_filter.filters import (
     FILTERS,
     FilterConfigError,
     default_config,
     parse_config,
 )
+from services.trade_setups import past_list
 from utils.logging import get_logger
 from utils.session import check_session_validity
-from utils.trading_calendar import is_trading_day
+from utils.trading_calendar import is_trading_day, prev_trading_day
 
 logger = get_logger(__name__)
 
@@ -43,13 +44,24 @@ def _body() -> dict[str, Any]:
 def _list_reply(found: dict[str, Any] | None) -> dict[str, Any] | None:
     if found is None:
         return None
+    day, scanned_at = found["trade_date"], found["scanned_at"]
+    closes = store.closes_on(day, [stock["symbol"] for stock in found["stocks"]])
     return {
         **found,
-        "trade_date": found["trade_date"].isoformat(),
-        "scanned_at": iso(found["scanned_at"]),
+        "trade_date": day.isoformat(),
+        "scanned_at": iso(scanned_at),
         "checked_at": iso(found["checked_at"]),
         "attempted_at": iso(found["attempted_at"]),
-        "stocks": [{**stock, "joined_at": iso(stock["joined_at"])} for stock in found["stocks"]],
+        # Worked out from past prices, not made by a scan on the day.
+        "made_later": scanned_at is not None and scanned_at.date() > day,
+        "stocks": [
+            {
+                **stock,
+                "joined_at": iso(stock["joined_at"]),
+                "day_close": closes.get(stock["symbol"]),
+            }
+            for stock in found["stocks"]
+        ],
     }
 
 
@@ -61,7 +73,7 @@ def _file_reply(found: tuple[int, datetime] | None) -> dict[str, Any] | None:
 @check_session_validity
 @_api_limit
 def state() -> ResponseReturnValue:
-    """Everything the page shows: settings, NSE's figures, today's list and what is running."""
+    """Everything the page shows: settings, NSE's figures and what is running."""
     user = session["user"]
     now = now_ist()
     problem = None
@@ -104,11 +116,90 @@ def state() -> ResponseReturnValue:
                 "company_file": _file_reply(store.fundamentals_file()),
                 "today": now.date().isoformat(),
                 "trading_day": is_trading_day(now.date()),
-                "list": _list_reply(store.get_list(user, now.date())),
+                "last_trading_day": prev_trading_day(now.date()).isoformat(),
                 "running": scan.running_job(),
             },
         }
     )
+
+
+@stock_trading_bp.route("/api/days", methods=["GET"])
+@check_session_validity
+@_api_limit
+def show_days() -> ResponseReturnValue:
+    """The trading days of a month up to today (``?month=2026-12``), and how many stocks each lists."""
+    try:
+        first, last = month_of(request.args.get("month"))
+    except ValueError:
+        return _error("Choose the month again. It could not be read.", 400)
+    last = min(last, now_ist().date())
+    listed = store.listed_between(session["user"], first, last)
+    days = [first + timedelta(days=count) for count in range((last - first).days + 1)]
+    return jsonify(
+        {
+            "status": "success",
+            "data": [
+                {"date": day.isoformat(), "listed": listed[day][0] if day in listed else None}
+                for day in days
+                if is_trading_day(day)
+            ],
+        }
+    )
+
+
+def _day(text: str) -> date:
+    try:
+        return date.fromisoformat(text)
+    except ValueError:
+        raise FilterConfigError("Choose the day again. It could not be read.") from None
+
+
+@stock_trading_bp.route("/api/days/<day>", methods=["GET"])
+@check_session_validity
+@_api_limit
+def show_day(day: str) -> ResponseReturnValue:
+    """The list of one day, and whether it is being worked out."""
+    user = session["user"]
+    try:
+        chosen = _day(day)
+    except FilterConfigError as error:
+        return _error(str(error), 400)
+    making = past_list.progress_of(user)
+    return jsonify(
+        {
+            "status": "success",
+            "data": {
+                "date": chosen.isoformat(),
+                "trading_day": is_trading_day(chosen),
+                "list": _list_reply(store.get_list(user, chosen)),
+                "making": None
+                if making is None
+                else {
+                    "date": making.day.isoformat(),
+                    "stage": making.stage,
+                    "done": making.done,
+                    "total": making.total,
+                    "problem": making.problem,
+                },
+            },
+        }
+    )
+
+
+@stock_trading_bp.route("/api/days/<day>/list", methods=["POST"])
+@check_session_validity
+@_api_limit
+def make_past_list(day: str) -> ResponseReturnValue:
+    """Work out which stocks the saved filters would have listed on a day that is over."""
+    try:
+        started = past_list.start(session["user"], _day(day))
+    except FilterConfigError as error:
+        return _error(str(error), 400)
+    except scan.ScanError as error:
+        return _error(str(error), 409)
+    if not started:
+        return _error("Another day's list is being made. Wait for it to finish.", 409)
+    return jsonify({"status": "success"}), 202
 
 
 @stock_trading_bp.route("/api/settings", methods=["PUT"])

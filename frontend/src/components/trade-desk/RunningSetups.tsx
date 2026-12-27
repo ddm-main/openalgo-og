@@ -36,7 +36,7 @@ function stateOf(run: DeskRun): string {
 function StopButton({ run }: { run: DeskRun }) {
   const stop = useDeskAction(() => tradeDeskApi.stop(run.id), {
     said: 'Stopping. Its open trades close first.',
-    fallback: 'The setup could not be stopped. Try again.',
+    fallback: 'The strategy could not be stopped. Try again.',
   })
   return (
     <AlertDialog>
@@ -68,11 +68,11 @@ function StopButton({ run }: { run: DeskRun }) {
 
 export function RunningSetups({ runs }: { runs: DeskRun[] }) {
   return (
-    <Section title="Running setups">
-      <Table className={BOOK_TABLE} aria-label="Running setups">
+    <Section title="Running strategies">
+      <Table className={BOOK_TABLE} aria-label="Running strategies">
         <TableHeader>
           <TableRow>
-            <TableHead>Setup</TableHead>
+            <TableHead>Strategy</TableHead>
             <TableHead>Mode</TableHead>
             <TableHead className="text-right">Trades today</TableHead>
             <TableHead className="text-right">Stop losses hit</TableHead>

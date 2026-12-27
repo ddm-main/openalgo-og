@@ -49,7 +49,7 @@ NOT_OPENED = {
     "losses_in_row": "too many trades in a row lost.",
     "trades": "the day's limit of trades was reached.",
     "week": "the week's loss limit was reached.",
-    "total": "the loss limit for all setups was reached.",
+    "total": "the loss limit for all strategies was reached.",
     "open": "the most trades you allow are already open.",
     "per_stock": "it was traded as often as you allow today.",
     "wait": "it is too soon after a stop loss.",
@@ -83,7 +83,7 @@ def _allowed_now(ctx: Context, want: Want, setup: Mapping[str, Any]) -> None:
         (row["signal_symbol"], row["signal_exchange"]) == want.instrument
         for row in ctx.of_run(want.run_id)
     ):
-        raise Skip("this setup already has a trade in it.")
+        raise Skip("this strategy already has a trade in it.")
     clock = book.clock(run["kind"], ctx.now)
     refusal = why_not_open(ctx.day(want.run_id), ctx.limits(want.run_id), want.instrument[0], clock)
     if refusal is not None:
@@ -184,7 +184,7 @@ def _plan(
     if isinstance(trade, NoTrade):
         raise Skip(NOT_OPENED[trade.value])
     if "option" in setup and price * trade.quantity > free:
-        whose = f"{name} trades" if by_section else "this setup"
+        whose = f"{name} trades" if by_section else "this strategy"
         raise Skip(f"the lots cost more than the money left for {whose}.")
     return trade
 
@@ -211,7 +211,7 @@ def _not_against_another(ctx: Context, want: Want, buying: _Buying) -> None:
         if (row["symbol"], row["exchange"], row["mode"]) == (*buying.instrument, mode) and (
             direction(row) != (1 if buying.action == "BUY" else -1)
         ):
-            raise Skip("another setup holds the other side of it.")
+            raise Skip("another strategy holds the other side of it.")
 
 
 def _not_held_already(ctx: Context, want: Want) -> None:

@@ -70,7 +70,7 @@ function notesOf(checks: Checks, cautions: string[]): string[] {
   }
   if (checks.volume_off > 0) {
     notes.push(
-      `${figure.format(checks.volume_off)} stock days have a volume more than 10% away from NSE's. No rule in your setups uses volume, so they were still traded.`
+      `${figure.format(checks.volume_off)} stock days have a volume more than 10% away from NSE's. No rule in your strategies uses volume, so they were still traded.`
     )
   }
   if (checks.rough > 0) {

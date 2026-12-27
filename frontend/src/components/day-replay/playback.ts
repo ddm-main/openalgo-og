@@ -37,7 +37,7 @@ export function stepsToNext(events: ReplayEvent[], line: Timeline, steps: number
   return Math.min(DAY_MINUTES, Math.floor((next.time - opensAt(line.days[0])) / 60) + 1)
 }
 
-/** The events of the days played. A swing setup watches the same stocks, so that is told once. */
+/** The events of the days played. A swing strategy watches the same stocks, so that is told once. */
 export function eventsOf(result: SetupResult, { days, byDay }: Timeline): ReplayEvent[] {
   const told = (result.replay ?? []).filter((day) => days.includes(day.date))
   return told.flatMap(({ events }, place) =>

@@ -9,7 +9,9 @@ import {
   tradeSetupsApi,
 } from '@/api/trade-setups'
 import { BAND_BUTTON } from '@/components/books-a/bookStyles'
+import { KindSwitch } from '@/components/stock-trading/KindSwitch'
 import { Section } from '@/components/stock-trading/Section'
+import { SidePanel } from '@/components/stock-trading/SidePanel'
 import { FIELD } from '@/components/trade-setups/SettingField'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -23,15 +25,13 @@ import { cn } from '@/lib/utils'
 import { showToast } from '@/utils/toast'
 
 const TEST_DETAIL =
-  'Trades each setup on past days with your charges, under the money, trade and loss limits on Run Setups, using only what was known at the time. The first test downloads past prices from your broker, about a second a stock, so it can take many minutes.'
+  'Trades past days on real prices with your charges and limits. The first test downloads prices, about a second a stock.'
 const REPLAY_DETAIL =
-  'Starts with no trades and your practice money, then plays it back on real past prices: intraday setups minute by minute, swing setups day by day. The money, trade and loss limits on Run Setups apply. Nothing is ordered. The first replay downloads prices from your broker, so it can take many minutes.'
-
+  'Plays a past day back on real prices, with practice money. The first replay downloads prices, about a second a stock.'
 const OPTION_DETAIL =
-  "Takes the signals from the index, buys the option your setup would have chosen that day from NSE's own list, and prices it minute by minute. Your broker drops an option once it expires, so days before the last expiry need prices OpenAlgo saved in the evenings. Nothing is ordered."
-
+  'Buys the option your strategy would have chosen, minute by minute. Days before the last expiry need prices OpenAlgo saved in the evenings.'
 const COMPARE_DETAIL =
-  'Tries one setup with each entry rule in turn on the same past days, and keeps the last third of the days apart to check the winners on. Rules with too few trades, a loss in the latest days, or a profit from only two trades are marked to leave out.'
+  'Tries one strategy with each entry rule in turn, and keeps the last third of the days apart to check the winners on.'
 
 type Span = 'last' | 'five' | 'chosen'
 
@@ -44,21 +44,28 @@ export function NewTest({
   limits,
   running,
   replay = false,
+  only = null,
   onKind,
   onStarted,
+  onClose,
 }: {
   kind: SetupKind
   setups: SavedSetup[]
   limits: TestList
   running: boolean
   replay?: boolean
+  /** The one strategy to start with, in place of all of them. */
+  only?: number | null
   onKind?: (kind: SetupKind) => void
   onStarted: (id: number) => void
+  onClose: () => void
 }) {
   const queryClient = useQueryClient()
   const option = kind === 'option'
   const [chosen, setChosen] = useState<number[]>(() =>
-    setups.slice(0, limits.most_setups).map((setup) => setup.id)
+    setups.some((setup) => setup.id === only)
+      ? setups.flatMap(({ id }) => (id === only ? [id] : []))
+      : setups.slice(0, limits.most_setups).map((setup) => setup.id)
   )
   const [days, setDays] = useState(replay ? '20' : kind === 'swing' ? '250' : option ? '5' : '10')
   const [lastDay, setLastDay] = useState('')
@@ -92,11 +99,13 @@ export function NewTest({
         symbols: names,
         worse_pct: numberFrom(worse),
         ...(compare ? { compare } : {}),
+        ...(!replay && lastDay ? { last_day: lastDay } : {}),
         ...(replay ? { replay, last_day: oneDay && span === 'chosen' ? lastDay : null } : {}),
       })
     },
     onSuccess: async (id) => {
       onStarted(id)
+      onClose()
       await queryClient.invalidateQueries({ queryKey: TESTS_KEY })
     },
     onError: (error) =>
@@ -104,12 +113,14 @@ export function NewTest({
   })
 
   return (
-    <Section
+    <SidePanel
+      open
+      onOpenChange={(open) => !open && onClose()}
       title={replay ? 'New replay' : 'New test'}
       detail={
         option ? OPTION_DETAIL : replay ? REPLAY_DETAIL : compare ? COMPARE_DETAIL : TEST_DETAIL
       }
-      actions={
+      footer={
         <Button
           className={BAND_BUTTON}
           disabled={running || start.isPending || (!compare && chosen.length === 0)}
@@ -119,19 +130,11 @@ export function NewTest({
         </Button>
       }
     >
-      <div className={cn('flex flex-wrap items-start gap-x-8 gap-y-4 py-3', INSET)}>
+      <div className={cn('flex flex-col items-start gap-5 py-4', INSET)}>
         {onKind ? (
           <div className="flex flex-col gap-1">
-            <span className={MICRO}>Kind of setup</span>
-            <Segmented
-              aria-label="Kind of setup"
-              value={kind}
-              options={[
-                { value: 'stock', label: 'Intraday' },
-                { value: 'swing', label: 'Swing' },
-              ]}
-              onValueChange={(value) => onKind(value === 'swing' ? 'swing' : 'stock')}
-            />
+            <span className={MICRO}>Kind of strategy</span>
+            <KindSwitch kind={kind} onKind={onKind} />
           </div>
         ) : null}
         {replay || option ? null : (
@@ -141,7 +144,7 @@ export function NewTest({
               aria-label="What to test"
               value={compare ? 'rules' : 'setups'}
               options={[
-                { value: 'setups', label: 'My setups' },
+                { value: 'setups', label: 'My strategies' },
                 { value: 'rules', label: 'Every entry rule' },
               ]}
               onValueChange={(value) => {
@@ -154,7 +157,7 @@ export function NewTest({
         )}
         {compare ? (
           <label className="flex flex-col gap-1">
-            <span className={MICRO}>Setup</span>
+            <span className={MICRO}>Strategy</span>
             <NativeSelect
               className={cn(FIELD, 'w-auto max-w-full')}
               value={compared}
@@ -169,7 +172,7 @@ export function NewTest({
           </label>
         ) : (
           <fieldset className="flex flex-col gap-2">
-            <legend className={cn(MICRO, 'mb-1')}>Setups (up to {limits.most_setups})</legend>
+            <legend className={cn(MICRO, 'mb-1')}>Strategies (up to {limits.most_setups})</legend>
             {setups.map((setup) => {
               const on = chosen.includes(setup.id)
               return (
@@ -226,6 +229,17 @@ export function NewTest({
             />
           </label>
         )}
+        {replay ? null : (
+          <label className="flex flex-col gap-1">
+            <span className={MICRO}>Last day (empty for the last trading day)</span>
+            <Input
+              type="date"
+              className={cn(FIELD, 'w-44 font-mono')}
+              value={lastDay}
+              onChange={(event) => setLastDay(event.target.value)}
+            />
+          </label>
+        )}
         {option ? null : (
           <div className="flex flex-col gap-1">
             <span className={MICRO}>Stocks</span>
@@ -233,7 +247,7 @@ export function NewTest({
               aria-label="Stocks"
               value={source}
               options={[
-                { value: 'own', label: "Each setup's own stocks" },
+                { value: 'own', label: "Each strategy's own stocks" },
                 { value: 'chosen', label: 'Stocks I choose' },
               ]}
               onValueChange={setSource}
@@ -262,7 +276,7 @@ export function NewTest({
           />
         </label>
       </div>
-    </Section>
+    </SidePanel>
   )
 }
 

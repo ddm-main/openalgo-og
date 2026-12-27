@@ -130,7 +130,7 @@ def _money(asked: Asked) -> Check:
         return Check(
             "Money",
             False,
-            f"{where} has {free:,.0f} rupees free, less than this setup's {capital:,.0f}.",
+            f"{where} has {free:,.0f} rupees free, less than this strategy's {capital:,.0f}.",
         )
     return Check("Money", True, f"{where} has {free:,.0f} rupees free.")
 
@@ -192,7 +192,7 @@ def _alerts(_asked: Asked) -> Check:
     if problems and trades:
         words = "Trades and problems are sent to you."
     elif problems:
-        words = "Problems are sent to you. Tick Trade setups on the Alerts page to get trades too."
+        words = "Problems are sent to you. Tick Stock and option strategies on the Alerts page to get trades too."
     elif trades:
         words = "Trades are sent to you. Tick Needs you on the Alerts page to get problems too."
     else:

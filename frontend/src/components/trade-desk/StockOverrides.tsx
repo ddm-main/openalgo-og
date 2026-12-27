@@ -57,7 +57,7 @@ export function StockOverrides({ overrides }: { overrides: StockValues[] }) {
   return (
     <Section
       title="Own values for one stock"
-      detail="Used instead of the setup's values for today's new trades in that stock."
+      detail="Used instead of the strategy's values for today's new trades in that stock."
     >
       <div className={cn('flex flex-wrap items-end gap-3 py-3', INSET)}>
         <label className="flex flex-col gap-1">

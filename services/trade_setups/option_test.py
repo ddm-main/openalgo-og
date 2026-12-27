@@ -258,7 +258,7 @@ class OptionJob(Job):
         if "expired" in whys:
             return (
                 "The options for these days have expired, and your broker no longer gives their "
-                "prices. Choose a day since the last expiry, or a setup that buys a later expiry."
+                "prices. Choose a day since the last expiry, or a strategy that buys a later expiry."
             )
         if "no_file" in whys:
             return (

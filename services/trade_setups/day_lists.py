@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
+from typing import Any
 
 import numpy as np
 
@@ -43,6 +44,8 @@ class Join:
     minute: int
     order: float
     side: Side
+    #: The row a list shows for it.
+    item: Mapping[str, Any]
 
 
 def _could_pass(previous_close: float, high: float, low: float, config: FilterConfig) -> bool:
@@ -130,7 +133,8 @@ def joins_at(
         # The usual volume by this time is asked only at the first scan, as the live one does.
         match = scan.match_volume(stock.daily, quote, config, usual if minute == first else None)
         if match is not None:
-            return Join(minute, -abs(day_change_pct(quote)), side)
+            item = scan.item_of(stock.daily, quote, side, match)
+            return Join(minute, -abs(day_change_pct(quote)), side, item)
     return None
 
 

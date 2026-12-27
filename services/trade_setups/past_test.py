@@ -265,7 +265,7 @@ class Job:
             tuple(split_symbols(entry["symbols"])) if entry["stocks"] == "chosen" else ()
         )
         if not symbols and self.request.kind == "swing":
-            raise TestRefused("Name the stocks for a swing test, here or in the setup.")
+            raise TestRefused("Name the stocks for a swing test, here or in the strategy.")
         if symbols not in self._known:
             self._known[symbols] = self._chosen(days, symbols) if symbols else self._filtered(days)
         candles, lists = self._known[symbols]
@@ -529,7 +529,7 @@ class Job:
             found.append({"name": name, **summary, **told})
         together = None
         if len(prepared) > 1:
-            self.progress("Testing the setups together")
+            self.progress("Testing the strategies together")
             together = self._together(prepared)
         shared = self._shared()
         return {

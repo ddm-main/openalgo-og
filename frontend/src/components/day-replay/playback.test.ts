@@ -81,7 +81,7 @@ describe('day playback', () => {
     expect(stepsToNext([watching], line, 1)).toBe(3)
   })
 
-  it('tells once which stocks a swing setup watches', () => {
+  it('tells once which stocks a swing strategy watches', () => {
     const replay = [
       { date: DAY, events: [watching] },
       { date: '2026-12-28', events: [{ ...watching, time: opensAt('2026-12-28') }, ended] },

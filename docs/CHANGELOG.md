@@ -18,10 +18,16 @@ below that point to them have no file here.
 
 ### Stock Trading and Option Trading sections
 
-- **Stock Trading, Intraday Stocks** picks the stocks to watch each trading day.
-  Your filters (price, day change, volume, market cap, direction, plus gap,
-  52-week high or low, traded value, moving average, delivery percentage, P/E
-  and F&O only) are set on that page. It places no orders.
+- **Stock Trading, Intraday Stocks** opens on the day's picked stocks. Your
+  filters (price, day change, volume, market cap, direction, plus gap, 52-week
+  high or low, traded value, moving average, delivery percentage, P/E and F&O
+  only) are behind Configure. It places no orders.
+- **A calendar on Intraday Stocks opens any past day**: how many stocks were
+  picked, each with its price, day change and volume at that time and how far it
+  moved by the close, how many were traded, how many of those won, and the
+  profit of each. A day on which no scan ran can be worked out from that day's
+  real prices, for the last 60 trading days, with the filters you have saved
+  now. A day without trades can be tested with your strategies from there.
 - **The scan runs at 9:30** once you turn on Run every trading day; it is off
   until then. It keeps checking until 14:30 and adds a stock as it qualifies.
   Both times can be changed. A live scan needs your broker to be logged in.
@@ -37,65 +43,70 @@ below that point to them have no file here.
   Supertrend from the daily chart, and your company figures.
 - **Early in the day** a stock is compared with its usual volume by that time;
   after the first scan, with its full 30-day average.
-- **Trade Setups** holds your rules in five parts: entry, exit, quantity, daily
+- **Stock Strategies** holds your rules in five parts: entry, exit, quantity, daily
   limits and times. Fifteen indicators can start a trade or confirm one, each
   with its own values. Exits are a stop loss, target, trailing stop, move to the
   entry price, partial exit, opposite signal and time limit. The day stops after
   a loss, stop losses hit or losing trades in a row that you choose, and a
-  week's loss stops new trades until the next one. Two setups are there to
+  week's loss stops new trades until the next one. Two strategies are there to
   start with, for intraday and for swing. It places no orders.
-- **Run Setups** trades a saved setup by itself, in Sandbox. A check comes
+- **Each strategy shows its record in the list**: how many trades won and the
+  profit after charges, in its newest past test, in Sandbox and in Live. It
+  says when you changed the strategy after that test. Configure, Test and Run are
+  on its row. New strategy starts from one you have saved, under a new name.
+- **Run Strategies** trades a saved strategy by itself, in Sandbox. A check comes
   first. OpenAlgo must be running and your broker logged in. It buys and sells,
   watches the stop loss and target, keeps a stop order with the exchange as a
   backup, and closes intraday trades at your time. You can change a trade's
-  stop loss or target, close it, or stop the setup.
+  stop loss or target, close it, or stop the strategy. A calendar shows what each
+  past day made, for Sandbox and Live apart, with its trades.
 - **Stocks and options each have their own money and trade limit**: 1,00,000
   rupees and 5 open trades to start with, for Sandbox and Live each, changed on
-  Run Setups. All setups of a section share them. Setups already running follow
-  them too, so a setup allowed more now stops at the section's limit.
+  the Run page. All strategies of a section share them. Strategies already running
+  follow them too, so a strategy allowed more now stops at the section's limit.
 - **When several stocks signal together**, the one trading the most above its
-  usual volume is bought first; a setup can choose the biggest move or the
+  usual volume is bought first; a strategy can choose the biggest move or the
   list's order. Past tests choose the same way, so an older test can give other
   trades when run again.
 - **Candles are built from live prices**, so every stock an intraday or option
-  setup watches is read within seconds of its candle closing. Before, 30 stocks
+  strategy watches is read within seconds of its candle closing. Before, 30 stocks
   took about 30 seconds. The first candle of the day and any time the prices
   stopped still come from your broker. Built candles are checked against your
   broker's, and a stock that differs uses your broker's for the rest of the day.
-  It can be switched off on Run Setups.
+  It can be switched off on the Run page.
 - **Starting asks first**, in Sandbox too, with the money, trade limit and loss
-  limit. All setups of a section can be checked and started at once.
+  limit. All strategies of a section can be checked and started at once.
 - **Every trade says why it was opened**, its amount and the money at risk, on
-  Run Setups, in Past Tests and in a new Trade setups alert group for WhatsApp
-  and the other channels. Run `migrate_all.py` to tick it on channels you saved.
+  the Run page, in Past Tests and in a new Stock and option strategies alert group
+  for WhatsApp and the other channels. Run `migrate_all.py` to tick it on channels you saved.
 - **Buy more in a winning trade**, off to start with, is a new part of Exit in
-  every setup. Once a trade has gained as much as its first stop loss would
+  every strategy. Once a trade has gained as much as its first stop loss would
   have lost, and its entry rules still agree, OpenAlgo buys more of the same
   stock or option. The stop loss moves up each time, so all of it together never
   risks more than the first buy did, and all of it closes together. It never buys
   more of a losing trade, or of one already partly closed. Past Tests and Day
   Replay show each buy.
 - **Keep a winning trade for swing**, off to start with, is a new part of Exit in
-  an intraday setup. At 15:00, or the time you choose, a buy that has made at
+  an intraday strategy. At 15:00, or the time you choose, a buy that has made at
   least what it first risked, in a stock whose daily Supertrend is up, is sold
   and bought again for delivery, as many as your money covers. It has its own
   stop loss, target and trailing stop, and closes when the daily Supertrend
   turns down or after the days you allow. It pays charges twice, takes one of
   your open trades, and can lose more than its stop loss overnight. Shares sold
   first and options always close the same day.
-- **One loss limit covers every running setup together**, for each of Sandbox
+- **One loss limit covers every running strategy together**, for each of Sandbox
   and Live. A tighter limit applies at once, a looser one from the next day.
 - **At 9:20 each trading day** every open position is looked at against your
-  rules. It only tells you, unless you let it close these setups' own trades.
+  rules. It only tells you, unless you let it close these strategies' own trades.
 - **A stock you already hold for delivery** can be left out of new trades, in
   Sandbox by your practice holdings and in Live by your broker's. It is off until
-  you turn it on, on Run Setups.
-- **Option Setups and Run Option Setups** buy a NIFTY, BANKNIFTY or other index
+  you turn it on, on the Run page.
+- **Option Strategies and Run Option Strategies** buy a NIFTY, BANKNIFTY or other index
   call or put on a signal in the index. You choose the expiry, strike, lots or
   the most to lose, and the last entry time on expiry day. They never sell
   options first.
-- **Live is off** until you allow it on Run Setups, for stocks and for options
-  apart. A Live switch turned on before counts for both. A setup may then start in
+- **Live is off** until you allow it on the Run page, for stocks and for options
+  apart. A Live switch turned on before counts for both. A strategy may then start in
   Live only after 10 days of trading in Sandbox and the other checks pass.
 - **What a trade costs is shown while you set it up**: the money used, the loss
   at the stop loss, the gain at the target and the charges for buying and
@@ -103,18 +114,18 @@ below that point to them have no file here.
   of the target, and when "Most money in one stock" makes the trade smaller than
   the loss you set.
 - **Skip a trade smaller than an amount you set**, because small trades lose
-  much of their gain to charges. New intraday setups start at 5,000 rupees; the
-  setups you saved take any size until you set it.
+  much of their gain to charges. New intraday strategies start at 5,000 rupees; the
+  strategies you saved take any size until you set it.
 - **Each daily limit has its own choice** to keep open trades with their stop
   loss or close them. The old single choice is kept for every limit. The loss
-  limit for all setups together has one too.
+  limit for all strategies together has one too.
 - **The most to lose on a trade, the most money in one stock, and the weekly
   loss and daily profit limits** can be set in rupees or as a percentage of the
-  setup's capital.
+  strategy's capital.
 - **A stock within 1% of its daily price limit is not traded**, buy or sell,
   because an order may not fill there. The distance can be changed or set to 0.
   OpenAlgo downloads NSE's list of price limits each trading day; a stock whose
-  limit is not known is not traded, and the run says so. This applies to setups
+  limit is not known is not traded, and the run says so. This applies to strategies
   you saved too. Past tests use today's limits for every past day, because NSE
   keeps no older list.
 - **Enter as soon as the price crosses** the opening range, the day before's
@@ -127,48 +138,51 @@ below that point to them have no file here.
   waits and goes on after you log in, and after a restart it goes on from what it
   had. A stock your broker has no prices for is left out and named. A day from
   before a split or bonus is compared on the broker's scale.
-- **Past Tests** trades up to four setups on up to 60 past days, with your
+- **Past Tests** trades up to four strategies on up to 60 past days, with your
   charges and a slightly worse price, on each day's list from your filters or on
   stocks you name. It downloads past prices from your broker, so your broker must
-  be logged in, and the first test can take many minutes.
+  be logged in, and the first test can take many minutes. Your tests are listed
+  with their strategies, days, trades won and profit, and a calendar shows what
+  each day of a test made, with that day's trades. A test can end on a day you
+  choose.
 - **Past tests check their prices against NSE's daily file.** A stock whose high,
   low or close does not agree is left out for that day (for the whole test in a
   swing test) and named with both figures. Minutes without a price count only
   when the day's volume is short too, because a stock may not trade for some
-  minutes. The volume alone counts only when a setup decides by it. More than a
+  minutes. The volume alone counts only when a strategy decides by it. More than a
   quarter wrong, or half when you named the stocks, gives no result. Days
   NSE's file does not cover are traded and counted apart.
 - **Past tests judge trades on 1-minute prices**, swing trades on 5-minute ones,
-  and keep to the money, open trades and loss limit on Run Setups. Two or more
-  setups are also tested together. Results of older tests can differ.
-- **A setup watches the first 30 stocks on its list**, which it can now change
+  and keep to the money, open trades and loss limit on the Run page. Two or more
+  strategies are also tested together. Results of older tests can differ.
+- **A strategy watches the first 30 stocks on its list**, which it can now change
   from 1 to 50. Past tests watch the same ones.
 - **Day Replay** plays the last trading day, the last 5, or a day you choose
   from the last 60, on that day's real 1-minute prices. It starts with no trades
   and your practice money, and shows each decision with its reason as it was
   made: stocks watched, trades opened and closed, and signals not traded. Play at
   1x to 300x, pause, or step to the next candle or decision, with the trades
-  marked on a chart. Swing setups are played a day at a time over up to 60 days.
+  marked on a chart. Swing strategies are played a day at a time over up to 60 days.
   It places no orders.
-- **Past Tests, Every entry rule** tries one setup with each entry rule in turn
+- **Past Tests, Every entry rule** tries one strategy with each entry rule in turn
   on the same days, up to 60, and lists them by profit after charges. The last
   third of the days is kept apart. A rule is marked to leave out when it made
   fewer than 30 trades, lost money in all or in the latest days, or owes its
-  profit to its two best trades. Any other can be saved as a setup.
+  profit to its two best trades. Any other can be saved as a strategy.
 - **Not covered by a past test:** the order of prices inside one minute is not
   known, so it is taken to go against the trade first. Orders are taken to fill
   in full. F&O only uses today's F&O list. The P/E filter uses your latest
   file for every past day.
 - **Option Past Tests and Option Day Replay** take each signal from the index
-  and buy the option your setup would have chosen that day, from NSE's own daily
+  and buy the option your strategy would have chosen that day, from NSE's own daily
   list of contracts. Each option is priced minute by minute from your broker,
   its high, low and last price are checked against NSE's, and whole lots, option
   charges, buying more, turning round and the limit on open options work as in a
-  running setup. A day is left out, and named, when its options can no longer be
+  running strategy. A day is left out, and named, when its options can no longer be
   priced.
 - **Option prices are saved each trading evening** from 4:15 PM for the indexes
-  in your option setups, because a broker drops an option once it expires. The
-  switch is under the settings on Run Setups, and is on at first.
+  in your option strategies, because a broker drops an option once it expires. The
+  switch is under the settings on the Run page, and is on at first.
 - **Not covered by an option past test:** the gap between buyers and sellers,
   which nobody keeps, so allow for it with a worse price on each order. SENSEX
   options, because NSE's file does not hold them. When the index is what a trade
@@ -176,9 +190,6 @@ below that point to them have no file here.
 - **A swing past test** closes a trade on an opposite signal or time limit at the
   next day's opening price, because the day's candle is known only after the
   market has closed.
-- **Not covered by a running setup:** it does not check how near a stock is to
-  its daily price limit, because the broker does not send that limit, and it
-  enters when a candle closes, not the moment a price is crossed.
 - **Option Trading** gathers Scalping, Strategies, Option Chain and Strategy
   Builder. Scalping moved there from Terminals and Strategies from Automate.
 - **Not covered:** a stock with a split or bonus in the last 30 trading days is

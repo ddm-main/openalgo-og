@@ -5,7 +5,7 @@ is the smallest thing a trader decides about: "tell me on Slack when a GTT
 fires" is a sensible choice, "tell me about gtt.modified but not gtt.placed"
 is not one anybody makes.
 
-Trade setups adds the reason and amounts to the orders a running setup sends.
+Stock and option strategies adds the reason and amounts to the orders a running strategy sends.
 
 Two groups are not about an order. Needs you is something that waits on the
 trader, such as a bot's order waiting for approval, a question it asked, a
@@ -101,8 +101,8 @@ CATEGORIES: tuple[AlertCategory, ...] = (
     ),
     AlertCategory(
         id=SETUP_TRADES,
-        label="Trade setups",
-        description="Each trade a running setup opens or closes, with its reason and amount.",
+        label="Stock and option strategies",
+        description="Each trade a running strategy opens or closes, with its reason and amount.",
         topics=(SETUP_TRADE_TOPIC,),
     ),
     AlertCategory(

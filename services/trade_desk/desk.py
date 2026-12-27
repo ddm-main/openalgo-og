@@ -85,7 +85,7 @@ _ENDED = {
     DayEnd.LOSSES_IN_ROW: "too many trades in a row lost",
     DayEnd.TRADES: "the day's limit of trades was reached",
     DayEnd.WEEK: "the week's loss limit was reached",
-    DayEnd.TOTAL: "the loss limit for all setups together was reached",
+    DayEnd.TOTAL: "the loss limit for all strategies together was reached",
 }
 
 
@@ -320,12 +320,12 @@ def tick() -> None:
             try:
                 ctx = Context(user_id, scan.api_key_for(user_id), now)
             except scan.ScanError as error:
-                logger.warning("Running setups cannot be managed: %s", error)
+                logger.warning("Running strategies cannot be managed: %s", error)
                 continue
             if in_hours:
                 _pass(ctx)
             _end_stopped(ctx)
     except Exception:
-        logger.exception("Managing running setups failed")
+        logger.exception("Managing running strategies failed")
     finally:
         remove_all_scoped_sessions()

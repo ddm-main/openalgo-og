@@ -18,7 +18,7 @@ export function useDeskAction<T = void>(
     },
     onError: async (error) => {
       showToast.error(wordsOf(error, fallback))
-      // Part of what was asked may have been done, such as the first of several setups started.
+      // Part of what was asked may have been done, such as the first of several strategies started.
       await queryClient.invalidateQueries({ queryKey: DESK_KEY })
     },
   })

@@ -510,7 +510,7 @@ LIMITS: dict[str, Group] = {
 }
 
 QUANTITY: dict[str, Setting] = {
-    "capital": _number("Capital for this setup", 100_000, 1_000, 1_000_000_000, "rupees"),
+    "capital": _number("Capital for this strategy", 100_000, 1_000, 1_000_000_000, "rupees"),
     "method": _choice(
         "Quantity from",
         "risk",

@@ -136,7 +136,7 @@ def test_a_trade_reaches_the_alert_channels_as_its_own_group() -> None:
     message = build_message(alert.api_type, alert.request_data, {})
     assert message.title == "Sandbox: trade opened"
     assert message.banner is None
-    assert message.lines[:2] == ("Setup: Opening range", "Bought 1 SBIN.")
+    assert message.lines[:2] == ("Strategy: Opening range", "Bought 1 SBIN.")
 
 
 @pytest.mark.parametrize(

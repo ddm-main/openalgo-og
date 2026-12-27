@@ -148,7 +148,7 @@ function EntryPart({ settings, config, onChange }: PartProps) {
       confirmations: entry.confirmations.map((old, index) => (index === at ? next : old)),
     })
   const values = entry as unknown as Values
-  /** These settings of the entry, without those this kind of setup does not have. */
+  /** These settings of the entry, without those this kind of strategy does not have. */
   const general = (...ids: string[]): ReactNode => (
     <SettingFields
       fields={settings.entry.filter((item) => ids.includes(item.id))}
@@ -186,7 +186,7 @@ function EntryPart({ settings, config, onChange }: PartProps) {
       </Row>
       {entry.confirmations.map((used, index) => (
         <Row
-          // react-doctor-disable-next-line react-doctor/no-array-index-as-key -- a row is its place in the list, and NumberInput shows the setup's own number whenever its text differs
+          // react-doctor-disable-next-line react-doctor/no-array-index-as-key -- a row is its place in the list, and NumberInput shows the strategy's own number whenever its text differs
           key={index}
           title={`Confirmation ${index + 1}`}
           detail={detailOf(settings.rules, used.rule)}
@@ -298,7 +298,7 @@ function ExitPart({ settings, config, onChange }: PartProps) {
           toggle={{ on: partial.on, onChange: (on) => setExits({ partial: { ...partial, on } }) }}
         >
           {partial.parts.map((part, index) => (
-            // react-doctor-disable-next-line react-doctor/no-array-index-as-key -- a row is its place in the list, and NumberInput shows the setup's own number whenever its text differs
+            // react-doctor-disable-next-line react-doctor/no-array-index-as-key -- a row is its place in the list, and NumberInput shows the strategy's own number whenever its text differs
             <span key={index} className="flex w-full flex-wrap items-center gap-x-5 gap-y-2">
               <SettingFields
                 fields={settings.partial}
@@ -411,7 +411,7 @@ const PARTS = [
 ]
 const OPTION_PARTS = [PARTS[0], { value: 'option', label: 'Option' }, ...PARTS.slice(1)]
 
-/** Every setting of a setup, one part at a time. */
+/** Every setting of a strategy, one part at a time. */
 export function SetupForm(props: PartProps) {
   const { settings, config, onChange } = props
   const parts = settings.option ? OPTION_PARTS : PARTS

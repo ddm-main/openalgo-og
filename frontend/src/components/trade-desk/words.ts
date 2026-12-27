@@ -11,7 +11,7 @@ export const EXITS: Record<string, string> = {
   day_limit: 'Daily limit',
   test_end: 'Still open when the test ended',
   by_hand: 'Closed by you',
-  elsewhere: 'Closed outside this setup',
+  elsewhere: 'Closed outside this strategy',
   review: 'Morning review',
   kept: 'Sold to keep for swing',
   daily_trend: 'Daily Supertrend turned down',
@@ -25,7 +25,7 @@ export const DAY_ENDS: Record<string, string> = {
   losses_in_row: 'Losing trades in a row',
   trades: 'Trades in the day',
   week: 'Loss for the week',
-  total: 'Loss for all setups',
+  total: 'Loss for all strategies',
 }
 
 /** Why a signal was not traded. */
@@ -41,7 +41,7 @@ export const MISSED: Record<string, string> = {
   too_little: 'Trade smaller than the smallest you set',
   near_limit: 'Too close to its price limit for the day',
   limit_unknown: 'Its price limit for the day was not known',
-  no_option: 'No option fits what your setup allows',
+  no_option: 'No option fits what your strategy allows',
   no_option_prices: 'Its option had no right prices',
   lots_cost_more: 'The lots cost more than the money left',
   moved_too_far: 'Stock had moved too far',

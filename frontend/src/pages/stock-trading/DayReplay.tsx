@@ -1,6 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Rewind } from 'lucide-react'
-import { useState } from 'react'
+import { Plus, Rewind } from 'lucide-react'
+import { type ReactNode, useState } from 'react'
 import {
   type PastTest,
   type SetupKind,
@@ -10,6 +10,7 @@ import {
 } from '@/api/trade-setups'
 import { BAND_BUTTON } from '@/components/books-a/bookStyles'
 import { DayPlayer } from '@/components/day-replay/DayPlayer'
+import { shortDayText } from '@/components/stock-trading/dates'
 import { Loading, Problem, Section } from '@/components/stock-trading/Section'
 import { PriceChecks } from '@/components/trade-setups/PriceChecks'
 import { FIELD } from '@/components/trade-setups/SettingField'
@@ -35,13 +36,6 @@ const when = new Intl.DateTimeFormat('en-IN', {
   minute: '2-digit',
   timeZone: 'Asia/Kolkata',
 })
-const dayText = new Intl.DateTimeFormat('en-IN', {
-  weekday: 'short',
-  day: 'numeric',
-  month: 'short',
-  timeZone: 'Asia/Kolkata',
-})
-
 const ENDED: Partial<Record<PastTest['status'], string>> = {
   failed: ' (did not finish)',
   stopped: ' (stopped)',
@@ -49,10 +43,17 @@ const ENDED: Partial<Record<PastTest['status'], string>> = {
 
 function nameOf(test: PastTest): string {
   const names = test.request.setups.map((setup) => setup.name).join(', ')
-  return `${when.format(new Date(test.started_at))}: ${names}${ENDED[test.status] ?? ''}`
+  const { summary } = test
+  const days = !summary
+    ? when.format(new Date(test.started_at))
+    : summary.from === summary.to
+      ? shortDayText(summary.from)
+      : `${shortDayText(summary.from)} to ${shortDayText(summary.to)}`
+  return `${days}: ${names}${ENDED[test.status] ?? ''}`
 }
 
-function Replay({ test }: { test: PastTest }) {
+/** One replay. `children` choose which, at the start of its band. */
+function Replay({ test, children }: { test: PastTest; children: ReactNode }) {
   const queryClient = useQueryClient()
   const [shown, setShown] = useState<number | null>(null)
   const [day, setDay] = useState<string | null>(null)
@@ -69,7 +70,7 @@ function Replay({ test }: { test: PastTest }) {
   })
   const result = query.data?.result
   const results = result ? resultsOf(result) : []
-  // Several setups are played together first, because that is how they would run.
+  // Several strategies are played together first, because that is how they would run.
   const at = shown ?? results.length - 1
   const setup = results[at]
   const days = setup?.replay?.map((told) => told.date) ?? []
@@ -77,62 +78,45 @@ function Replay({ test }: { test: PastTest }) {
   const byDay = test.request.kind === 'swing'
   return (
     <>
-      <Section
-        title="The replay"
-        actions={
-          <Button
-            variant="outline"
-            className={BAND_BUTTON}
-            disabled={remove.isPending}
-            onClick={() => remove.mutate()}
-          >
-            Delete replay
-          </Button>
-        }
-      >
-        {test.problem ? <Problem>{test.problem}</Problem> : null}
-        {query.isError ? (
-          <Problem>
-            {wordsOf(query.error, 'The replay could not be loaded. Reload the page.')}
-          </Problem>
+      <div className={cn('flex flex-wrap items-center gap-3 border-b py-3', RULE_LINE, INSET)}>
+        {children}
+        {setup && results.length > 1 ? (
+          <Segmented
+            aria-label="Strategy to play"
+            className="inline-flex max-w-full overflow-x-auto"
+            value={String(at)}
+            options={results.map((item, index) => ({ value: String(index), label: item.name }))}
+            onValueChange={(value) => setShown(Number(value))}
+          />
         ) : null}
-        {query.isPending ? <Loading>Loading the replay</Loading> : null}
-        {setup && chosen ? (
-          <div className={cn('flex flex-wrap items-center gap-3 py-3', INSET)}>
-            {results.length > 1 ? (
-              <Segmented
-                aria-label="Setup to play"
-                className="inline-flex max-w-full overflow-x-auto"
-                value={String(at)}
-                options={results.map((item, index) => ({ value: String(index), label: item.name }))}
-                onValueChange={(value) => setShown(Number(value))}
-              />
-            ) : null}
-            {byDay ? (
-              <span className="text-sm">
-                {dayText.format(new Date(days[0]))} to{' '}
-                {dayText.format(new Date(days[days.length - 1]))}
-              </span>
-            ) : days.length > 1 ? (
-              <Segmented
-                aria-label="Day to play"
-                className="inline-flex max-w-full overflow-x-auto"
-                value={chosen}
-                options={days.map((date) => ({
-                  value: date,
-                  label: dayText.format(new Date(date)),
-                }))}
-                onValueChange={setDay}
-              />
-            ) : (
-              <span className="text-sm">{dayText.format(new Date(chosen))}</span>
-            )}
-          </div>
+        {setup && chosen && !byDay && days.length > 1 ? (
+          <Segmented
+            aria-label="Day to play"
+            className="inline-flex max-w-full overflow-x-auto"
+            value={chosen}
+            options={days.map((date) => ({ value: date, label: shortDayText(date) }))}
+            onValueChange={setDay}
+          />
         ) : null}
-      </Section>
+        <Button
+          variant="outline"
+          className={cn(BAND_BUTTON, 'ml-auto')}
+          disabled={remove.isPending}
+          onClick={() => remove.mutate()}
+        >
+          Delete replay
+        </Button>
+      </div>
+      {test.problem ? <Problem>{test.problem}</Problem> : null}
+      {query.isError ? (
+        <Problem>
+          {wordsOf(query.error, 'The replay could not be loaded. Reload the page.')}
+        </Problem>
+      ) : null}
+      {query.isPending ? <Loading>Loading the replay</Loading> : null}
       {result?.account && setup && chosen ? (
         <DayPlayer
-          // Another day or setup starts at the opening again.
+          // Another day or strategy starts at the opening again.
           key={`${test.id}-${at}-${chosen}`}
           testId={test.id}
           line={{ days: byDay ? days : [chosen], byDay }}
@@ -155,6 +139,7 @@ function Replay({ test }: { test: PastTest }) {
 /** Stocks and options have a page each; a page shows its own section's tests. */
 export default function DayReplay({ section = 'stock' }: { section?: 'stock' | 'option' }) {
   const [chosenId, setChosenId] = useState<number | null>(null)
+  const [adding, setAdding] = useState(false)
   const [kind, setKind] = useState<SetupKind>(section)
   const setups = useQuery({
     queryKey: setupsKey(kind),
@@ -187,48 +172,65 @@ export default function DayReplay({ section = 'stock' }: { section?: 'stock' | '
   const running = tests.data.tests.find((test) => test.status === 'running')
   const ended = own.filter((test) => test.request.replay && test.status !== 'running')
   const chosen = ended.find((test) => test.id === chosenId) ?? (running ? undefined : ended[0])
+  const picker = (
+    <NativeSelect
+      aria-label="Replay to look at"
+      className={cn(FIELD, 'w-auto max-w-full')}
+      value={chosen?.id ?? ''}
+      onChange={(event) => setChosenId(Number(event.target.value))}
+    >
+      {chosen ? null : <option value="">Choose an earlier replay</option>}
+      {ended.map((test) => (
+        <option key={test.id} value={test.id}>
+          {nameOf(test)}
+        </option>
+      ))}
+    </NativeSelect>
+  )
   return (
     <div data-page-flush className="flex min-w-0 flex-col">
       <PageHeader
         title={TITLE}
-        description="Trade a past day again as if it were live, on real prices. No orders are placed from here."
+        actions={
+          <Button className={BAND_BUTTON} onClick={() => setAdding(true)}>
+            <Plus aria-hidden />
+            New replay
+          </Button>
+        }
       />
-      {ended.length > 0 ? (
-        <div className={cn('flex flex-wrap items-center gap-2 border-b py-3', RULE_LINE, INSET)}>
-          <NativeSelect
-            aria-label="Replay to look at"
-            className={cn(FIELD, 'w-auto max-w-full')}
-            value={chosen?.id ?? ''}
-            onChange={(event) => setChosenId(Number(event.target.value))}
-          >
-            {chosen ? null : <option value="">Choose an earlier replay</option>}
-            {ended.map((test) => (
-              <option key={test.id} value={test.id}>
-                {nameOf(test)}
-              </option>
-            ))}
-          </NativeSelect>
-        </div>
+      {adding ? (
+        <NewTest
+          // The other kind starts a form of its own, once its strategies are here.
+          key={setups.data.setups[0].id}
+          replay
+          kind={kind}
+          onKind={section === 'option' ? undefined : setKind}
+          setups={setups.data.setups}
+          limits={tests.data}
+          running={running !== undefined}
+          onStarted={setChosenId}
+          onClose={() => setAdding(false)}
+        />
       ) : null}
-      <NewTest
-        // The other kind starts a form of its own, once its setups are here.
-        key={setups.data.setups[0].id}
-        replay
-        kind={kind}
-        onKind={section === 'option' ? undefined : setKind}
-        setups={setups.data.setups}
-        limits={tests.data}
-        running={running !== undefined}
-        onStarted={setChosenId}
-      />
       {running ? (
         <RunningTest
           test={running}
           title={running.request.replay ? 'Getting the replay ready' : 'A past test is running'}
         />
       ) : null}
-      {chosen ? <Replay key={chosen.id} test={chosen} /> : null}
-      {ended.length === 0 && !running ? <EmptyState icon={Rewind} title="No replays yet" /> : null}
+      {chosen ? (
+        <Replay key={chosen.id} test={chosen}>
+          {picker}
+        </Replay>
+      ) : ended.length > 0 ? (
+        <div className={cn('border-b py-3', RULE_LINE, INSET)}>{picker}</div>
+      ) : running ? null : (
+        <EmptyState
+          icon={Rewind}
+          title="No replays yet"
+          description="Play a past day back as if it were live, on real prices, and watch each trade open and close."
+        />
+      )}
     </div>
   )
 }

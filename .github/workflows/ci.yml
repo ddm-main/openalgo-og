@@ -139,6 +139,7 @@ jobs:
             test/trade_setups/test_option_test.py \
             test/trade_setups/test_trade_rules.py \
             test/trade_setups/test_past_test.py \
+            test/trade_setups/test_past_days.py \
             test/trade_setups/test_comparison.py \
             test/trade_setups/test_reasons.py \
             test/trade_setups/test_way_in.py \

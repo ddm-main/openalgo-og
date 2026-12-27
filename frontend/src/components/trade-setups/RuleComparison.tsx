@@ -24,7 +24,7 @@ import { wordsOf } from '@/lib/errorWords'
 import { cn } from '@/lib/utils'
 import { showToast } from '@/utils/toast'
 
-/** The longest name a setup can have. */
+/** The longest name a strategy can have. */
 const NAME_LENGTH = 60
 
 const DOUBTS: Record<string, string> = {
@@ -48,12 +48,12 @@ function detailOf(rules: ComparedRule[]): string {
   const kept = rules.filter((rule) => rule.doubts.length === 0).length
   const found =
     kept === 0
-      ? 'No entry rule passed every check, so do not trade this setup yet. Change its exits or its stocks and compare again.'
+      ? 'No entry rule passed every check, so do not trade this strategy yet. Change its exits or its stocks and compare again.'
       : `${kept} of ${rules.length} entry rules passed every check.`
-  return `${found} Each rule traded the same days alone, with everything else in the setup unchanged. The more rules you try, the more likely one looks good by luck, so run it in Sandbox before Live.`
+  return `${found} Each rule traded the same days alone, with everything else in the strategy unchanged. The more rules you try, the more likely one looks good by luck, so run it in Sandbox before Live.`
 }
 
-/** One setup with every entry rule, the ones worth trying first. */
+/** One strategy with every entry rule, the ones worth trying first. */
 export function RuleComparison({
   compared,
   kind,
@@ -72,11 +72,11 @@ export function RuleComparison({
         rule.config
       ),
     onSuccess: async () => {
-      showToast.success('Saved. It is now on Trade Setups.')
+      showToast.success('Saved as a strategy.')
       await queryClient.invalidateQueries({ queryKey: setupsKey(kind) })
     },
     onError: (error) =>
-      showToast.error(wordsOf(error, 'The setup could not be saved. Try again in a minute.')),
+      showToast.error(wordsOf(error, 'The strategy could not be saved. Try again in a minute.')),
   })
   return (
     <Section title="Every entry rule" detail={detailOf(compared.rules)}>
@@ -103,7 +103,7 @@ export function RuleComparison({
               <TableCell className="font-medium">
                 {rule.name}
                 {rule.own ? (
-                  <span className="text-text-2 block text-xs font-normal">Your setup now</span>
+                  <span className="text-text-2 block text-xs font-normal">Your strategy now</span>
                 ) : null}
               </TableCell>
               <TableCell className="min-w-52 whitespace-normal">{verdictOf(rule)}</TableCell>
@@ -127,7 +127,7 @@ export function RuleComparison({
                   <Button
                     variant="outline"
                     size="sm"
-                    aria-label={`Save ${rule.name} as a setup`}
+                    aria-label={`Save ${rule.name} as a strategy`}
                     disabled={save.isPending}
                     onClick={() => save.mutate(rule)}
                   >

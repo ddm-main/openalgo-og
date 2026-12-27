@@ -9,6 +9,9 @@ import { webClient } from './client'
 const BASE = '/stock-trading/api'
 
 export const STOCK_TRADING_KEY = ['stock-trading', 'state'] as const
+/** Every stored day; `dayKey(date)` is one of them. */
+export const DAYS_KEY = ['stock-trading', 'days'] as const
+export const dayKey = (date: string) => [...DAYS_KEY, 'day', date] as const
 
 export type FilterKey =
   | 'price'
@@ -55,22 +58,46 @@ export interface ListedStock {
   market_cap: number | null
 }
 
-export interface TodaysStock extends ListedStock {
+export interface DayStock extends ListedStock {
   id: number
   joined_at: string
   removed: boolean
+  /** Its closing price that day, or null until NSE's file of the day is loaded. */
+  day_close: number | null
 }
 
-export interface TodaysList {
+export interface DayList {
   trade_date: string
-  /** Null until a scan has completed today. */
+  /** Null until a scan has completed. */
   scanned_at: string | null
+  /** Worked out afterwards from past prices, not made by a scan on the day. */
+  made_later: boolean
   checked_at: string | null
   attempted_at: string
   problem: string | null
   checked: number
   not_checked: number
-  stocks: TodaysStock[]
+  stocks: DayStock[]
+}
+
+export interface StockDay {
+  date: string
+  trading_day: boolean
+  list: DayList | null
+  /** The past list being worked out, or why the last one could not be. It may be another day's. */
+  making: {
+    date: string
+    stage: string
+    done: number
+    total: number
+    problem: string | null
+  } | null
+}
+
+/** A trading day of a month, and how many stocks its list holds; null without a list. */
+export interface MarketDay {
+  date: string
+  listed: number | null
 }
 
 export interface StockTradingState {
@@ -90,7 +117,8 @@ export interface StockTradingState {
   }
   today: string
   trading_day: boolean
-  list: TodaysList | null
+  /** The last trading day before today. */
+  last_trading_day: string
   running: 'load' | 'scan' | 'recheck' | null
   /** The last file of company figures uploaded, or null without one. */
   company_file: { companies: number; uploaded_at: string } | null
@@ -136,6 +164,18 @@ interface Envelope<T> {
 export const stockTradingApi = {
   state: async (): Promise<StockTradingState> =>
     (await webClient.get<Envelope<StockTradingState>>(`${BASE}/state`)).data.data,
+
+  /** The trading days of a month such as 2026-12, up to today. */
+  days: async (month: string): Promise<MarketDay[]> =>
+    (await webClient.get<Envelope<MarketDay[]>>(`${BASE}/days`, { params: { month } })).data.data,
+
+  day: async (date: string): Promise<StockDay> =>
+    (await webClient.get<Envelope<StockDay>>(`${BASE}/days/${date}`)).data.data,
+
+  /** Work out a past day's list from the saved filters. */
+  makeList: async (date: string): Promise<void> => {
+    await webClient.post(`${BASE}/days/${date}/list`)
+  },
 
   save: async (config: FilterConfig, enabled: boolean): Promise<void> => {
     await webClient.put(`${BASE}/settings`, { config, enabled })

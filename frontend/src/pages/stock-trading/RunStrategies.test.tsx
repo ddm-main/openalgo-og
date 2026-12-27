@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Desk, DeskRun, DeskTrade } from '@/api/trade-desk'
+import type { Desk, DeskDay, DeskRun, DeskTrade } from '@/api/trade-desk'
 import { renderWithQuery } from '@/test/queryRender'
 import { fireEvent, screen, userEvent, waitFor, within } from '@/test/test-utils'
-import RunSetups from './RunSetups'
+import RunStrategies from './RunStrategies'
 
 const api = vi.hoisted(() => ({
   desk: vi.fn(),
@@ -16,6 +16,8 @@ const api = vi.hoisted(() => ({
   saveStock: vi.fn(),
   review: vi.fn(),
   startReview: vi.fn(),
+  days: vi.fn(),
+  day: vi.fn(),
 }))
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }))
 
@@ -60,7 +62,9 @@ const trade: DeskTrade = {
   target: 102,
   money: 99,
   charges: 1,
+  exit_price: null,
   exit_reason: null,
+  setup: 'Opening range',
   note: '',
   closing: false,
   opened_at: '2026-12-24T10:00:00+05:30',
@@ -99,6 +103,8 @@ const good = { label: 'Broker', ok: true, words: 'Logged in.', needed: true }
 beforeEach(() => {
   vi.clearAllMocks()
   api.review.mockResolvedValue(null)
+  api.days.mockResolvedValue([])
+  api.day.mockResolvedValue([])
   for (const each of [api.start, api.stop, api.close, api.levels, api.answer]) {
     each.mockResolvedValue(undefined)
   }
@@ -106,16 +112,22 @@ beforeEach(() => {
 
 async function open(changes: Partial<Desk> = {}, section: 'stock' | 'option' = 'stock') {
   api.desk.mockResolvedValue({ ...base, ...changes })
-  renderWithQuery(<RunSetups section={section} />)
-  await screen.findByRole('heading', { name: 'Start a setup' })
+  renderWithQuery(<RunStrategies section={section} />)
+  await screen.findByRole('region', { name: 'Result of each day' })
+}
+
+/** The same page, with one of its two panels open. */
+async function openPanel(name: 'Start a strategy' | 'Settings', changes: Partial<Desk> = {}) {
+  await open(changes)
+  await userEvent.click(button(name))
 }
 
 const button = (name: string) => screen.getByRole('button', { name })
 
-describe('RunSetups', () => {
-  it('starts a setup only after its check passes', async () => {
+describe('RunStrategies', () => {
+  it('starts a strategy only after its check passes', async () => {
     api.check.mockResolvedValue({ ready: true, checks: [good] })
-    await open()
+    await openPanel('Start a strategy')
     expect(button('Start in Sandbox')).toBeDisabled()
     await userEvent.click(button('Check'))
     await waitFor(() => expect(button('Start in Sandbox')).toBeEnabled())
@@ -124,20 +136,20 @@ describe('RunSetups', () => {
       name: 'Start Opening range in Sandbox?',
     })
     expect(dialog).toHaveTextContent('may use ₹1,00,000 together and hold 5 trades at once')
-    expect(dialog).toHaveTextContent('every setup together loses ₹1,500')
+    expect(dialog).toHaveTextContent('every strategy together loses ₹1,500')
     expect(api.start).not.toHaveBeenCalled()
     await userEvent.click(within(dialog).getByRole('button', { name: 'Start in Sandbox' }))
     await waitFor(() => expect(api.start).toHaveBeenCalledWith(1, 'sandbox'))
   })
 
-  it('checks and starts every setup that is not already running', async () => {
+  it('checks and starts every strategy that is not already running', async () => {
     api.check.mockImplementation(async (id: number) => ({
       ready: true,
       checks: [good, { ...good, label: 'Money', words: `Enough for ${id}.` }],
     }))
     const third = { id: 3, name: 'Third', kind: 'stock' as const }
-    await open({ setups: [...base.setups, third], runs: [run] })
-    fireEvent.change(screen.getByLabelText('Setup'), { target: { value: 'all' } })
+    await openPanel('Start a strategy', { setups: [...base.setups, third], runs: [run] })
+    fireEvent.change(screen.getByLabelText('Strategy'), { target: { value: 'all' } })
     await userEvent.click(button('Check'))
     await waitFor(() => expect(button('Start in Sandbox')).toBeEnabled())
     expect(api.check.mock.calls).toEqual([
@@ -155,24 +167,24 @@ describe('RunSetups', () => {
     )
   })
 
-  it('names the setup that is not ready when all are checked', async () => {
+  it('names the strategy that is not ready when all are checked', async () => {
     api.check.mockImplementation(async (id: number) => ({
       ready: id !== 2,
       checks: [id === 2 ? { ...good, ok: false, words: 'Log in first.' } : good],
     }))
-    await open()
-    fireEvent.change(screen.getByLabelText('Setup'), { target: { value: 'all' } })
+    await openPanel('Start a strategy')
+    fireEvent.change(screen.getByLabelText('Strategy'), { target: { value: 'all' } })
     await userEvent.click(button('Check'))
     const list = await screen.findByRole('list', { name: 'Ready check' })
     expect(list).toHaveTextContent('BrokerNot readyDaily trend: Log in first.')
     expect(button('Start in Sandbox')).toBeDisabled()
   })
 
-  it('says once what every setup needs when all are checked', async () => {
+  it('says once what every strategy needs when all are checked', async () => {
     const alerts = { ...good, label: 'Alerts', ok: false, needed: false, words: 'Turn one on.' }
     api.check.mockResolvedValue({ ready: true, checks: [alerts] })
-    await open()
-    fireEvent.change(screen.getByLabelText('Setup'), { target: { value: 'all' } })
+    await openPanel('Start a strategy')
+    fireEvent.change(screen.getByLabelText('Strategy'), { target: { value: 'all' } })
     await userEvent.click(button('Check'))
     const list = await screen.findByRole('list', { name: 'Ready check' })
     expect(list).toHaveTextContent('AlertsLook at thisTurn one on.')
@@ -192,7 +204,7 @@ describe('RunSetups', () => {
 
   it('saves the money and the most open trades of each section', async () => {
     api.saveSettings.mockResolvedValue(undefined)
-    await open()
+    await openPanel('Settings')
     fireEvent.change(screen.getByLabelText('Money for options in rupees'), {
       target: { value: '50000' },
     })
@@ -218,7 +230,7 @@ describe('RunSetups', () => {
         { ...good, label: 'Alerts', ok: false, words: 'No alerts set up.', needed: false },
       ],
     })
-    await open()
+    await openPanel('Start a strategy')
     await userEvent.click(button('Check'))
     const list = await screen.findByRole('list', { name: 'Ready check' })
     const rows = within(list).getAllByRole('listitem')
@@ -230,22 +242,22 @@ describe('RunSetups', () => {
     expect(button('Start in Sandbox')).toBeDisabled()
   })
 
-  it('asks for a new check when the setup or the mode changes', async () => {
+  it('asks for a new check when the strategy or the mode changes', async () => {
     api.check.mockResolvedValue({ ready: true, checks: [good] })
-    await open()
+    await openPanel('Start a strategy')
     await userEvent.click(button('Check'))
     await waitFor(() => expect(button('Start in Sandbox')).toBeEnabled())
     await userEvent.click(screen.getByRole('radio', { name: 'Live' }))
     expect(button('Start in Live')).toBeDisabled()
     await userEvent.click(button('Check'))
     await waitFor(() => expect(button('Start in Live')).toBeEnabled())
-    fireEvent.change(screen.getByLabelText('Setup'), { target: { value: '2' } })
+    fireEvent.change(screen.getByLabelText('Strategy'), { target: { value: '2' } })
     expect(button('Start in Live')).toBeDisabled()
   })
 
   it('starts in Live only after a second yes', async () => {
     api.check.mockResolvedValue({ ready: true, checks: [good] })
-    await open()
+    await openPanel('Start a strategy')
     await userEvent.click(screen.getByRole('radio', { name: 'Live' }))
     await userEvent.click(button('Check'))
     await waitFor(() => expect(button('Start in Live')).toBeEnabled())
@@ -257,7 +269,7 @@ describe('RunSetups', () => {
     await waitFor(() => expect(api.start).toHaveBeenCalledWith(1, 'live'))
   })
 
-  it('stops a setup only after it is confirmed', async () => {
+  it('stops a strategy only after it is confirmed', async () => {
     await open({ runs: [run] })
     await userEvent.click(button('Stop Opening range'))
     expect(api.stop).not.toHaveBeenCalled()
@@ -270,7 +282,7 @@ describe('RunSetups', () => {
     [{ ended: 'stops' }, 'No more trades today: Stop losses hit'],
     [{ note: 'No fresh candles for 1 of 2.' }, 'No fresh candles for 1 of 2.'],
     [{ status: 'stopping' }, 'Stopping and closing its trades'],
-  ])('says what a setup is doing: %o', async (change, words) => {
+  ])('says what a strategy is doing: %o', async (change, words) => {
     await open({ runs: [{ ...run, ...change }] })
     expect(screen.getByRole('cell', { name: words })).toBeInTheDocument()
   })
@@ -324,14 +336,15 @@ describe('RunSetups', () => {
     )
     expect(screen.getByText('Stop loss and target are NIFTY levels')).toBeInTheDocument()
     expect(api.desk).toHaveBeenCalledWith(['option'])
+    await userEvent.click(button('Settings'))
     expect(screen.queryByRole('heading', { name: 'Own values for one stock' })).toBeNull()
   })
 
-  it('saves what holds for every setup', async () => {
+  it('saves what holds for every strategy', async () => {
     api.saveSettings.mockResolvedValue(undefined)
-    await open()
+    await openPanel('Settings')
     expect(button('Save settings')).toBeDisabled()
-    fireEvent.change(screen.getByLabelText('Loss for all setups in rupees'), {
+    fireEvent.change(screen.getByLabelText('Loss for all strategies in rupees'), {
       target: { value: '1000' },
     })
     await userEvent.click(button('Save settings'))
@@ -342,7 +355,7 @@ describe('RunSetups', () => {
 
   it("saves and removes one stock's own values", async () => {
     api.saveStock.mockResolvedValue(undefined)
-    await open({
+    await openPanel('Settings', {
       overrides: [{ symbol: 'INFY', stop_pct: 2, target_pct: null, quantity: 10 }],
     })
     expect(screen.getByText('stop loss 2%, 10 shares')).toBeInTheDocument()
@@ -380,5 +393,42 @@ describe('RunSetups', () => {
     const table = await screen.findByRole('table', { name: 'Morning review' })
     expect(within(table).getByText('Exit')).toBeInTheDocument()
     expect(screen.getByText(/Positions in Live could not be read/)).toBeInTheDocument()
+  })
+
+  it('shows what each past day made, and its trades with when they closed', async () => {
+    const past: DeskDay = { date: '', mode: 'sandbox', trades: 1, wins: 1, net: 1234, charges: 20 }
+    api.days.mockImplementation(async (_kinds: string[], from: string) => {
+      const month = from.slice(0, 7)
+      return [
+        { ...past, date: `${month}-01` },
+        { ...past, date: `${month}-01`, mode: 'live', net: -50, wins: 0 },
+      ]
+    })
+    const closed: DeskTrade = {
+      ...trade,
+      status: 'closed',
+      setup: 'Opening range',
+      exit_price: 112.5,
+      exit_reason: 'target',
+      money: 1234,
+      closed_at: '2026-12-01T11:05:00+05:30',
+    }
+    api.day.mockResolvedValue([closed, { ...closed, id: 10, mode: 'live', symbol: 'TCS' }])
+    await open()
+    await userEvent.click(await screen.findByRole('button', { name: /^1 .*profit of ₹1,234/ }))
+    const row = await screen.findByRole('row', { name: /SBIN/ })
+    expect(row).toHaveTextContent('112.50')
+    expect(row).toHaveTextContent('1,234.00')
+    expect(row).toHaveTextContent('Target, 1 Dec, 11:05 am')
+    // The Live trade of that day belongs to the Live calendar.
+    expect(screen.queryByRole('row', { name: /TCS/ })).toBeNull()
+    await userEvent.click(screen.getByRole('radio', { name: 'Live' }))
+    expect(await screen.findByRole('button', { name: /^1 .*loss of ₹50/ })).toBeVisible()
+  })
+
+  it('opens the start panel with the strategy a link names', async () => {
+    api.desk.mockResolvedValue(base)
+    renderWithQuery(<RunStrategies section="stock" />, { route: '/stock-trading/run?start=2' })
+    expect(await screen.findByLabelText('Strategy')).toHaveValue('2')
   })
 })

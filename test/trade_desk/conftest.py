@@ -1,4 +1,4 @@
-"""The made-up broker every test of the running setups starts from."""
+"""The made-up broker every test of the running strategies starts from."""
 
 from __future__ import annotations
 

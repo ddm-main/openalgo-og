@@ -9,7 +9,7 @@ export const FIELD = 'h-11 md:h-9 xl:h-8'
 
 /**
  * A number as it is typed. The text is kept here, so "1." and an empty field
- * survive; the setup holds the number, or null while there is none.
+ * survive; the strategy holds the number, or null while there is none.
  */
 function NumberInput({
   setting,
@@ -25,7 +25,7 @@ function NumberInput({
   onChange: (value: number | null) => void
 }) {
   const [text, setText] = useState(value === null ? '' : String(value))
-  // A value set from outside, such as another setup, replaces the text.
+  // A value set from outside, such as another strategy, replaces the text.
   const typed = text.trim() === '' ? null : Number(text)
   const shown = typed === value ? text : value === null ? '' : String(value)
   return (
@@ -79,7 +79,7 @@ export function SettingField({
       {setting.kind === 'choice' ? (
         <NativeSelect
           aria-label={name}
-          className={cn(FIELD, 'w-auto')}
+          className={cn(FIELD, 'w-auto max-w-full')}
           disabled={disabled}
           value={String(value)}
           onChange={(event) => onChange(event.target.value)}

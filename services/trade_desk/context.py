@@ -103,7 +103,7 @@ class Context:
                 username=self.user_id,
                 kind="failed",
                 origin=TRADE_DESK_ORIGIN,
-                subject="Trade setups"
+                subject="Stock and option strategies"
                 if run is None
                 else f"{run['name']} ({run['mode'].capitalize()})",
                 text=words,

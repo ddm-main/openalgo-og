@@ -9,7 +9,7 @@ from __future__ import annotations
 import math
 from collections.abc import Mapping
 from dataclasses import asdict
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any
 
 from flask import Blueprint, jsonify, request, session
@@ -19,13 +19,13 @@ from database import trade_desk_db as store
 from database import trade_setups_db
 from limiter import limiter
 from services.risk import Side
-from services.stock_filter.clock import iso, now_ist, stored
+from services.stock_filter.clock import iso, month_of, now_ist, stored
 from services.stock_filter.scan import ScanError
 from services.strategy_module.order_dispatch import resolve_session
-from services.trade_desk import book, checks, schedule, settings
-from services.trade_desk.closing import levels_make_sense, risk_of
+from services.trade_desk import book, checks, history, schedule, settings
+from services.trade_desk.closing import levels_make_sense
 from services.trade_desk.context import judged, open_gain
-from services.trade_setups.keeping import is_kept
+from services.trade_desk.history import money, trade_reply
 from services.trade_setups.saved import setups_of
 from services.trade_setups.settings import FORMS, SetupError, complete, parse_setup
 from utils.logging import get_logger
@@ -62,47 +62,6 @@ def _body(*names: str) -> dict[str, Any]:
     return payload
 
 
-def _money(value: float) -> float:
-    return round(value, 2)
-
-
-def _trade_reply(row: Mapping[str, Any]) -> dict[str, Any]:
-    risk = row["state"].get("risk", {})
-    follows, risked = judged(row), risk_of(row)
-    return {
-        "id": row["id"],
-        "run_id": row["run_id"],
-        "mode": row["mode"],
-        "symbol": row["symbol"],
-        "exchange": row["exchange"],
-        "action": row["action"],
-        "side": row["side"],
-        "signal_symbol": row["signal_symbol"],
-        "judged_on": follows[0],
-        "status": row["status"],
-        "quantity": row["quantity"],
-        "held": row["held"],
-        "entry_price": row["entry_price"],
-        "last_price": row["last_price"],
-        "amount": None
-        if row["entry_price"] is None
-        else _money(row["entry_price"] * row["quantity"]),
-        "risked": None if risked is None else _money(risked),
-        "why": row["state"].get("why", ""),
-        "added": (row["state"].get("buys") or {}).get("added", 0),
-        "kept": is_kept(row["config"]),
-        "stop": risk.get("stop_price"),
-        "target": risk.get("target_price"),
-        "money": _money(row["gross"] - row["charges"] + open_gain(row)),
-        "charges": _money(row["charges"]),
-        "exit_reason": row["exit_reason"],
-        "note": row["note"],
-        "closing": bool(row["state"].get("closing")) or row["close_asked"],
-        "opened_at": iso(row["opened_at"]),
-        "closed_at": iso(row["closed_at"]),
-    }
-
-
 def _run_reply(run: Mapping[str, Any], rows: list[dict[str, Any]], today: Any) -> dict[str, Any]:
     state = book.state_from_dict(run["state"]) if run["day"] == today else None
     open_now = sum(
@@ -117,11 +76,46 @@ def _run_reply(run: Mapping[str, Any], rows: list[dict[str, Any]], today: Any) -
         "status": run["status"],
         "note": run["note"],
         "started_at": iso(run["started_at"]),
-        "money": _money(open_now + (0 if state is None else state.realized)),
+        "money": money(open_now + (0 if state is None else state.realized)),
         "trades": 0 if state is None else state.trades,
         "stops": 0 if state is None else state.stops,
         "ended": None if state is None or state.ended is None else state.ended.value,
     }
+
+
+def _kinds() -> list[str]:
+    """The kinds of setup a page asks for: ``?kinds=stock,swing`` or ``?kinds=option``."""
+    kinds = request.args.get("kinds", "").split(",")
+    if not set(kinds) <= set(FORMS):
+        raise SetupError(_RELOAD)
+    return kinds
+
+
+@trade_desk_bp.route("/api/days", methods=["GET"])
+@check_session_validity
+@_api_limit
+def show_days() -> ResponseReturnValue:
+    """What each day of a month made (``?kinds=stock&month=2026-12``), Sandbox and Live apart."""
+    kinds = _kinds()
+    try:
+        first, last = month_of(request.args.get("month"))
+    except ValueError:
+        raise SetupError(_RELOAD) from None
+    days = history.days_between(session["user"], kinds, first, last)
+    return jsonify({"status": "success", "data": days})
+
+
+@trade_desk_bp.route("/api/days/<day>", methods=["GET"])
+@check_session_validity
+@_api_limit
+def show_day(day: str) -> ResponseReturnValue:
+    """Every trade that opened or closed on a day (``?kinds=stock,swing``)."""
+    kinds = _kinds()
+    try:
+        chosen = date.fromisoformat(day)
+    except ValueError:
+        raise SetupError("Choose the day again. It could not be read.") from None
+    return jsonify({"status": "success", "data": history.trades_on(session["user"], kinds, chosen)})
 
 
 @trade_desk_bp.route("/api/desk", methods=["GET"])
@@ -129,9 +123,7 @@ def _run_reply(run: Mapping[str, Any], rows: list[dict[str, Any]], today: Any) -
 @_api_limit
 def show_desk() -> ResponseReturnValue:
     """Everything the page shows for a section: ``?kinds=stock,swing`` or ``?kinds=option``."""
-    kinds = [kind for kind in request.args.get("kinds", "").split(",") if kind in FORMS]
-    if not kinds:
-        raise SetupError(_RELOAD)
+    kinds = _kinds()
     user, now = session["user"], stored(now_ist())
     midnight = datetime.combine(now.date(), datetime.min.time())
     active = store.active_trades(user)
@@ -143,6 +135,7 @@ def show_desk() -> ResponseReturnValue:
         if row["run_id"] not in ended:
             ended[row["run_id"]] = store.get_run(row["run_id"])
     ids |= {run_id for run_id, run in ended.items() if run is not None and run["kind"] in kinds}
+    names = {run_id: run["name"] for run_id, run in ended.items() if run is not None}
     setups = [
         {"id": setup["id"], "name": setup["name"], "kind": kind}
         for kind in kinds
@@ -154,8 +147,14 @@ def show_desk() -> ResponseReturnValue:
             "data": {
                 "setups": setups,
                 "runs": [_run_reply(run, active, now.date()) for run in runs],
-                "open": [_trade_reply(row) for row in active if row["run_id"] in ids],
-                "closed": [_trade_reply(row) for row in reversed(closed) if row["run_id"] in ids],
+                "open": [
+                    trade_reply(row, names[row["run_id"]]) for row in active if row["run_id"] in ids
+                ],
+                "closed": [
+                    trade_reply(row, names[row["run_id"]])
+                    for row in reversed(closed)
+                    if row["run_id"] in ids
+                ],
                 "events": [
                     {
                         "id": event["id"],
@@ -182,7 +181,7 @@ def _asked(setup_id: Any, mode: Any) -> tuple[dict[str, Any], checks.Asked]:
     user = session["user"]
     setup = trade_setups_db.get_setup(user, setup_id)
     if setup is None:
-        raise SetupError("That setup is no longer saved. Reload the page.")
+        raise SetupError("That strategy is no longer saved. Reload the page.")
     setup["config"] = parse_setup(complete(setup["config"], setup["kind"]), setup["kind"])
     return setup, checks.asked_now(user, setup, mode, now_ist())
 
@@ -235,7 +234,7 @@ def start_run() -> ResponseReturnValue:
         }
     )
     if run_id is None:
-        return _error("This setup is already running.", 409)
+        return _error("This strategy is already running.", 409)
     store.add_event(
         user, run_id, "info", f"{setup['name']} started in {asked.mode.capitalize()}.", now
     )
@@ -248,7 +247,7 @@ def start_run() -> ResponseReturnValue:
 def stop_run(run_id: int) -> ResponseReturnValue:
     """Close a setup's trades and switch it off."""
     if not store.ask_stop(session["user"], run_id):
-        return _error("That setup is not running.", 409)
+        return _error("That strategy is not running.", 409)
     return jsonify({"status": "success"})
 
 

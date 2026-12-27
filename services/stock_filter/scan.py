@@ -228,7 +228,8 @@ def match_volume(
     return None
 
 
-def _item(daily: DailyFigures, quote: Quote, side: Side, match: VolumeMatch) -> dict[str, Any]:
+def item_of(daily: DailyFigures, quote: Quote, side: Side, match: VolumeMatch) -> dict[str, Any]:
+    """A stock on a list, with the values it was listed on."""
     return {
         "symbol": daily.symbol,
         "name": daily.name,
@@ -280,7 +281,7 @@ def _build(
             continue
         match = match_volume(daily, quote, config, usual if first else None)
         if match is not None:
-            items.append(_item(daily, quote, side, match))
+            items.append(item_of(daily, quote, side, match))
     return items, (len(wanted) - unpriced, unpriced)
 
 
@@ -355,6 +356,6 @@ def try_on_last_day(config: FilterConfig, now: datetime) -> dict[str, Any]:
         side = side_before_volume(daily, quote, config)
         match = match_volume(daily, quote, config, None) if side is not None else None
         if side is not None and match is not None:
-            items.append(_item(daily, quote, side, match))
+            items.append(item_of(daily, quote, side, match))
     items.sort(key=lambda item: -abs(item["change_pct"]))
     return {"trade_date": newest.isoformat(), "checked": len(basis.rows), "stocks": items}

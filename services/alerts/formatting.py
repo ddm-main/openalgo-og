@@ -173,8 +173,11 @@ def report_message(report: dict[str, Any], now: datetime | None = None) -> Alert
     if origin == ENGINE_REPORT_ORIGIN:
         return _engine_report(report, time_line)
     if origin == TRADE_DESK_ORIGIN:
-        lines = [f"Setup: {report.get('subject') or 'Trade setups'}", str(report.get("text") or "")]
-        return AlertMessage(title="Trade setup needs you", lines=(*lines, time_line))
+        lines = [
+            f"Strategy: {report.get('subject') or 'Stock and option strategies'}",
+            str(report.get("text") or ""),
+        ]
+        return AlertMessage(title="A strategy needs you", lines=(*lines, time_line))
     lines = [
         f"Bot: {report.get('bot') or 'A bot'}",
         f"From: {REPORT_ORIGINS.get(origin, origin or 'A chat')}",
@@ -190,13 +193,13 @@ def report_message(report: dict[str, Any], now: datetime | None = None) -> Alert
 
 
 def setup_trade_message(trade: dict[str, Any], now: datetime | None = None) -> AlertMessage:
-    """A running setup's trade as an alert: what it did, why, and for how much."""
+    """A running strategy's trade as an alert: what it did, why, and for how much."""
     mode = "Live" if trade.get("mode") == "live" else "Sandbox"
     done = "made bigger" if trade.get("more") else "opened" if trade.get("opened") else "closed"
     return AlertMessage(
         title=f"{mode}: trade {done}",
         lines=(
-            f"Setup: {trade.get('setup') or 'Trade setups'}",
+            f"Strategy: {trade.get('setup') or 'Stock and option strategies'}",
             str(trade.get("text") or ""),
             f"Time: {(now or datetime.now()).strftime('%H:%M:%S')}",
         ),

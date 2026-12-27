@@ -11,7 +11,19 @@ from collections.abc import Iterable, Mapping
 from datetime import date, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import JSON, Boolean, Date, DateTime, Float, Index, Integer, String, func, text
+from sqlalchemy import (
+    JSON,
+    Boolean,
+    Date,
+    DateTime,
+    Float,
+    Index,
+    Integer,
+    String,
+    case,
+    func,
+    text,
+)
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, scoped_session, sessionmaker
 
 from database.engine_factory import create_db_engine
@@ -218,7 +230,7 @@ def start_run(values: Mapping[str, Any]) -> int | None:
     try:
         commit()
     except IntegrityError:
-        logger.debug("The setup already runs", exc_info=True)
+        logger.debug("The strategy already runs", exc_info=True)
         return None
     return row.id
 
@@ -370,6 +382,51 @@ def closed_between(user_id: str, first: datetime, last: datetime) -> list[dict[s
         DeskTrade.closed_at < last,
     )
     return [_dict(row) for row in rows.order_by(DeskTrade.closed_at)]
+
+
+def trades_between(user_id: str, first: datetime, last: datetime) -> list[dict[str, Any]]:
+    """Trades that opened or closed from ``first`` up to, not including, ``last``, by when they opened."""
+    opened = (DeskTrade.opened_at >= first) & (DeskTrade.opened_at < last)
+    closed = (DeskTrade.closed_at >= first) & (DeskTrade.closed_at < last)
+    rows = db_session.query(DeskTrade).filter(
+        DeskTrade.user_id == user_id, DeskTrade.opened_at.is_not(None), opened | closed
+    )
+    return [_dict(row) for row in rows.order_by(DeskTrade.opened_at, DeskTrade.id)]
+
+
+def runs_of(user_id: str) -> dict[int, tuple[str, int, str]]:
+    """Every run there was, by its id: its kind, its setup and the name it ran under."""
+    rows = db_session.query(DeskRun.id, DeskRun.kind, DeskRun.setup_id, DeskRun.name)
+    return {row.id: (row.kind, row.setup_id, row.name) for row in rows.filter_by(user_id=user_id)}
+
+
+def records(user_id: str) -> dict[tuple[int, str], dict[str, Any]]:
+    """What each setup has made in each mode, by setup id and mode, from its closed trades."""
+    net = DeskTrade.gross - DeskTrade.charges
+    rows = (
+        db_session.query(
+            DeskRun.setup_id,
+            DeskTrade.mode,
+            func.count(DeskTrade.id).label("trades"),
+            func.sum(case((net > 0, 1), else_=0)).label("wins"),
+            func.sum(net).label("net"),
+            func.sum(DeskTrade.charges).label("charges"),
+            func.count(func.date(DeskTrade.closed_at).distinct()).label("days"),
+        )
+        .join(DeskRun, DeskRun.id == DeskTrade.run_id)
+        .filter(DeskTrade.user_id == user_id, DeskTrade.status == "closed")
+        .group_by(DeskRun.setup_id, DeskTrade.mode)
+    )
+    return {
+        (row.setup_id, row.mode): {
+            "trades": row.trades,
+            "wins": int(row.wins),
+            "net": round(float(row.net), 2),
+            "charges": round(float(row.charges), 2),
+            "days": row.days,
+        }
+        for row in rows
+    }
 
 
 def net_between(user_id: str, setup_id: int, mode: str, first: datetime, last: datetime) -> float:

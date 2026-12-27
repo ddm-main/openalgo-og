@@ -131,7 +131,7 @@ def _download(stock: tuple[str, str, int], first: date, last: date, api_key: str
     if not ok:
         logger.warning("No candles for %s:%s: %s", exchange, symbol, response.get("message"))
         if code == 403:
-            raise CandlesUnavailable("Your broker is not logged in. Log in, then test again.")
+            raise CandlesUnavailable("Your broker is not logged in. Log in, then try again.")
         return None
     return clean(response.get("data") or [], minutes)
 

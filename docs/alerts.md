@@ -18,7 +18,7 @@ channel in one place:
 | Positions closed | One position, or every open position |
 | Basket, split and options orders | Orders sent together, with how many went through |
 | GTT orders | GTT orders placed, modified, cancelled, triggered or expired |
-| Trade setups | Each trade a running setup opens or closes, in Sandbox or Live, with its reason, amount and result |
+| Stock and option strategies | Each trade a running strategy opens or closes, in Sandbox or Live, with its reason, amount and result |
 | Needs you | What waits on you in the Agent's Inbox: an order or call to approve, a bot's question, a sign-in a run waits on, a routine that could not run, and an engine its safety test switched off |
 | OpenAlgo updates | A newer OpenAlgo release, once per version, with the steps to update this install |
 
@@ -44,12 +44,12 @@ banner, as it is not an order. Telegram sends it to the trader's own linked
 account, and WhatsApp to the paired device when the trader is its owner. A
 channel that had Bot reports ticked has Needs you ticked in its place.
 
-A Trade setups alert opens with Sandbox or Live, then names the setup and says
+A Stock and option strategies alert opens with Sandbox or Live, then names the strategy and says
 what it did in one line: how many of what at which price, the amount, why the
 signal came, the stop loss, the target and the money at risk; or, when it
 closes, why and what it made or lost after charges. The orders themselves still
 raise Orders placed, so untick that group if both are too many. A signal that
-was not traded is not sent; the reason is on Run Setups. A channel whose groups
+was not traded is not sent; the reason is on Run Stock Strategies or Run Option Strategies. A channel whose groups
 were saved before this group existed has it ticked once by
 `upgrade/migrate_alert_setup_trades.py`, as for OpenAlgo updates.
 
