@@ -11,9 +11,9 @@ from collections.abc import Mapping
 from typing import Any
 
 from services.trade_setups.fields import (
-    AT_LIMIT,
     CANDLE_MINUTES,
     FORMS,
+    LEVEL_RULES,
     MOST_CONFIRMATIONS,
     MOST_PARTIAL_EXITS,
     MOST_SYMBOLS,
@@ -229,6 +229,43 @@ def _check_exits(setup: Mapping[str, Any]) -> None:
         raise SetupError("Lock a profit: the amount to keep must be below the amount to reach.")
 
 
+def most_in_one(quantity: Values) -> float:
+    """The most rupees one stock may take."""
+    if quantity["most_by"] == "rupees":
+        return float(quantity["most_in_one_rupees"])
+    return float(quantity["capital"] * quantity["most_in_one_pct"] / 100)
+
+
+def risk_of(quantity: Values) -> float | None:
+    """The most rupees a trade may lose, or None when its quantity does not come from risk."""
+    if quantity["method"] == "risk":
+        return float(quantity["risk"])
+    if quantity["method"] == "risk_pct":
+        return float(quantity["capital"] * quantity["risk_pct"] / 100)
+    return None
+
+
+def _check_way_in(setup: Mapping[str, Any]) -> None:
+    """How a trade may open: at a crossing, and again after a stop loss."""
+    entry, per_stock = setup["entry"], setup["limits"]["per_stock"]
+    if entry.get("when") == "cross" and entry["trigger"]["rule"] not in LEVEL_RULES:
+        names = ", ".join(rule.label for key, rule in RULES.items() if key in LEVEL_RULES)
+        raise SetupError(f"Entering as soon as the price crosses works with these: {names}.")
+    again = entry.get("again", 0)
+    if again and per_stock["on"] and per_stock["count"] <= again:
+        raise SetupError(
+            f"To enter again {again} times after a stop loss, allow at least {again + 1} trades in "
+            "the same stock under Daily limits."
+        )
+
+
+def _check_quantity(quantity: Values) -> None:
+    if quantity.get("least_value", 0) > most_in_one(quantity):
+        raise SetupError(
+            "The smallest trade is larger than the most money in one stock, so no trade could open."
+        )
+
+
 def parse_name(raw: Any) -> str:
     """The name a setup is saved under."""
     name = raw.strip() if isinstance(raw, str) else ""
@@ -246,7 +283,7 @@ def _check_option(option: Values, setup: Mapping[str, Any]) -> None:
     if option["flip"] and not setup["exits"]["opposite"]["on"]:
         raise SetupError("To open a trade the other way, turn on Opposite signal under Exit.")
     quantity = setup["quantity"]
-    by_risk = quantity["method"] == "risk"
+    by_risk = quantity["method"] in ("risk", "risk_pct")
     if by_risk and option["judge_by"] == "index":
         raise SetupError(
             "Quantity from risk needs the stop loss measured on the option price, because an "
@@ -289,7 +326,6 @@ def parse_setup(raw: Any, kind: str = "stock") -> dict[str, Any]:
             f"{RULES[trigger['rule']].label} has no direction, so it can only confirm a trade."
         )
     exits_rest = {k: v for k, v in exits_raw.items() if k not in ("opposite", "partial")}
-    limits_rest = {k: v for k, v in limits_raw.items() if k != "at_limit"}
     setup = {
         "entry": {
             **entry,
@@ -301,10 +337,7 @@ def parse_setup(raw: Any, kind: str = "stock") -> dict[str, Any]:
             "opposite": _opposite(exits_raw.get("opposite")),
             "partial": _partial(exits_raw.get("partial")),
         },
-        "limits": {
-            **_groups(limits_rest, form.limits, "daily limit"),
-            "at_limit": _check(limits_raw.get("at_limit"), AT_LIMIT.label, AT_LIMIT),
-        },
+        "limits": _groups(limits_raw, form.limits, "daily limit"),
         "quantity": _values(raw["quantity"], form.quantity, "Quantity"),
         "times": _values(raw["times"], form.times, "Times"),
     }
@@ -313,6 +346,9 @@ def parse_setup(raw: Any, kind: str = "stock") -> dict[str, Any]:
     if "square_off" in form.times:
         _check_times(setup["times"], setup["exits"].get("keep", {"on": False}))
     _check_exits(setup)
+    _check_way_in(setup)
+    if "most_by" in form.quantity:
+        _check_quantity(setup["quantity"])
     if form.option is not None:
         setup["option"] = _values(raw["option"], form.option, "Option")
         _check_option(setup["option"], setup)
@@ -350,10 +386,7 @@ def starting_setup(trigger: str = "opening_range", kind: str = "stock") -> dict[
                 "stop_to_entry": True,
             },
         },
-        "limits": {
-            **{key: _defaults(group.fields) for key, group in form.limits.items()},
-            "at_limit": AT_LIMIT.default,
-        },
+        "limits": {key: _defaults(group.fields) for key, group in form.limits.items()},
         "quantity": _defaults(form.quantity),
         "times": _defaults(form.times),
     }
@@ -369,15 +402,33 @@ def starting_setups(kind: str) -> dict[str, dict[str, Any]]:
         swing = starting_setup("average_cross", kind)
         swing["entry"]["symbols"] = "HDFCBANK, ICICIBANK, INFY, RELIANCE, TCS"
         return {"EMA 10/50 with Supertrend, daily": swing}
+    opening, averages = starting_setup("opening_range", kind), starting_setup("average_cross", kind)
+    if kind == "stock":
+        for setup in (opening, averages):
+            # Smaller trades than this are mostly charges.
+            setup["quantity"]["least_value"] = 5000
+        # An average crosses often on nothing; a busy candle says others traded on it too.
+        averages["entry"]["confirmations"].append({**rule_with("volume"), "candle": "5m"})
+    return {"Opening range with Supertrend": opening, "EMA 10/50 with Supertrend": averages}
+
+
+def _own_at_limit(limits: Any, start: Mapping[str, Any]) -> Any:
+    """Limits saved when one choice held for all of them, with that choice given to each."""
+    if not isinstance(limits, dict) or "at_limit" not in limits:
+        return limits
+    rest = {name: group for name, group in limits.items() if name != "at_limit"}
     return {
-        "Opening range with Supertrend": starting_setup("opening_range", kind),
-        "EMA 10/50 with Supertrend": starting_setup("average_cross", kind),
+        name: {"at_limit": limits["at_limit"], **group}
+        if isinstance(group, dict) and "at_limit" in start.get(name, {})
+        else group
+        for name, group in {**{name: {} for name in start}, **rest}.items()
     }
 
 
 def complete(stored: Mapping[str, Any], kind: str = "stock") -> dict[str, Any]:
     """A stored setup with any setting added since it was saved, at its starting value."""
     start = starting_setup("average_cross", kind)
+    stored = {**stored, "limits": _own_at_limit(stored.get("limits"), start["limits"])}
     whole: dict[str, Any] = {}
     for part, defaults in start.items():
         given = stored.get(part)
@@ -448,7 +499,6 @@ def describe(kind: str = "stock") -> dict[str, Any]:
         "exits": _describe_groups(form.exits),
         "partial": _describe(PARTIAL_FIELDS),
         "limits": _describe_groups(form.limits),
-        "at_limit": _describe({"at_limit": AT_LIMIT})[0],
         "quantity": _describe(form.quantity),
         "times": _describe(form.times),
         "option": None if form.option is None else _describe(form.option),
@@ -466,8 +516,10 @@ __all__ = [
     "complete",
     "describe",
     "minutes_of",
+    "most_in_one",
     "parse_name",
     "parse_setup",
+    "risk_of",
     "rule_with",
     "split_symbols",
     "starting_setup",

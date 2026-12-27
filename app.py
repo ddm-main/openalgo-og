@@ -996,11 +996,11 @@ def setup_environment(app):
                 logger.exception("Failed to start the stock filter clock")
 
             try:
-                from services.trade_setups.past_test import end_interrupted
+                from services.trade_setups.past_test import go_on_after_restart
 
-                end_interrupted()
+                go_on_after_restart()
             except Exception:
-                logger.exception("Failed to end the past tests a restart cut off")
+                logger.exception("Failed to go on with the past tests a restart cut off")
 
             try:
                 # Watches the stop losses of running trade setups, so a failure here is said aloud.

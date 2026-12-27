@@ -88,6 +88,7 @@ def walked(first, busy, moved):
     import dataclasses
 
     setup = starting_setup("average_cross")
+    setup["entry"]["near_limit_pct"] = 0
     setup["entry"].update(most_run_pct=0, most_late_pct=0, first=first)
     setup["limits"]["open"].update(on=True, count=1)
     stocks = {}

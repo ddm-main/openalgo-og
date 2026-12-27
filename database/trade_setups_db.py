@@ -16,7 +16,6 @@ from sqlalchemy import (
     LargeBinary,
     String,
     UniqueConstraint,
-    func,
     text,
 )
 from sqlalchemy.exc import IntegrityError
@@ -32,7 +31,7 @@ db_session = scoped_session(sessionmaker(autocommit=False, autoflush=False, bind
 
 #: Finished tests kept for each trader, and stocks whose candles are kept.
 KEEP_TESTS = 50
-KEEP_CANDLES = 1000
+KEEP_CANDLES = 2500
 #: Option contracts whose candles are kept.
 KEEP_OPTION_CANDLES = 15_000
 OPTION_EXCHANGE = "NFO"
@@ -227,16 +226,19 @@ def finish_test(
     return changed > 0
 
 
-def end_interrupted_tests(now: datetime) -> None:
-    """A test still running when OpenAlgo starts was cut off by the restart."""
-    db_session.query(TradeTest).filter_by(status="running").update(
-        {
-            "status": "failed",
-            "finished_at": now,
-            "problem": "OpenAlgo was restarted during this test. Run it again.",
-        }
-    )
+def running_tests() -> list[tuple[int, str, dict[str, Any]]]:
+    """Every test still marked running, with its trader and what was asked."""
+    rows = db_session.query(TradeTest).filter_by(status="running")
+    return [(row.id, row.user_id, row.request) for row in rows]
+
+
+def count_restart(test_id: int) -> int:
+    """Note that OpenAlgo restarted during a test. Returns how often it has."""
+    row = db_session.query(TradeTest).filter_by(id=test_id).one()
+    restarts = int(row.request.get("restarts", 0)) + 1
+    row.request = {**row.request, "restarts": restarts}
     _commit()
+    return restarts
 
 
 def _test(row: TradeTest) -> dict[str, Any]:

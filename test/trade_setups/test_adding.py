@@ -96,6 +96,7 @@ def test_values_that_would_average_down_or_grow_without_end_are_refused(changes)
 def adding_setup(**changes: Any) -> dict[str, Any]:
     """100 shares with a 1 rupee stop, bought when the first 15 minutes' high is passed."""
     setup = starting_setup("opening_range", "stock")
+    setup["entry"]["near_limit_pct"] = 0
     setup["entry"].update(confirmations=[], with_nifty=False, most_run_pct=0, most_late_pct=0)
     for name in ("trail", "partial", "to_entry", "opposite", "time_limit", "target"):
         setup["exits"][name]["on"] = False

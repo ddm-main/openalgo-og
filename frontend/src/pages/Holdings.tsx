@@ -251,7 +251,7 @@ export default function Holdings() {
     <EmptyState
       icon={Wallet}
       title="No holdings found"
-      description="Connect a broker to start tracking your portfolio."
+      description="Shares you keep for delivery are listed here once they reach your account."
     />
   )
 

@@ -12,7 +12,7 @@ from desk_world import USER, Feed, World, plain, start, trades
 from services.stock_filter.clock import IST
 from services.trade_desk import carrying, live_candles, signals
 from services.trade_desk.market import Instrument, Price
-from services.trade_setups import past_candles, rules, simulate
+from services.trade_setups import past_candles, reasons, rules, simulate
 from services.trade_setups.rules import Candles
 from services.trade_setups.settings import parse_setup, starting_setup
 
@@ -54,7 +54,12 @@ def setup_for(name: str) -> dict[str, Any]:
     setup = plain()
     setup["entry"] = starting_setup(name, "stock")["entry"]
     setup["entry"].update(
-        stocks="chosen", symbols=", ".join(SYMBOLS), with_nifty=False, spread_pct=0, first="list"
+        stocks="chosen",
+        symbols=", ".join(SYMBOLS),
+        with_nifty=False,
+        spread_pct=0,
+        first="list",
+        near_limit_pct=0,
     )
     setup["exits"]["stop"].update(type="percent", value=0.6)
     setup["exits"]["target"]["value"] = 1.2
@@ -102,6 +107,9 @@ def run_day(world: World, feed: Feed, small: dict[str, Candles], *, every_minute
         # Candles built from live prices, after the first reading.
         ("average_cross", "live", SEED, "15:00"),
         ("opening_range", "live", SEED, "15:00"),
+        # One more try after a stop loss, while the rules still agree.
+        ("average_cross", "again", SEED, "15:00"),
+        ("opening_range", "again", 57, "15:00"),
     ],
 )
 def test_a_running_setup_makes_the_trades_of_its_past_test(
@@ -118,6 +126,11 @@ def test_a_running_setup_makes_the_trades_of_its_past_test(
     setup = setup_for(name)
     setup["exits"]["add"].update(on=extra == "add", after=0.5)
     setup["exits"]["keep"].update(on=extra == "keep", at=keep_at, most=1)
+    if extra == "again":
+        setup["entry"]["again"] = 1
+        setup["exits"]["opposite"]["on"] = False
+        setup["limits"]["per_stock"]["count"] = 5
+        setup = parse_setup(setup, "stock")
     monkeypatch.setattr(carrying, "daily_up", lambda *_args: True)
     number = (LAST - date(1970, 1, 1)).days
     walk = simulate.Walk(
@@ -167,6 +180,7 @@ def test_a_running_setup_makes_the_trades_of_its_past_test(
     }
     assert len(tested) >= 3
     assert tested.keys() == ran.keys()
+    assert any(trade["why"] == reasons.AGAIN for trade in tested.values()) is (extra == "again")
     assert any(trade["more"] for trade in tested.values()) is (extra == "add")
     kept = {symbol: found.trade for symbol, found in walk.kept.items()}
     carried = {row["symbol"]: row for row in trades() if row["product"] == "CNC"}
@@ -184,4 +198,50 @@ def test_a_running_setup_makes_the_trades_of_its_past_test(
         closed = ran[key]["closed_at"].replace(tzinfo=IST).timestamp()
         assert 0 <= closed - trade["exits"][-1]["time"] < 120
         assert ran[key]["last_price"] == pytest.approx(trade["exits"][-1]["price"], rel=_NEAR / 100)
+        assert ran[key]["state"]["why"] == trade["why"]
+
+
+def test_a_running_setup_enters_a_crossing_in_the_minute_its_past_test_does(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    days = [day for back in range(14, -1, -1) if (day := LAST - timedelta(days=back)).weekday() < 5]
+    small = {symbol: random_walk(seed, days) for seed, symbol in enumerate(SYMBOLS, SEED)}
+    large = {symbol: rules.larger(candles, 5)[0] for symbol, candles in small.items()}
+    setup = setup_for("opening_range")
+    setup["entry"].update(when="cross", confirmations=[])
+    setup["limits"]["per_stock"].update(on=True, count=1)
+    setup = parse_setup(setup, "stock")
+    number = (LAST - date(1970, 1, 1)).days
+    walk = simulate.Walk(
+        setup,
+        {symbol: simulate.for_days(setup, candles, {number}) for symbol, candles in small.items()},
+        lambda _action, _value: 1.0,
+        0,
+    )
+    walk.day(number, [simulate.Watched(symbol, "both", 0) for symbol in SYMBOLS])
+
+    def ask(self: Any, instrument: Instrument, _minutes: int) -> Candles:
+        candles = large[instrument[0]]
+        return past_candles._take(candles, candles.time + 300 <= self.closed_by)
+
+    monkeypatch.setattr(signals.scan, "api_key_for", lambda _user: "key")
+    monkeypatch.setattr(signals._Candles, "ask", ask)
+    world.now = datetime(LAST.year, LAST.month, LAST.day, 9, 15, tzinfo=IST)
+    start(world, setup)
+    run_day(world, Feed(world), small, every_minute=False)
+
+    tested = {(t["symbol"], t["side"], t["entry_time"] // 60): t for t in walk.trades}
+    ran = {
+        (
+            t["symbol"],
+            t["side"].lower(),
+            int(t["opened_at"].replace(tzinfo=IST).timestamp()) // 60,
+        ): t
+        for t in trades()
+    }
+    assert len(tested) == len(SYMBOLS)
+    assert tested.keys() == ran.keys()
+    for key, trade in tested.items():
+        # The engine pays the first price it sees past the level, not the level itself.
+        assert ran[key]["entry_price"] == pytest.approx(trade["entry_price"], rel=_NEAR / 100)
         assert ran[key]["state"]["why"] == trade["why"]

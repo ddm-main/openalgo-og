@@ -185,8 +185,10 @@ export function StartSetup({ desk, section }: { desk: Desk; section: 'stock' | '
         {targets.length === 0 ? (
           <p className="text-text-2 pb-1.5 text-sm">All of them are already running.</p>
         ) : null}
-        {settings.live_on ? null : (
-          <p className="text-text-2 pb-1.5 text-sm">Live is off in the settings below.</p>
+        {settings[section === 'stock' ? 'live_stock' : 'live_option'] ? null : (
+          <p className="text-text-2 pb-1.5 text-sm">
+            Live is off for {section === 'stock' ? 'stocks' : 'options'} in the settings below.
+          </p>
         )}
       </div>
       {check.data ? <CheckList checks={check.data.checks} /> : null}

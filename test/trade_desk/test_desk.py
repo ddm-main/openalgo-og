@@ -639,7 +639,7 @@ def test_a_looser_limit_waits_for_the_next_day_and_a_tighter_one_does_not(world)
 def test_the_days_loss_counts_open_trades_and_closes_them(world):
     setup = plain()
     setup["limits"]["loss"]["rupees"] = 50
-    setup["limits"]["at_limit"] = "close"
+    setup["limits"]["loss"]["at_limit"] = "close"
     run_id = begin(world, setup)
     world.price(99.4)
     for _ in range(3):

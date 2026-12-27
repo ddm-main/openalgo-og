@@ -1,0 +1,79 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { SetupCost } from '@/api/trade-setups'
+import { savedSetup } from '@/pages/stock-trading/setupFixture'
+import { renderWithQuery } from '@/test/queryRender'
+import { fireEvent, screen, waitFor } from '@/test/test-utils'
+import { SetupCostBand } from './SetupCost'
+
+const api = vi.hoisted(() => ({ cost: vi.fn() }))
+vi.mock('@/api/trade-setups', async (original) => ({
+  ...(await original<typeof import('@/api/trade-setups')>()),
+  tradeSetupsApi: api,
+}))
+
+const fine: SetupCost = {
+  refused: null,
+  quantity: 40,
+  value: 20_000,
+  at_risk: 200,
+  risk_set: 500,
+  held_back: false,
+  charges: 55,
+  target: 400,
+  charges_pct: 13.7,
+  large: false,
+  assumed_stop_pct: null,
+}
+const { config } = savedSetup(1, 'First')
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  api.cost.mockResolvedValue(fine)
+})
+
+describe('SetupCostBand', () => {
+  it('shows the figures the server worked out and no warning', async () => {
+    renderWithQuery(<SetupCostBand kind="stock" config={config} />)
+    expect(await screen.findByText('₹20,000')).toBeInTheDocument()
+    expect(screen.getByText('₹55')).toBeInTheDocument()
+    expect(api.cost).toHaveBeenCalledWith('stock', config, 500, 1)
+    expect(screen.queryByText(/Charges take/)).toBeNull()
+    expect(screen.queryByText(/is at risk/)).toBeNull()
+  })
+
+  it('warns about large charges and a trade smaller than the risk set', async () => {
+    api.cost.mockResolvedValue({ ...fine, held_back: true, large: true, charges_pct: 31 })
+    renderWithQuery(<SetupCostBand kind="stock" config={config} />)
+    expect(await screen.findByText(/Charges take 31% of what the target makes/)).toBeInTheDocument()
+    expect(screen.getByText(/You set ₹500 .* only about ₹200 is at risk/)).toBeInTheDocument()
+  })
+
+  it('says why there would be no trade, with no figures', async () => {
+    const refused = 'A share at this price is too costly.'
+    api.cost.mockResolvedValue({ ...fine, refused, quantity: 0, value: 0, charges: 0 })
+    renderWithQuery(<SetupCostBand kind="stock" config={config} />)
+    expect(await screen.findByText(refused)).toBeInTheDocument()
+    expect(screen.queryByText('₹0')).toBeNull()
+  })
+
+  it('shows what the server refused instead of the last figures', async () => {
+    renderWithQuery(<SetupCostBand kind="stock" config={config} />)
+    await screen.findByText('₹20,000')
+    api.cost.mockRejectedValue(new Error('Fast length must be shorter.'))
+    fireEvent.change(screen.getByLabelText('Example price in rupees'), { target: { value: '900' } })
+    expect(await screen.findByText('Fast length must be shorter.')).toBeInTheDocument()
+    expect(screen.queryByText('₹20,000')).toBeNull()
+  })
+
+  it('asks nothing while a number is empty', async () => {
+    renderWithQuery(<SetupCostBand kind="stock" config={{ ...config, quantity: { risk: null } }} />)
+    expect(screen.getByText(/Fill in every number/)).toBeInTheDocument()
+    expect(api.cost).not.toHaveBeenCalled()
+  })
+
+  it('asks for the lot of an option', async () => {
+    renderWithQuery(<SetupCostBand kind="option" config={config} />)
+    fireEvent.change(screen.getByLabelText('Example lot size'), { target: { value: '30' } })
+    await waitFor(() => expect(api.cost).toHaveBeenLastCalledWith('option', config, 100, 30))
+  })
+})

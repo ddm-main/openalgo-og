@@ -11,16 +11,26 @@ import { cn } from '@/lib/utils'
 import { useDeskAction } from './useDeskAction'
 
 const SWITCHES: {
-  id: 'review_on' | 'review_exit' | 'live_on' | 'save_options' | 'live_candles' | 'skip_held'
+  id:
+    | 'total_close'
+    | 'review_on'
+    | 'review_exit'
+    | 'live_stock'
+    | 'live_option'
+    | 'save_options'
+    | 'live_candles'
+    | 'skip_held'
   label: string
 }[] = [
+  { id: 'total_close', label: 'Then close their open trades too, not only stop new ones' },
   { id: 'review_on', label: 'Look at every position at 9:20 each trading day' },
   {
     id: 'review_exit',
     label: "Then close this section's own trades that the review says to exit",
   },
   { id: 'skip_held', label: 'Do not trade a stock you already hold for delivery' },
-  { id: 'live_on', label: 'Allow setups to start in Live, with real money' },
+  { id: 'live_stock', label: 'Allow stock setups to start in Live, with real money' },
+  { id: 'live_option', label: 'Allow option setups to start in Live, with real money' },
   {
     id: 'save_options',
     label: 'Save option prices each evening, so an option can be tested after it expires',
@@ -131,7 +141,10 @@ export function DeskSettingsForm({ saved }: { saved: DeskSettings }) {
           <label key={id} className="flex items-center gap-3">
             <Switch
               checked={draft[id]}
-              disabled={id === 'review_exit' && !draft.review_on}
+              disabled={
+                (id === 'review_exit' && !draft.review_on) ||
+                (id === 'total_close' && !draft.total_on)
+              }
               onCheckedChange={(on) => setDraft({ ...draft, [id]: on })}
             />
             {label}

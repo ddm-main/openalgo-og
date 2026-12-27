@@ -91,6 +91,16 @@ class NsePriceChange(Base):
     purpose: Mapped[str] = mapped_column(String(128), nullable=False)
 
 
+class NsePriceBand(Base):
+    """How far one share may move in a day, in percent; null for one without a limit."""
+
+    __tablename__ = "nse_price_bands"
+
+    symbol: Mapped[str] = mapped_column(String(32), primary_key=True)
+    percent: Mapped[float | None] = mapped_column(Float)
+    saved_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+
+
 class NseDelivery(Base):
     """The percentage of one share's volume that was delivered on one day."""
 
@@ -320,6 +330,32 @@ def save_deliveries(trade_date: date, percents: Mapping[str, float]) -> None:
             [
                 {"trade_date": trade_date, "symbol": symbol, "percent": percent}
                 for symbol, percent in percents.items()
+            ],
+        )
+        db_session.commit()
+    except Exception:
+        db_session.rollback()
+        raise
+
+
+def bands_saved_at() -> datetime | None:
+    """When the price bands were last saved, or None when they never were."""
+    return db_session.query(func.max(NsePriceBand.saved_at)).scalar()
+
+
+def price_bands() -> dict[str, float | None]:
+    return {row.symbol: row.percent for row in db_session.query(NsePriceBand).all()}
+
+
+def save_bands(bands: Mapping[str, float | None], now: datetime) -> None:
+    """Replace every share's price band with today's, in one transaction."""
+    try:
+        db_session.query(NsePriceBand).delete()
+        db_session.bulk_insert_mappings(
+            NsePriceBand,
+            [
+                {"symbol": symbol, "percent": percent, "saved_at": now}
+                for symbol, percent in bands.items()
             ],
         )
         db_session.commit()

@@ -13,9 +13,11 @@ from services.trade_setups.settings import SetupError
 START: dict[str, Any] = {
     "total_on": True,
     "total_loss": 1500,
+    "total_close": False,
     "review_on": True,
     "review_exit": False,
-    "live_on": False,
+    "live_stock": False,
+    "live_option": False,
     "stock_money": 100_000,
     "stock_open": 5,
     "option_money": 100_000,
@@ -48,8 +50,16 @@ def section(config: Mapping[str, Any], kind: str) -> Section:
     return Section(name, float(config[f"{name}_money"]), int(config[f"{name}_open"]))
 
 
+def live_allowed(config: Mapping[str, Any], kind: str) -> bool:
+    """Whether setups of a kind may start with real money."""
+    return config[f"live_{section_name(kind)}"] is True
+
+
 def load(user_id: str) -> dict[str, Any]:
     saved = store.get_settings(user_id)
+    if "live_on" in saved:
+        # One switch for both, before each had its own.
+        saved = {"live_stock": saved["live_on"], "live_option": saved["live_on"], **saved}
     return {name: saved.get(name, value) for name, value in START.items()}
 
 

@@ -20,16 +20,10 @@ from services.trade_desk.contracts import NoContract
 from services.trade_desk.market import Price
 from services.trade_setups import option_days, past_candles, simulate
 from services.trade_setups.data_check import Problem, check_option, session_minutes
+from services.trade_setups.nse_checks import Checks, TestRefused
 from services.trade_setups.option_days import Listed, OptionDay
-from services.trade_setups.past_test import (
-    MOST_MISSING,
-    Checks,
-    Job,
-    Ready,
-    Stocks,
-    TestRefused,
-    TestRequest,
-)
+from services.trade_setups.past_test import Job, Ready, Stocks
+from services.trade_setups.request import TestRequest
 from services.trade_setups.rules import MARKET_OPEN, Candles
 from services.trade_setups.simulate_options import Chosen, OptionWalk
 
@@ -39,6 +33,8 @@ _INDEX_EXCHANGE = "NSE_INDEX"
 _INDEX_PCT = 0.5
 #: Strikes each side of the first guess that are compared by price.
 _BESIDE = 2
+#: More signals than this without an option price and the result would mislead.
+MOST_MISSING = 0.10
 
 
 class Contracts:

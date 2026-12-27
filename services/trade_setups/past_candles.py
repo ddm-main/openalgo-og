@@ -30,16 +30,24 @@ class CandlesUnavailable(Exception):
 
 
 def _pack(candles: Candles) -> bytes:
-    """Candles as bytes; prices in whole paise when they are, which takes half the room."""
+    """Candles as bytes. Prices in whole paise are kept as steps between them, in under half the room."""
     table = {name: getattr(candles, name) for name in _FIELDS}
-    for name in _PRICES:
-        paise = np.round(table[name] * 100)
-        if (
-            len(paise)
-            and (np.abs(paise / 100 - table[name]) < _EXACT).all()
-            and paise.max() < _MOST_PAISE
+    paise = {name: np.round(table[name] * 100) for name in _PRICES}
+    if len(candles) and all(
+        (np.abs(paise[name] / 100 - table[name]) < _EXACT).all() and paise[name].max() < _MOST_PAISE
+        for name in _PRICES
+    ):
+        whole = {name: paise[name].astype(np.int64) for name in _PRICES}
+        close = whole["close"]
+        steps = {name: whole[name] - close for name in ("open", "high", "low")}
+        steps |= {"close": np.diff(close, prepend=0), "time": np.diff(table["time"], prepend=0)}
+        table |= {f"{name}_steps": values.astype(np.int32) for name, values in steps.items()}
+        for name in steps:
+            del table[name]
+        if (table["volume"] == np.round(table["volume"])).all() and (
+            table["volume"].max() < _MOST_PAISE
         ):
-            table[name] = paise.astype(np.int32)
+            table["volume"] = table["volume"].astype(np.int32)
     buffer = io.BytesIO()
     np.savez_compressed(buffer, **table)
     return buffer.getvalue()
@@ -47,10 +55,18 @@ def _pack(candles: Candles) -> bytes:
 
 def _unpack(packed: bytes, minutes: int) -> Candles:
     with np.load(io.BytesIO(packed), allow_pickle=False) as arrays:
-        table = {name: arrays[name] for name in _FIELDS}
+        table = {name: arrays[name] for name in arrays.files}
+    if "close_steps" in table:
+        close = np.cumsum(table.pop("close_steps"), dtype=np.int64)
+        table["time"] = np.cumsum(table.pop("time_steps"), dtype=np.int64)
+        for name in ("open", "high", "low"):
+            table[name] = (table.pop(f"{name}_steps") + close) / 100
+        table["close"] = close / 100
     for name in _PRICES:
+        # Saved before steps were used: whole paise.
         if table[name].dtype == np.int32:
             table[name] = table[name] / 100
+    table["volume"] = table["volume"].astype(np.float64)
     return Candles(minutes=minutes, **table)
 
 

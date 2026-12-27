@@ -14,7 +14,8 @@ from services import history_service
 from services.stock_filter import filters, nse_daily, scan
 from services.stock_filter.clock import IST
 from services.trade_desk import settings as desk_settings
-from services.trade_setups import past_candles, past_test, results, simulate
+from services.trade_setups import day_lists, past_candles, past_test, results, simulate
+from services.trade_setups import request as wanted
 from services.trade_setups.data_check import NseDay, check_day
 from services.trade_setups.settings import (
     SetupError,
@@ -90,6 +91,7 @@ def broker(monkeypatch):
     fake = Broker()
     monkeypatch.setattr(history_service, "get_history", fake.get_history)
     monkeypatch.setattr(past_test, "now_ist", lambda: NOW)
+    monkeypatch.setattr(wanted, "now_ist", lambda: NOW)
     monkeypatch.setattr(past_candles, "now_ist", lambda: NOW)
     monkeypatch.setattr(scan, "api_key_for", lambda _user: "key")
     monkeypatch.setattr(nse_daily, "fetch_file", no_nse_file)
@@ -103,12 +105,13 @@ def breakout_setup():
     setup = starting_setup()
     setup["entry"]["confirmations"] = []
     setup["exits"]["trail"]["on"] = False
+    setup["entry"]["near_limit_pct"] = 0
     return setup
 
 
 def ask(**changes):
     raw = {"days": 2, "symbols": ["AAA"], "worse_pct": 0, **changes}
-    return past_test.parse_request(raw, {"A": parse_setup(breakout_setup())})
+    return wanted.parse_request(raw, {"A": parse_setup(breakout_setup())})
 
 
 def begin(request=None):
@@ -197,16 +200,109 @@ def test_broken_candles_are_left_out():
     assert len(past_candles.clean([], 5)) == 0
 
 
-def test_a_logged_out_broker_is_named_as_the_reason(broker):
+class Later:
+    """Stands in for the scheduler: keeps each job until the test runs it."""
+
+    def __init__(self):
+        self.jobs = []
+
+    def start(self):
+        return self
+
+    def add_job(self, job, *, trigger, args, **_kwargs):
+        self.jobs.append((job, trigger.run_date, args))
+
+    def run_next(self):
+        job, _at, args = self.jobs.pop(0)
+        job(*args)
+
+
+@pytest.fixture
+def later(monkeypatch):
+    scheduler = Later()
+    monkeypatch.setattr("services.strategy_module.scheduler.start", scheduler.start)
+    return scheduler
+
+
+def test_a_test_waits_for_the_broker_and_goes_on_without_asking_twice(broker, later, monkeypatch):
+    broker.rows = {"AAA": day_rows(LAST, UP_DAY), "BBB": day_rows(LAST, UP_DAY)}
+    answer = broker.get_history
+
+    def logged_out_after_one(symbol, *args, **kwargs):
+        broker.logged_in = symbol == "AAA"
+        return answer(symbol, *args, **kwargs)
+
+    monkeypatch.setattr(history_service, "get_history", logged_out_after_one)
+    test = run(ask(days=1, symbols=["AAA", "BBB"]))
+    assert test["status"] == "running" and "Log in and it goes on" in test["stage"]
+    ((_job, at, _args),) = later.jobs
+    assert at == NOW + timedelta(minutes=10)
+    monkeypatch.setattr(history_service, "get_history", answer)
+    broker.logged_in = True
+    later.run_next()
+    assert stored_test(test["id"])["status"] == "done"
+    assert [symbol for symbol, *_rest in broker.asked] == ["AAA", "BBB", "BBB"]
+
+
+def test_a_test_gives_up_when_the_broker_never_comes_back(broker, later):
     broker.logged_in = False
-    test = run(ask())
+    request = ask()
+    test_id = begin(request)
+    past_test.run(test_id, "me", request, past_test._MOST_TRIES)
+    test = stored_test(test_id)
     assert test["status"] == "failed" and "Log in" in test["problem"]
+    assert later.jobs == []
 
 
-def test_a_test_missing_many_stocks_is_refused_not_shown_as_a_result(broker):
+def test_a_stopped_test_does_not_wait_for_the_broker(broker, later, monkeypatch):
+    broker.logged_in = False
+    request = ask()
+    test_id = begin(request)
+    answer = broker.get_history
+
+    def stopped_while_asking(*args, **kwargs):
+        assert trade_setups_db.stop_test("me", test_id, STAMP)
+        return answer(*args, **kwargs)
+
+    monkeypatch.setattr(history_service, "get_history", stopped_while_asking)
+    past_test.run(test_id, "me", request)
+    assert stored_test(test_id)["status"] == "stopped" and later.jobs == []
+
+
+def test_a_test_goes_on_after_a_restart_until_it_was_cut_off_too_often(broker, later):
+    broker.rows["AAA"] = day_rows(LAST, UP_DAY)
+    test_id = begin(ask(days=1))
+    for _ in range(past_test._MOST_RESTARTS):
+        past_test.go_on_after_restart()
+    assert len(later.jobs) == past_test._MOST_RESTARTS
+    assert stored_test(test_id)["status"] == "running"
+    # What was asked comes back exactly.
+    assert later.jobs[0][2][2] == ask(days=1)
+    past_test.go_on_after_restart()
+    test = stored_test(test_id)
+    assert test["status"] == "failed" and "restarted" in test["problem"]
+    assert len(later.jobs) == past_test._MOST_RESTARTS
+
+
+def test_a_test_that_cannot_be_read_after_a_restart_ends(later):
+    test_id = begin()
+    past_test.go_on_after_restart()
+    assert stored_test(test_id)["status"] == "failed" and later.jobs == []
+
+
+def test_a_named_stock_without_prices_is_left_out_and_said(broker):
     broker.rows["AAA"] = day_rows(LAST, UP_DAY)
     test = run(ask(symbols=["AAA", "BBB"]))
-    assert test["status"] == "failed" and "1 of 2 stocks" in test["problem"]
+    assert test["problem"] is None
+    checks = test["result"]["checks"]
+    assert (checks["no_prices"], checks["no_prices_count"]) == (["BBB"], 1)
+    # Asked once more at the end, in case the broker only failed for a moment.
+    assert [symbol for symbol, *_rest in broker.asked] == ["AAA", "BBB", "BBB"]
+
+
+def test_a_test_missing_most_stocks_is_refused_not_shown_as_a_result(broker):
+    test = run(ask(symbols=["AAA", "BBB"]))
+    assert test["status"] == "failed" and "2 of 2 stocks" in test["problem"]
     assert test["result"] is None
 
 
@@ -228,7 +324,7 @@ def test_a_stopped_test_stores_no_result(broker):
 def test_only_one_test_runs_at_a_time():
     first = begin()
     assert trade_setups_db.begin_test("me", {}, STAMP) is None
-    trade_setups_db.end_interrupted_tests(STAMP)
+    trade_setups_db.finish_test(first, "failed", STAMP, problem="Cut off.")
     assert stored_test(first)["status"] == "failed"
     assert trade_setups_db.begin_test("me", {}, STAMP) is not None
 
@@ -279,9 +375,14 @@ def test_the_filters_pick_the_stocks_a_scan_would_have(broker):
 
     config = filters.default_config()
     counts = stock_filter_db.loaded_dates()
-    found = past_test.candidates(config, [LAST], counts)[LAST]
+    found = day_lists.candidates(config, [LAST], counts)[LAST]
     candles = {symbol: loaded(symbol, LAST, LAST) for symbol in ("AAA", "BBB")}
-    watched = past_test.watch_list(config, LAST, found, candles)
+    joined = {
+        symbol: join
+        for symbol, stock in found.items()
+        if (join := day_lists.joins_at(config, LAST, stock, candles[symbol])) is not None
+    }
+    watched = day_lists.in_order(joined)
     assert [(w.symbol, w.side, w.from_minute) for w in watched] == [
         ("AAA", "buy", 570),
         ("BBB", "buy", 600),
@@ -291,8 +392,8 @@ def test_the_filters_pick_the_stocks_a_scan_would_have(broker):
 def test_a_quote_uses_only_candles_that_had_closed():
     candles = past_candles.clean(day_rows(LAST, [100, 101, 102, 103]), 5)
     number = (LAST - date(1970, 1, 1)).days
-    assert past_test._quote_at(candles, number, 9 * 60 + 19, 90) is None
-    quote = past_test._quote_at(candles, number, 9 * 60 + 29, 90)
+    assert day_lists.quote_at(candles, number, 9 * 60 + 19, 90) is None
+    quote = day_lists.quote_at(candles, number, 9 * 60 + 29, 90)
     assert quote is not None
     assert (quote.price, quote.open, quote.volume, quote.previous_close) == (101, 100, 200, 90)
 
@@ -322,6 +423,30 @@ def test_prices_that_agree_with_nse_are_counted_as_checked(broker):
     assert checks["volume_off"] == 1
 
 
+@pytest.mark.parametrize(
+    ("purpose", "rescaled"), [("BONUS 2:1", 1), (None, 0)], ids=["split", "wrong prices"]
+)
+def test_a_day_from_before_a_split_is_compared_on_the_brokers_scale(broker, purpose, rescaled):
+    """The broker shows a third of what was paid that day, as after a bonus of two for one."""
+    broker.rows["AAA"] = day_rows(LAST, UP_DAY)
+    nse_says(LAST, high=310.5, low=300, close=310.5, volume=2500)
+    if purpose is not None:
+        stock_filter_db.db_session.add(
+            stock_filter_db.NsePriceChange(
+                symbol="AAA", ex_date=LAST + timedelta(days=1), purpose=purpose
+            )
+        )
+        stock_filter_db.db_session.commit()
+    monday = NOW + timedelta(days=4)
+    checks = past_test.Checks()
+    truth, scale = past_test.Truth(monday.date()).of("AAA", LAST, loaded("AAA", LAST, LAST))
+    assert truth is not None
+    assert checks.passes(("AAA", LAST), loaded("AAA", LAST, LAST), truth, 75, True) is bool(
+        rescaled
+    )
+    assert (scale != 1) is bool(rescaled)
+
+
 def test_a_day_nse_has_no_file_for_is_counted_as_not_checked(broker):
     broker.rows["AAA"] = day_rows(LAST, UP_DAY)
     checks = run(ask(days=1))["result"]["checks"]
@@ -343,7 +468,7 @@ def test_one_wrong_stock_day_is_left_out_and_named():
     for number in range(20):
         nse = dataclasses.replace(truth, low=90) if number == 7 else truth
         assert checks.passes((f"S{number}", LAST), candles, nse, 75, False) is (number != 7)
-    checks.judge()
+    checks.judge(past_test.MOST_LEFT_OUT)
     assert checks.to_dict()["left_out"] == [
         {"symbol": "S7", "date": "2026-12-24", "what": "low", "broker": 100, "nse": 90}
     ]
@@ -362,7 +487,7 @@ def test_a_wrong_day_drops_a_stock_from_a_whole_swing_test(broker, kind, days_le
     rows = day_rows(before, prices, 7500 // len(prices)) + day_rows(LAST, prices)
     candles = dict.fromkeys(names, past_candles.clean(rows, minutes))
     setup = simple_setup(kind)
-    request = past_test.TestRequest({"A": setup}, 2, (), 0, kind)
+    request = wanted.TestRequest({"A": setup}, 2, (), 0, kind)
     job = past_test.Job(begin(request), "me", request)
     listed = [simulate.Watched(name, "both", 0) for name in names]
     good = job._checked(candles, {before: listed, LAST: listed}, past_test.Checks(), False)
@@ -421,7 +546,7 @@ def ask_two(symbols):
     setup = breakout_setup()
     setup["entry"]["first"] = "list"
     parsed = parse_setup(setup)
-    return past_test.parse_request(raw, {"A": parsed, "B": parsed})
+    return wanted.parse_request(raw, {"A": parsed, "B": parsed})
 
 
 def share(monkeypatch, **changes):
@@ -548,7 +673,7 @@ def test_a_replay_that_cannot_be_done_is_refused(broker, changes, words):
 
 
 def test_too_few_days_before_the_chosen_one_is_refused(broker):
-    first = past_test._trading_days(past_test.MOST_DAYS, past_test.now_ist())[0]
+    first = wanted.trading_days(wanted.MOST_DAYS, past_test.now_ist())[0]
     assert ask(days=1, last_day=first.isoformat()).last_day == first
     with pytest.raises(SetupError, match="not 2 trading days"):
         ask(days=2, last_day=first.isoformat())
@@ -556,10 +681,10 @@ def test_too_few_days_before_the_chosen_one_is_refused(broker):
 
 def test_a_swing_replay_can_hold_more_days():
     body = {"symbols": [], "worse_pct": 0, "replay": True}
-    asked = past_test.parse_request({**body, "days": 60}, {"A": {}}, "swing")
+    asked = wanted.parse_request({**body, "days": 60}, {"A": {}}, "swing")
     assert (asked.replay, asked.days) == (True, 60)
     with pytest.raises(SetupError, match="up to 60 days"):
-        past_test.parse_request({**body, "days": 61}, {"A": {}}, "swing")
+        wanted.parse_request({**body, "days": 61}, {"A": {}}, "swing")
 
 
 def test_the_page_gets_the_saved_minutes_of_a_day(broker, client):
@@ -611,7 +736,7 @@ def test_a_winning_trade_is_kept_only_in_a_stock_whose_days_rise(broker, monkeyp
     setup["exits"]["target"]["on"] = False
     setup["exits"]["keep"].update(on=True, target_pct=0)
     raw = {"days": 2, "symbols": ["AAA"], "worse_pct": 0, "replay": True}
-    result = run(past_test.parse_request(raw, {"A": parse_setup(setup)}))["result"]
+    result = run(wanted.parse_request(raw, {"A": parse_setup(setup)}))["result"]
     trades = result["setups"][0]["trades"]
     reasons = [trade["exits"][-1]["reason"] for trade in trades]
     assert reasons == (["kept", "test_end"] if kept else ["square_off"])
@@ -627,7 +752,7 @@ def test_a_swing_replay_shows_the_days_before_it_too(broker, client):
     raw = {"days": 5, "symbols": ["AAA"], "worse_pct": 0, "replay": True}
     setup = starting_setup("average_cross", "swing")
     setup["entry"].update(stocks="chosen", symbols="AAA")
-    request = past_test.parse_request(raw, {"A": parse_setup(setup, "swing")}, "swing")
+    request = wanted.parse_request(raw, {"A": parse_setup(setup, "swing")}, "swing")
     test = run(request)
     assert [len(test["result"]["setups"][0]["replay"])] == [5]
     path = f"/trade-setups/api/tests/{test['id']}/prices"
@@ -640,7 +765,7 @@ def test_a_swing_replay_shows_the_days_before_it_too(broker, client):
 
 
 def rising_days(count, symbol_days=UP_DAY):
-    days = past_test._trading_days(count, NOW)
+    days = wanted.trading_days(count, NOW)
     return [row for day in days for row in day_rows(day, symbol_days)]
 
 
@@ -661,7 +786,7 @@ def test_every_entry_rule_is_tried_on_the_same_days(broker):
 
 def test_wrong_volumes_stop_only_the_rules_that_use_them(broker):
     broker.rows["AAA"] = rising_days(30)
-    for day in past_test._trading_days(30, NOW):
+    for day in wanted.trading_days(30, NOW):
         nse_says(day, volume=1_000_000)
     result = run(ask(days=30, compare=True))["result"]
     (untried,) = result["compared"]["untried"]
@@ -684,7 +809,7 @@ def test_a_comparison_takes_one_setup(broker):
     setups = {"A": parse_setup(breakout_setup()), "B": parse_setup(breakout_setup())}
     raw = {"days": 60, "symbols": [], "worse_pct": 0, "compare": True}
     with pytest.raises(SetupError, match="one setup"):
-        past_test.parse_request(raw, setups)
+        wanted.parse_request(raw, setups)
 
 
 # --- Results -----------------------------------------------------------------
@@ -816,6 +941,18 @@ def test_a_wrong_test_request_is_refused(client, change, words):
     assert reply.status_code == 400 and words in reply.get_json()["message"]
 
 
+def test_the_cost_of_a_setup_is_worked_out_and_nothing_is_saved(client):
+    config = starting_setup()
+    before = client.get(f"{BASE}/setups").get_json()["data"]["setups"]
+    body = {"kind": "stock", "config": config, "price": 500}
+    found = client.post(f"{BASE}/costs", json=body).get_json()["data"]
+    assert (found["quantity"], found["value"]) == (40, 20_000)
+    assert 0 < found["charges"] < 100
+    assert client.get(f"{BASE}/setups").get_json()["data"]["setups"] == before
+    for wrong in ({"price": "500"}, {"kind": "shares"}, {"config": {}}):
+        assert client.post(f"{BASE}/costs", json={**body, **wrong}).status_code == 400
+
+
 def test_a_test_is_started_listed_and_stopped(client, monkeypatch):
     ids = [setup["id"] for setup in client.get(f"{BASE}/setups").get_json()["data"]["setups"]]
     jobs = []
@@ -866,10 +1003,10 @@ def test_the_usual_volume_leaves_out_the_day_itself_and_later_minutes():
         day = prev_trading_day(day)
     candles = past_candles.clean(rows + day_rows(LAST, [100] * 4, volume=9_999), 5)
     number = (LAST - date(1970, 1, 1)).days
-    assert past_test._usual_volume(candles, number, 9 * 60 + 25) == 200
+    assert day_lists.usual_volume(candles, number, 9 * 60 + 25) == 200
     # Nineteen days before it are too few for an average.
     second = (prev_trading_day(LAST) - date(1970, 1, 1)).days
-    assert past_test._usual_volume(candles, second, 9 * 60 + 25) is None
+    assert day_lists.usual_volume(candles, second, 9 * 60 + 25) is None
 
 
 def test_the_usual_volume_by_a_time_counts_only_at_the_first_scan():
@@ -883,10 +1020,11 @@ def test_the_usual_volume_by_a_time_counts_only_at_the_first_scan():
     daily = filters.DailyFigures(
         "AAA", "AAA", 2000.0 * filters.CRORE, 1e9, 1e12, 100, 200, 10, False
     )
-    stocks = {"AAA": past_test._Candidate(daily, 100)}
+    stocks = {"AAA": day_lists.Candidate(daily, 100)}
     config = filters.default_config()
-    assert past_test.watch_list(config, LAST, stocks, {"AAA": late}) == []
-    assert len(past_test.watch_list(config, LAST, stocks, {"AAA": early})) == 1
+    assert day_lists.joins_at(config, LAST, stocks["AAA"], late) is None
+    joined = day_lists.joins_at(config, LAST, stocks["AAA"], early)
+    assert joined is not None and joined.minute == minutes_of(config.scan_time)
 
 
 def test_stopping_a_test_ends_its_downloads(broker, monkeypatch):
@@ -946,6 +1084,8 @@ def run_walk(setup, prices, signal_at, kind="stock", minutes=5, against_at=None)
 
 def simple_setup(kind="stock"):
     setup = starting_setup("average_cross", kind)
+    if kind == "stock":
+        setup["entry"]["near_limit_pct"] = 0
     setup["exits"]["stop"].update(type="percent", value=5)
     setup["exits"]["target"].update(on=False)
     setup["exits"]["trail"]["on"] = False
@@ -1083,8 +1223,7 @@ def test_the_shared_loss_limit_ends_the_day_for_every_setup():
 
     setup = simple_setup()
     setup["entry"].update(most_run_pct=0, most_late_pct=0)
-    setup["limits"]["at_limit"] = "close"
-    shared = Shared(money=1_000_000, most_open=50, loss=6)
+    shared = Shared(money=1_000_000, most_open=50, loss=6, close=True)
     walks = minute_walk([setup, copy.deepcopy(setup)], [100] * 15 + [98] * 25, shared)
     assert [list(walk.ended.values()) for walk in walks] == [["total"], ["total"]]
     assert {trade["exits"][0]["reason"] for walk in walks for trade in walk.trades} == {"day_limit"}

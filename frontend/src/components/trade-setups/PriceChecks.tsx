@@ -50,6 +50,19 @@ function notesOf(checks: Checks, cautions: string[]): string[] {
     ),
     ...cautions.map((name) => CAUTIONS[name] ?? name),
   ]
+  const missing = checks.no_prices_count ?? 0
+  if (missing > 0) {
+    const named = (checks.no_prices ?? []).join(', ')
+    const more = missing - (checks.no_prices ?? []).length
+    notes.push(
+      `Your broker gave no prices for ${missing === 1 ? 'one stock' : `${figure.format(missing)} stocks`}, so ${missing === 1 ? 'it was' : 'they were'} left out: ${named}${more > 0 ? ` and ${figure.format(more)} more` : ''}.`
+    )
+  }
+  if ((checks.rescaled ?? 0) > 0) {
+    notes.push(
+      `${figure.format(checks.rescaled ?? 0)} stock days came from before a split or bonus, so their prices were brought to the ones traded that day.`
+    )
+  }
   if (checks.unchecked > 0) {
     notes.push(
       `${figure.format(checks.unchecked)} stock days could not be compared, because NSE's file for the day was not there. They were still traded.`

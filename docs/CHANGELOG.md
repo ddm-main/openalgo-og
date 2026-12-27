@@ -94,8 +94,39 @@ below that point to them have no file here.
   call or put on a signal in the index. You choose the expiry, strike, lots or
   the most to lose, and the last entry time on expiry day. They never sell
   options first.
-- **Live is off** until you allow it on Run Setups. A setup may then start in
+- **Live is off** until you allow it on Run Setups, for stocks and for options
+  apart. A Live switch turned on before counts for both. A setup may then start in
   Live only after 10 days of trading in Sandbox and the other checks pass.
+- **What a trade costs is shown while you set it up**: the money used, the loss
+  at the stop loss, the gain at the target and the charges for buying and
+  selling, at a price you choose. It warns when charges take more than a quarter
+  of the target, and when "Most money in one stock" makes the trade smaller than
+  the loss you set.
+- **Skip a trade smaller than an amount you set**, because small trades lose
+  much of their gain to charges. New intraday setups start at 5,000 rupees; the
+  setups you saved take any size until you set it.
+- **Each daily limit has its own choice** to keep open trades with their stop
+  loss or close them. The old single choice is kept for every limit. The loss
+  limit for all setups together has one too.
+- **The most to lose on a trade, the most money in one stock, and the weekly
+  loss and daily profit limits** can be set in rupees or as a percentage of the
+  setup's capital.
+- **A stock within 1% of its daily price limit is not traded**, buy or sell,
+  because an order may not fill there. The distance can be changed or set to 0.
+  OpenAlgo downloads NSE's list of price limits each trading day; a stock whose
+  limit is not known is not traded, and the run says so. This applies to setups
+  you saved too. Past tests use today's limits for every past day, because NSE
+  keeps no older list.
+- **Enter as soon as the price crosses** the opening range, the day before's
+  high or low, or a Donchian channel, rather than when the candle closes.
+- **Enter the same stock again after a stop loss**, as often as you allow, while
+  the entry rules still agree. It is off to start with.
+- **The check before a start** names the next trading day, and says when the
+  Sandbox does not hold the money of stocks and options together.
+- **Long past tests go on by themselves.** When your broker logs you out a test
+  waits and goes on after you log in, and after a restart it goes on from what it
+  had. A stock your broker has no prices for is left out and named. A day from
+  before a split or bonus is compared on the broker's scale.
 - **Past Tests** trades up to four setups on up to 60 past days, with your
   charges and a slightly worse price, on each day's list from your filters or on
   stocks you name. It downloads past prices from your broker, so your broker must
@@ -104,7 +135,8 @@ below that point to them have no file here.
   low or close does not agree is left out for that day (for the whole test in a
   swing test) and named with both figures. Minutes without a price count only
   when the day's volume is short too, because a stock may not trade for some
-  minutes. The volume alone counts only when a setup decides by it. More than 10% wrong gives no result. Days
+  minutes. The volume alone counts only when a setup decides by it. More than a
+  quarter wrong, or half when you named the stocks, gives no result. Days
   NSE's file does not cover are traded and counted apart.
 - **Past tests judge trades on 1-minute prices**, swing trades on 5-minute ones,
   and keep to the money, open trades and loss limit on Run Setups. Two or more

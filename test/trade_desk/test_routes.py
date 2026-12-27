@@ -159,7 +159,7 @@ def test_an_answer_is_taken_only_for_a_trade_that_asks(client, world):
 
 
 @pytest.mark.parametrize(
-    "change", [{"live_on": 1}, {"total_loss": 0}, {"total_loss": "9"}, {"extra": 1}]
+    "change", [{"live_stock": 1}, {"total_loss": 0}, {"total_loss": "9"}, {"extra": 1}]
 )
 def test_settings_that_make_no_sense_are_refused(client, change):
     reply = client.put("/trade-desk/api/settings", json={**settings.START, **change})

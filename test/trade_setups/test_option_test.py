@@ -19,6 +19,7 @@ from services.stock_filter.clock import IST
 from services.stock_filter.nse_daily import NotPublished, NseDataError
 from services.trade_desk import contracts, schedule
 from services.trade_setups import option_days, option_test, past_candles, past_test
+from services.trade_setups import request as wanted
 from services.trade_setups.data_check import check_option
 from services.trade_setups.option_days import Listed
 from services.trade_setups.settings import SetupError, parse_setup, starting_setup
@@ -169,7 +170,7 @@ CALL, PUT = "NIFTY29DEC2625050CE", "NIFTY29DEC2625050PE"
 
 
 def run(setup: dict[str, Any], days: int = 1, worse_pct: float = 0) -> dict[str, Any]:
-    request = past_test.TestRequest({"A": setup}, days, (), worse_pct, "option")
+    request = wanted.TestRequest({"A": setup}, days, (), worse_pct, "option")
     test_id = trade_setups_db.begin_test("me", request.to_dict(), STAMP)
     assert test_id is not None
     past_test.run(test_id, "me", request)
@@ -537,11 +538,11 @@ def test_a_file_is_downloaded_once(market: Market, monkeypatch):
 def test_options_take_no_chosen_stocks_and_no_rule_comparison():
     setups = {"A": option_setup()}
     asked = {"days": 1, "symbols": [], "worse_pct": 0}
-    assert past_test.parse_request(asked, setups, "option").kind == "option"
+    assert wanted.parse_request(asked, setups, "option").kind == "option"
     with pytest.raises(SetupError, match="no stocks"):
-        past_test.parse_request({**asked, "symbols": ["SBIN"]}, setups, "option")
+        wanted.parse_request({**asked, "symbols": ["SBIN"]}, setups, "option")
     with pytest.raises(SetupError, match="stock setups"):
-        past_test.parse_request({**asked, "days": 30, "compare": True}, setups, "option")
+        wanted.parse_request({**asked, "days": 30, "compare": True}, setups, "option")
 
 
 @pytest.fixture

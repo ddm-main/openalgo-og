@@ -10,6 +10,7 @@ const api = vi.hoisted(() => ({
   add: vi.fn(),
   change: vi.fn(),
   remove: vi.fn(),
+  cost: vi.fn(),
 }))
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }))
 

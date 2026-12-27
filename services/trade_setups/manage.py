@@ -15,8 +15,9 @@ from typing import Any
 
 from services.risk import BreachReason, PositionRisk, Side, TrailMode, evaluate_position
 from services.risk.adding import after_adding, has_gained
-from services.risk.day_limits import DayLimits
+from services.risk.day_limits import DayEnd, DayLimits
 from services.risk.trade_exits import stop_to_entry, tighter_stop, time_limit_reached
+from services.trade_setups.settings import most_in_one, risk_of
 
 Values = Mapping[str, Any]
 
@@ -49,6 +50,8 @@ class NoTrade(StrEnum):
 
     NO_STOP = "no_stop"
     TOO_SMALL = "too_small"
+    #: Less money than the smallest trade the trader wants, so charges would eat it.
+    TOO_LITTLE = "too_little"
 
 
 @dataclass(frozen=True, slots=True)
@@ -143,14 +146,14 @@ def _target_price(target: Values, side: Side, price: float, stop: float) -> floa
 
 def quantity_for(quantity: Values, price: float, stop: float, free_money: float) -> int:
     """Whole shares to trade: what the method gives, within one stock's share and the money left."""
-    method = quantity["method"]
-    if method == "risk":
-        wanted = quantity["risk"] / abs(price - stop)
-    elif method == "money":
+    risk = risk_of(quantity)
+    if risk is not None:
+        wanted = risk / abs(price - stop)
+    elif quantity["method"] == "money":
         wanted = quantity["money"] / price
     else:
         wanted = quantity["shares"]
-    most = min(quantity["capital"] * quantity["most_in_one_pct"] / 100, free_money) / price
+    most = min(most_in_one(quantity), free_money) / price
     # The small addition keeps a quantity that is whole on paper, such as 50, from reading 49.
     return max(0, math.floor(min(wanted, most) + 1e-9))
 
@@ -224,6 +227,8 @@ def open_trade(  # noqa: PLR0913 - a trade is these six facts and the setup
     quantity = quantity_for(setup["quantity"], price, stop, free_money)
     if quantity < 1:
         return NoTrade.TOO_SMALL
+    if quantity * price < setup["quantity"]["least_value"]:
+        return NoTrade.TOO_LITTLE
     return _made(setup, symbol, side, price, now, stop, quantity)
 
 
@@ -242,8 +247,9 @@ def open_lots(  # noqa: PLR0913 - a trade is these facts and the setup
         return NoTrade.NO_STOP
     sizing = setup["quantity"]
     lots = sizing["lots"]
-    if sizing["method"] == "risk":
-        lots = math.floor(sizing["risk"] / (abs(price - stop) * lot) + 1e-9)
+    risk = risk_of(sizing)
+    if risk is not None:
+        lots = math.floor(risk / (abs(price - stop) * lot) + 1e-9)
     if lots < 1:
         return NoTrade.TOO_SMALL
     return _made(setup, symbol, side, price, now, stop, lots * lot, lot)
@@ -301,8 +307,7 @@ def shares_to_add(setup: Values, trade: Trade, price: float, free_money: float) 
     if trade.buys is None:
         return 0
     sizing = setup["quantity"]
-    in_one = sizing["capital"] * sizing["most_in_one_pct"] / 100
-    room = min(in_one - trade.risk.entry_price * trade.quantity, free_money)
+    room = min(most_in_one(sizing) - trade.risk.entry_price * trade.quantity, free_money)
     wanted = trade.buys.first * setup["exits"]["add"]["share_pct"] / 100
     return max(0, math.floor(min(wanted, room / price) + 1e-9))
 
@@ -422,10 +427,19 @@ def day_limits(limits: Values, capital: float) -> DayLimits:
     def when_on(group: str, name: str) -> Any:
         return limits[group][name] if group in limits and limits[group]["on"] else None
 
-    in_row, loss = limits["losses_in_row"], limits["loss"]
+    def money(group: str) -> float | None:
+        """A limit set in rupees or as a share of the capital."""
+        if group not in limits or not limits[group].get("on", True):
+            return None
+        limit = limits[group]
+        return float(
+            limit["rupees"] if limit["by"] == "rupees" else capital * limit["percent"] / 100
+        )
+
+    in_row = limits["losses_in_row"]
     return DayLimits(
-        loss=loss["rupees"] if loss["by"] == "rupees" else capital * loss["percent"] / 100,
-        profit=when_on("profit", "rupees"),
+        loss=money("loss"),
+        profit=money("profit"),
         lock_at=when_on("lock", "reach"),
         lock_keep=when_on("lock", "keep"),
         lock_behind=when_on("lock", "step") or None,
@@ -437,5 +451,13 @@ def day_limits(limits: Values, capital: float) -> DayLimits:
         per_symbol=when_on("per_stock", "count"),
         wait_minutes=when_on("wait", "minutes"),
         wait_any_symbol=limits.get("wait", {}).get("scope", "all") == "all",
-        week_loss=when_on("week", "rupees"),
+        week_loss=money("week"),
     )
+
+
+def closes_all(limits: Values, ended: DayEnd) -> bool:
+    """Whether what ended the day also closes the setup's open trades. A locked profit always does."""
+    if ended is DayEnd.LOCK:
+        return True
+    limit = limits.get(ended.value)
+    return isinstance(limit, Mapping) and limit.get("at_limit") == "close"

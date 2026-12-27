@@ -6,7 +6,7 @@ next pass, so orders are sent from one place.
 
 from __future__ import annotations
 
-from collections import deque
+from collections import defaultdict, deque
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
@@ -15,13 +15,14 @@ from typing import Any
 from database import stock_filter_db, trade_setups_db
 from database import trade_desk_db as store
 from services.risk import Side
-from services.stock_filter import scan
+from services.stock_filter import price_bands, scan
 from services.stock_filter.clock import now_ist, stored
 from services.trade_desk import live_candles, market, settings
 from services.trade_desk.contracts import INDEXES
 from services.trade_desk.market import Instrument
 from services.trade_setups import past_candles, reasons, simulate
-from services.trade_setups.manage import Levels
+from services.trade_setups.keeping import is_kept
+from services.trade_setups.manage import STOP_EXITS, Levels
 from services.trade_setups.rules import MARKET_OPEN, Candles
 from services.trade_setups.settings import (
     CANDLE_MINUTES,
@@ -50,6 +51,15 @@ MARKET_CLOSE = 15 * 60 + 30
 
 
 @dataclass(frozen=True, slots=True)
+class Cross:
+    """A level that opens a trade as soon as the price passes it, until the next candle is read."""
+
+    side: Side
+    level: float
+    why: str
+
+
+@dataclass(frozen=True, slots=True)
 class Reading:
     """What one closed candle says for one setup and one stock or index."""
 
@@ -74,7 +84,17 @@ class Reading:
     #: Whether the entry rules still agree with an open buy, or with an open sell.
     still_buy: bool = False
     still_sell: bool = False
+    #: The levels that open a trade before the next candle closes.
+    crosses: tuple[Cross, ...] = ()
 
+
+#: Why the day so far keeps a setup out of a signal, in the words of the page.
+_REFUSED = {
+    "limit_unknown": "its daily price limit is not known.",
+    "near_limit": "it is too close to its daily price limit.",
+    "moved_too_far": "it has already moved more today than you allow.",
+    "against_nifty": "NIFTY is going the other way.",
+}
 
 #: The candle each setup last read for each stock, so one is not acted on twice.
 _read: dict[tuple[int, Instrument], int] = {}
@@ -162,15 +182,51 @@ def _known(value: Any) -> float | None:
     return number if number == number else None  # noqa: PLR0124 - only a blank differs from itself
 
 
-def _entry_side(
-    prepared: simulate.Prepared, setup: Mapping[str, Any], allowed: str, nifty_up: bool | None
-) -> Side | None:
+#: The side of a stock's last stop loss today, or None after another exit, and how many there were.
+Stopped = tuple[Side | None, int]
+
+
+def stopped_today(user_id: str, today: date) -> dict[tuple[int, Instrument], Stopped]:
+    """Each setup's stop losses so far today, by stock."""
+    midnight = datetime.combine(today, datetime.min.time())
+    found: dict[tuple[int, Instrument], Stopped] = {}
+    for row in store.closed_between(user_id, midnight, midnight + timedelta(days=1)):
+        if is_kept(row["config"]):
+            continue
+        key = (row["run_id"], (row["signal_symbol"], row["signal_exchange"]))
+        count = found.get(key, (None, 0))[1]
+        by_stop = row["exit_reason"] in STOP_EXITS
+        found[key] = (Side(row["side"]), count + 1) if by_stop else (None, count)
+    return found
+
+
+def _entry(
+    prepared: simulate.Prepared, setup: Mapping[str, Any], allowed: str, stopped: Stopped | None
+) -> tuple[Side | None, bool]:
+    """The side a candle's close opens, and whether it is one more try after a stop loss."""
     side = Side.BUY if prepared.buy[-1] else Side.SELL if prepared.sell[-1] else None
+    again = side is None
+    if again:
+        side = simulate.again_side(setup["entry"], stopped, prepared, -1)
     if side is None or allowed not in ("both", side.value.lower()):
-        return None
-    price, last_close = float(prepared.candles.close[-1]), float(prepared.last_close[-1])
-    refusal = simulate.refused_by_day(setup["entry"], side, price, last_close, nifty_up)
-    return side if refusal is None else None
+        return None, False
+    return side, again
+
+
+def _crosses(
+    prepared: simulate.Prepared, setup: Mapping[str, Any], allowed: str, today: simulate.Today
+) -> tuple[Cross, ...]:
+    """The levels a candle leaves to be crossed, on the sides the day allows."""
+    candles, last = prepared.candles, len(prepared.candles) - 1
+    found = []
+    for side, value in ((Side.BUY, prepared.cross_buy[-1]), (Side.SELL, prepared.cross_sell[-1])):
+        level = _known(value)
+        if level is None or allowed not in ("both", side.value.lower()):
+            continue
+        if simulate.refused_by_day(setup["entry"], side, level, today) is None:
+            words = reasons.why(setup["entry"], candles, last, side, crossed=True)
+            found.append(Cross(side, level, words))
+    return tuple(found)
 
 
 class _Pass:
@@ -181,6 +237,10 @@ class _Pass:
         self.api_key = scan.api_key_for(user_id)
         self.candles = _Candles(self.api_key, now, live=live)
         self._nifty: list[bool | None] = []
+        self._bands: dict[str, float] | None = None
+        self.stopped = stopped_today(user_id, now.date())
+        #: Signals the day keeps the setup being read out of, by why.
+        self.refused: defaultdict[str, list[str]] = defaultdict(list)
 
     def nifty_up(self) -> bool | None:
         if not self._nifty:
@@ -189,6 +249,18 @@ class _Pass:
             )
             self._nifty.append(None if nifty is None else nifty.change_up)
         return self._nifty[0]
+
+    def today(
+        self, entry: Mapping[str, Any], prepared: simulate.Prepared, symbol: str
+    ) -> simulate.Today:
+        """What a stock's signal is held against. Only what the setup asks about is read."""
+        if entry.get("near_limit_pct") and self._bands is None:
+            self._bands = price_bands.current()
+        return simulate.Today(
+            float(prepared.last_close[-1]),
+            self.nifty_up() if entry.get("with_nifty") else None,
+            None if self._bands is None else self._bands.get(symbol),
+        )
 
     def look(
         self, run: Mapping[str, Any], setup: Mapping[str, Any], holding: Iterable[Instrument]
@@ -209,6 +281,7 @@ class _Pass:
         # What is held comes first, because closing a trade matters more than opening one.
         instruments = dict.fromkeys([*holding, *listed])
         missing = 0
+        self.refused.clear()
         asking: list[Reading] = []
         for instrument in instruments:
             if _read.get((run["id"], instrument)) == expected:
@@ -235,6 +308,8 @@ class _Pass:
             words.append(f"Watching the first {most} of {len(allowed)} stocks.")
         if not allowed:
             words.append("No stocks are on today's list yet.")
+        for why, symbols in self.refused.items():
+            words.append(f"Signal in {', '.join(symbols)} not traded: {_REFUSED[why]}")
         return " ".join(words)
 
     def _newest(self, minutes: int) -> int:
@@ -255,14 +330,28 @@ class _Pass:
     ) -> Reading:
         prepared = simulate.prepare(setup, candles)
         entry = setup["entry"]
-        needs_nifty = bool(allowed) and entry.get("with_nifty")
         wait = 30 if run["kind"] == "swing" else CANDLE_MINUTES[entry["candle"]]
         at = stored(self.now)
-        side = (
-            _entry_side(prepared, setup, allowed, self.nifty_up() if needs_nifty else None)
-            if allowed
-            else None
-        )
+        side, again, refused = None, False, ""
+        crosses: tuple[Cross, ...] = ()
+        if allowed:
+            side, again = _entry(
+                prepared, setup, allowed, self.stopped.get((run["id"], instrument))
+            )
+            wants_level = entry.get("when") == "cross"
+            if side is not None or wants_level:
+                today = self.today(entry, prepared, instrument[0])
+                if wants_level:
+                    crosses = _crosses(prepared, setup, allowed, today)
+                if side is not None:
+                    price = float(candles.close[-1])
+                    refused = simulate.refused_by_day(entry, side, price, today) or ""
+        if refused:
+            self.refused[refused].append(instrument[0])
+            side = None
+        why = ""
+        if side is not None:
+            why = reasons.AGAIN if again else reasons.why(entry, candles, len(candles) - 1, side)
         return Reading(
             run_id=run["id"],
             instrument=instrument,
@@ -278,10 +367,11 @@ class _Pass:
             against_buy=bool(prepared.against_buy[-1]),
             against_sell=bool(prepared.against_sell[-1]),
             line=_known(prepared.line[-1]),
-            why="" if side is None else reasons.why(entry, candles, len(candles) - 1, side),
+            why=why,
             strength=simulate.first_strength(entry, prepared, len(candles) - 1),
             still_buy=bool(prepared.still_buy[-1]),
             still_sell=bool(prepared.still_sell[-1]),
+            crosses=crosses,
         )
 
 

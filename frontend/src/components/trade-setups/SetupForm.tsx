@@ -163,8 +163,15 @@ function EntryPart({ settings, config, onChange }: PartProps) {
   )
   return (
     <ul>
-      <Row title="Candles and direction" detail="Signals are read when a candle closes.">
-        {general('candle', 'direction')}
+      <Row
+        title="Candles and direction"
+        detail={
+          values.when === 'cross'
+            ? 'A trade starts as soon as the price crosses the level of the last closed candle.'
+            : 'Signals are read when a candle closes.'
+        }
+      >
+        {general('candle', 'direction', 'when', 'again')}
       </Row>
       {has('stocks') ? (
         <Row title="Which stocks">{general('stocks', 'symbols', 'most_stocks', 'first')}</Row>
@@ -234,7 +241,7 @@ function EntryPart({ settings, config, onChange }: PartProps) {
         {general('needed')}
       </Row>
       <Row title="Do not enter when">
-        {general('most_run_pct', 'most_late_pct', 'spread_pct', 'with_nifty')}
+        {general('most_run_pct', 'most_late_pct', 'spread_pct', 'near_limit_pct', 'with_nifty')}
       </Row>
       <Row
         title="Order"
@@ -361,17 +368,6 @@ function LimitPart({ settings, config, onChange }: PartProps) {
           onChange={(values) => setLimits({ [group.id]: values })}
         />
       ))}
-      <Row
-        title={settings.at_limit.label}
-        detail="A locked profit always closes them, because that is what it is for."
-      >
-        <SettingField
-          setting={{ ...settings.at_limit, label: '' }}
-          value={limits.at_limit}
-          of={settings.at_limit.label}
-          onChange={(value) => setLimits({ at_limit: value })}
-        />
-      </Row>
     </ul>
   )
 }

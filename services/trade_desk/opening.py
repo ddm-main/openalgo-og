@@ -56,6 +56,7 @@ NOT_OPENED = {
     "paused": "trading is paused after losses in a row.",
     "no_stop": "its stop loss would not be on the losing side of the price.",
     "too_small": "your settings allow less than one share or lot.",
+    "too_little": "the trade would be smaller than the smallest you allow.",
 }
 
 
@@ -178,6 +179,8 @@ def _plan(
         )
     if trade is NoTrade.TOO_SMALL and by_section and free < price:
         raise Skip(f"the money for {name} trades is in use.")
+    if trade is NoTrade.TOO_LITTLE and free < setup["quantity"]["least_value"]:
+        raise Skip("the money left is less than the smallest trade you allow.")
     if isinstance(trade, NoTrade):
         raise Skip(NOT_OPENED[trade.value])
     if "option" in setup and price * trade.quantity > free:

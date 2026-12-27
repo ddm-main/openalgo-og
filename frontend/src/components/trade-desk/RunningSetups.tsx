@@ -1,5 +1,5 @@
 import { type DeskRun, tradeDeskApi } from '@/api/trade-desk'
-import { BOOK_TABLE, signTone } from '@/components/books-a/bookStyles'
+import { BOOK_TABLE, PIN_BODY, PIN_END, PIN_HEAD, signTone } from '@/components/books-a/bookStyles'
 import { Section } from '@/components/stock-trading/Section'
 import {
   AlertDialog,
@@ -78,7 +78,7 @@ export function RunningSetups({ runs }: { runs: DeskRun[] }) {
             <TableHead className="text-right">Stop losses hit</TableHead>
             <TableHead className="text-right">Today after charges (₹)</TableHead>
             <TableHead>Now</TableHead>
-            <TableHead>
+            <TableHead className={cn('w-20', PIN_END, PIN_HEAD)}>
               <span className="sr-only">Stop</span>
             </TableHead>
           </TableRow>
@@ -96,7 +96,7 @@ export function RunningSetups({ runs }: { runs: DeskRun[] }) {
                 {priceText(run.money)}
               </TableCell>
               <TableCell className="min-w-56 whitespace-normal">{stateOf(run)}</TableCell>
-              <TableCell className="text-right">
+              <TableCell className={cn('w-20 text-right', PIN_END, PIN_BODY)}>
                 <StopButton run={run} />
               </TableCell>
             </TableRow>

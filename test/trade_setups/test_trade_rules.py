@@ -57,7 +57,7 @@ def plain_setup(**entry):
     """Opening range alone, no trailing stop, 1% stop, 2% target, Rs 500 at risk."""
     setup = starting_setup()
     setup["entry"]["confirmations"] = []
-    setup["entry"].update(entry)
+    setup["entry"].update({"near_limit_pct": 0, **entry})
     setup["exits"]["trail"]["on"] = False
     return setup
 
@@ -108,7 +108,7 @@ def test_every_rule_with_a_direction_can_start_a_trade_and_close_one(key):
         ),
         ("limits.loss.rupees", 0, "between"),
         ("limits.stops.count", 101, "between"),
-        ("limits.at_limit", "panic", "must be one of"),
+        ("limits.loss.at_limit", "panic", "must be one of"),
         ("times.last_entry", "15:20", "run in order"),
         ("times.square_off", "15:26", "between"),
         ("times.first_entry", "9:30", "time such as"),
@@ -572,7 +572,7 @@ def test_reaching_the_days_loss_can_close_every_trade():
     rows = [*BREAKOUT, *flat(100, 1), *flat(99.2, 5)]
     kept = walk(setup, {"ABC": candles(rows)}).trades[0]
     assert kept["exits"][0]["reason"] == "square_off"
-    setup["limits"]["at_limit"] = "close"
+    setup["limits"]["loss"]["at_limit"] = "close"
     run = walk(setup, {"ABC": candles(rows)})
     assert run.trades[0]["exits"][0]["reason"] == "day_limit"
     assert run.ended == {DAY: "loss"}

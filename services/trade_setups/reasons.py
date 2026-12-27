@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Collection, Iterable, Mapping
 from typing import Any
 
 import numpy as np
@@ -60,6 +60,24 @@ _BEGAN: dict[str, Callable[[Values, bool], str]] = {
     ),
 }
 
+#: What a rule with a level says when the price crosses it before a candle closes.
+_CROSSED: dict[str, Callable[[Values, bool], str]] = {
+    "opening_range": lambda v, up: (
+        f"the price crossed {_side(up, 'above the high', 'below the low')} of the first "
+        f"{v['minutes']} minutes"
+    ),
+    "donchian": lambda v, up: (
+        f"the price crossed {_side(up, 'above the highest', 'below the lowest')} price of the last "
+        f"{v['length']} candles"
+    ),
+    "previous_day": lambda _v, up: (
+        f"the price crossed {_side(up, 'above the high', 'below the low')} of the day before"
+    ),
+}
+
+#: Said when a stock is traded again after its stop loss.
+AGAIN = "its entry rules agree again after the stop loss"
+
 #: What each rule says while it agrees with a trade another rule started.
 _AGREES: dict[str, Callable[[Values, bool], str]] = {
     "opening_range": lambda v, up: (
@@ -107,7 +125,10 @@ def usual_volume_times(candles: Candles) -> rules.Floats:
 
 
 def reasons_for(
-    entry: Mapping[str, Any], base: Candles, signals: Iterable[tuple[int, Side]]
+    entry: Mapping[str, Any],
+    base: Candles,
+    signals: Iterable[tuple[int, Side]],
+    crossed: Collection[int] = (),
 ) -> dict[int, str]:
     """Why the setup traded at each signal, by the index of the candle it came at.
 
@@ -115,6 +136,7 @@ def reasons_for(
         entry: The setup's entry settings.
         base: The candles the signals were read from; they may be smaller than the setup's own.
         signals: Each signal's candle in ``base``, and its side.
+        crossed: The signals whose price crossed a level after that candle, not at its close.
     """
     asked = list(signals)
     if not asked:
@@ -136,7 +158,8 @@ def reasons_for(
         ]
         if not np.isnan(busy[at]):
             agreed.append(f"volume {busy[at]:.1f} times usual")
-        words = _BEGAN[trigger["rule"]](trigger["values"], up)
+        began = _CROSSED if index in crossed else _BEGAN
+        words = began[trigger["rule"]](trigger["values"], up)
         if agreed:
             last = agreed.pop()
             words += f", with {', '.join(agreed)}{' and ' if agreed else ''}{last}"
@@ -144,9 +167,11 @@ def reasons_for(
     return found
 
 
-def why(entry: Mapping[str, Any], base: Candles, index: int, side: Side) -> str:
-    """Why the setup traded at the close of one candle."""
-    return reasons_for(entry, base, [(index, side)])[index]
+def why(
+    entry: Mapping[str, Any], base: Candles, index: int, side: Side, *, crossed: bool = False
+) -> str:
+    """Why the setup traded at the close of one candle, or at a level crossed after it."""
+    return reasons_for(entry, base, [(index, side)], {index} if crossed else ())[index]
 
 
-__all__ = ["reasons_for", "usual_volume_times", "why"]
+__all__ = ["AGAIN", "reasons_for", "usual_volume_times", "why"]

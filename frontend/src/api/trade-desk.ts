@@ -78,7 +78,11 @@ export interface DeskSettings {
   total_loss: number
   review_on: boolean
   review_exit: boolean
-  live_on: boolean
+  /** Whether the open trades of every setup close too once together they lose the limit. */
+  total_close: boolean
+  /** Whether stock setups, and option setups, may start with real money. */
+  live_stock: boolean
+  live_option: boolean
   /** What stock setups may use together, in Sandbox and in Live each. */
   stock_money: number
   stock_open: number

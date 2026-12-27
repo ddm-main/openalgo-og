@@ -1,0 +1,310 @@
+"""How a trade may open, how small it may be, and what each daily limit does."""
+
+import copy
+import json
+import math
+
+import pytest
+from test_trade_rules import (
+    BREAKOUT,
+    DAY,
+    MIDNIGHT,
+    candles,
+    flat,
+    joined,
+    plain_setup,
+)
+
+from services.risk import Side
+from services.trade_setups import cost, manage, simulate
+from services.trade_setups.price_scale import scale_of
+from services.trade_setups.settings import SetupError, complete, parse_setup, starting_setup
+from services.trade_setups.today import Today, is_clear, refused_by_day
+
+
+def walk(setup, by_symbol, *, bands=None, side="both"):
+    setup = parse_setup(copy.deepcopy(setup))
+    stocks = {symbol: simulate.for_days(setup, c, {DAY}) for symbol, c in by_symbol.items()}
+    run = simulate.Walk(setup, stocks, lambda _action, _value: 0.0, 0, bands=bands)
+    run.day(DAY, [simulate.Watched(symbol, side, 555) for symbol in by_symbol])
+    return run
+
+
+# --- Close to the day's price limit --------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("price", "band", "clear"),
+    [
+        (103.8, 5, True),
+        # 105 is the highest allowed; one percent of the price below it is 103.96.
+        (104.0, 5, False),
+        (96.1, 5, True),
+        (95.9, 5, False),
+        # Outside a 5% band the day must have had the next wider one.
+        (107.0, 5, True),
+        (109.5, 5, False),
+        (150.0, math.inf, True),
+        (float("nan"), 5, False),
+    ],
+)
+def test_a_price_near_either_limit_is_not_clear(price, band, clear):
+    assert is_clear(price, 100, band, 1) is clear
+
+
+def test_a_stock_whose_limit_is_not_known_is_refused():
+    entry = plain_setup(near_limit_pct=1)["entry"]
+    assert refused_by_day(entry, Side.BUY, 101, Today(100)) == "limit_unknown"
+    assert refused_by_day(entry, Side.BUY, 101, Today(100, band=5.0)) is None
+    assert refused_by_day(entry, Side.SELL, 95.2, Today(100, band=5.0)) == "near_limit"
+    assert refused_by_day(entry, Side.BUY, 101, Today(float("nan"), band=5.0)) == "near_limit"
+    entry["near_limit_pct"] = 0
+    assert refused_by_day(entry, Side.BUY, 104.9, Today(100)) is None
+
+
+def test_a_past_test_skips_a_signal_near_the_limit():
+    before = candles(flat(100, 2), day=DAY - 1)
+    c = {"ABC": joined(before, candles([*BREAKOUT, *flat(102, 3)]))}
+    setup = plain_setup(near_limit_pct=1)
+    assert walk(setup, c, bands={"ABC": 20.0}).trades
+    near = walk(setup, c, bands={"ABC": 2.0})
+    assert (near.trades, near.missed) == ([], {"near_limit": 1})
+    unknown = walk(setup, c, bands={})
+    assert (unknown.trades, unknown.missed) == ([], {"limit_unknown": 1})
+
+
+# --- As soon as the price crosses ----------------------------------------------------
+
+
+def test_a_crossing_opens_at_the_level_inside_the_candle():
+    # The first 15 minutes reach 101; the candle after them runs from 100 to 103.
+    rows = [(100, 101, 99, 100, 1)] * 3 + [(100, 103, 100, 103, 1), *flat(103, 3)]
+    c = {"ABC": candles(rows)}
+    (closed,) = walk(plain_setup(), c).trades
+    assert (closed["entry_price"], closed["entry_time"]) == (103, MIDNIGHT + 575 * 60)
+    run = walk(plain_setup(when="cross"), c)
+    (trade,) = run.trades
+    assert (trade["entry_price"], trade["entry_time"]) == (101, MIDNIGHT + 570 * 60)
+    assert "crossed" in trade["why"]
+
+
+def test_a_crossing_can_sell_and_keeps_to_the_side_allowed():
+    rows = [(100, 101, 99, 100, 1)] * 3 + [(100, 100, 98.5, 98.5, 1), *flat(98.5, 3)]
+    setup = plain_setup(when="cross")
+    (trade,) = walk(setup, {"ABC": candles(rows)}).trades
+    assert (trade["side"], trade["entry_price"]) == ("sell", 99)
+    assert not walk(setup, {"ABC": candles(rows)}, side="buy").trades
+
+
+def test_a_candle_that_opens_past_the_level_opens_at_its_price():
+    rows = [(100, 101, 99, 100, 1)] * 3 + [(102, 103, 102, 103, 1), *flat(103, 3)]
+    (trade,) = walk(plain_setup(when="cross"), {"ABC": candles(rows)}).trades
+    assert trade["entry_price"] == 102
+
+
+def test_a_stop_loss_inside_the_crossing_candle_is_taken():
+    """The order of prices inside a candle is not known, so the worse one is assumed."""
+    rows = [(100, 101, 99, 100, 1)] * 3 + [(100, 103, 99.5, 103, 1), *flat(103, 3)]
+    setup = plain_setup(when="cross")
+    (trade,) = walk(setup, {"ABC": candles(rows)}).trades
+    (exit_,) = trade["exits"]
+    assert (exit_["reason"], exit_["price"]) == ("stop", pytest.approx(101 * 0.99))
+
+
+def test_only_a_rule_with_a_level_can_be_crossed():
+    setup = starting_setup("average_cross")
+    setup["entry"]["when"] = "cross"
+    with pytest.raises(SetupError, match="as soon as the price crosses"):
+        parse_setup(setup)
+
+
+# --- Again after a stop loss ---------------------------------------------------------
+
+
+def again_setup(times, count=5):
+    setup = plain_setup(again=times)
+    setup["exits"]["target"]["on"] = False
+    setup["limits"]["wait"]["on"] = False
+    setup["limits"]["per_stock"]["count"] = count
+    return setup
+
+
+#: Breaks out, falls to its stop loss but stays above the range, and rises again.
+STOPPED = [
+    *flat(100, 3),
+    (100, 103, 100, 103, 1),
+    (103, 103, 101.5, 101.5, 1),
+    *flat(103, 3),
+]
+
+
+def test_a_stock_is_entered_again_only_as_often_as_allowed():
+    c = {"ABC": candles(STOPPED)}
+    assert len(walk(again_setup(0), c).trades) == 1
+    first, second = walk(again_setup(1), c).trades
+    assert first["exits"][0]["reason"] == "stop"
+    assert second["entry_time"] > first["exits"][0]["time"]
+    assert "again" in second["why"].lower()
+
+
+def test_a_stock_is_not_entered_again_once_its_rules_no_longer_agree():
+    rows = [*STOPPED[:4], (103, 103, 100, 100, 1), *flat(100, 3)]
+    assert len(walk(again_setup(1), {"ABC": candles(rows)}).trades) == 1
+
+
+def test_entering_again_needs_room_in_the_trades_for_one_stock():
+    with pytest.raises(SetupError):
+        parse_setup(again_setup(2, count=2))
+    assert parse_setup(again_setup(2, count=3))
+
+
+# --- Smallest trade, and money in rupees or percent ----------------------------------
+
+
+def test_a_trade_smaller_than_the_smallest_is_skipped():
+    setup = plain_setup()
+    setup["quantity"].update(most_in_one_pct=20, least_value=0)
+    c = {"ABC": candles([*BREAKOUT, *flat(100, 3)])}
+    (trade,) = walk(setup, c).trades
+    assert trade["quantity"] == 200
+    setup["quantity"].update(risk=50, least_value=5_000)
+    assert walk(setup, c).trades[0]["quantity"] == 50
+    setup["quantity"]["risk"] = 49
+    run = walk(setup, c)
+    assert (run.trades, run.missed) == ([], {"too_little": 1})
+
+
+def test_the_smallest_trade_must_fit_the_most_in_one_stock():
+    setup = plain_setup()
+    setup["quantity"]["least_value"] = 20_001
+    with pytest.raises(SetupError, match="no trade could open"):
+        parse_setup(setup)
+
+
+def test_risk_and_most_money_can_be_a_percent_or_rupees():
+    quantity = parse_setup(plain_setup())["quantity"]
+    quantity.update(capital=200_000, method="risk_pct", risk_pct=0.1)
+    assert manage.quantity_for(quantity, 100, 99, 1e9) == 200
+    quantity.update(most_by="rupees", most_in_one_rupees=15_000)
+    assert manage.quantity_for(quantity, 100, 99, 1e9) == 150
+
+
+def test_a_daily_limit_in_percent_uses_the_setups_capital():
+    setup = plain_setup()
+    setup["limits"]["profit"].update(on=True, by="percent", percent=1.5)
+    setup["limits"]["week"].update(on=True, by="percent", percent=4)
+    limits = manage.day_limits(parse_setup(setup)["limits"], 100_000)
+    assert limits.profit == 1_500
+    assert limits.week_loss == 4_000
+
+
+# --- What each limit does with open trades -------------------------------------------
+
+
+def test_each_limit_has_its_own_choice():
+    setup = plain_setup()
+    setup["limits"]["loss"]["at_limit"] = "close"
+    limits = parse_setup(setup)["limits"]
+    assert manage.closes_all(limits, manage.DayEnd.LOSS)
+    assert not manage.closes_all(limits, manage.DayEnd.PROFIT)
+    # A locked profit is there to be taken.
+    assert manage.closes_all(limits, manage.DayEnd.LOCK)
+
+
+def test_a_setup_saved_with_one_choice_keeps_it_for_every_limit():
+    old = json.loads(json.dumps(plain_setup()))
+    names = [name for name, group in old["limits"].items() if "at_limit" in group]
+    assert {"loss", "week", "stops", "losses_in_row", "profit"} <= set(names)
+    for name in names:
+        del old["limits"][name]["at_limit"]
+    old["limits"]["at_limit"] = "close"
+    whole = parse_setup(complete(old, "stock"))
+    assert "at_limit" not in whole["limits"]
+    assert {whole["limits"][name]["at_limit"] for name in names} == {"close"}
+
+
+# --- What a trade costs --------------------------------------------------------------
+
+
+def ten_rupees(_action, _value):
+    return 10.0
+
+
+def example(price=500, **quantity):
+    setup = plain_setup()
+    setup["quantity"].update(quantity)
+    return cost.estimate("stock", parse_setup(setup), price, 1, ten_rupees)
+
+
+def test_a_cost_says_when_most_in_one_stock_lowers_the_risk():
+    # Rs 500 at Rs 5 a share is 100 shares, but Rs 20,000 buys only 40.
+    found = example()
+    assert (found["quantity"], found["value"], found["at_risk"]) == (40, 20_000, 200)
+    assert (found["risk_set"], found["held_back"]) == (500, True)
+    assert (found["charges"], found["target"], found["charges_pct"]) == (20, 400, 5)
+    assert found["large"] is False
+    free = example(most_in_one_pct=50)
+    assert (free["quantity"], free["at_risk"], free["held_back"]) == (100, 500, False)
+
+
+def test_large_charges_are_named():
+    # 7 shares make Rs 70 at the target; Rs 20 is more than a quarter of it.
+    assert example(method="fixed", shares=7)["large"] is True
+    # 8 shares make Rs 80, of which Rs 20 is exactly a quarter.
+    assert example(method="fixed", shares=8)["large"] is False
+
+
+def test_a_price_that_would_not_be_traded_says_why():
+    assert "too costly" in example(price=25_000)["refused"]
+    assert "smaller than the smallest" in example(risk=5, least_value=1_000)["refused"]
+
+
+def test_a_stop_loss_known_only_on_the_day_is_assumed_and_said():
+    setup = plain_setup()
+    setup["exits"]["stop"]["type"] = "range"
+    found = cost.estimate("stock", parse_setup(setup), 500, 1, ten_rupees)
+    assert (found["assumed_stop_pct"], found["at_risk"]) == (1, 200)
+    assert setup["exits"]["stop"]["type"] == "range"
+
+
+def test_an_option_costs_whole_lots():
+    setup = starting_setup("opening_range", "option")
+    setup["quantity"].update(method="fixed", lots=2)
+    found = cost.estimate("option", parse_setup(setup, "option"), 100, 65, ten_rupees)
+    assert (found["quantity"], found["value"], found["held_back"]) == (130, 13_000, False)
+
+
+@pytest.mark.parametrize(
+    "change", [{"price": True}, {"price": "5"}, {"price": 0}, {"lot": 1.5}, {"lot": 0}]
+)
+def test_a_cost_asked_with_a_wrong_number_is_refused(change):
+    with pytest.raises(SetupError):
+        cost.parse_cost({"config": plain_setup(), "price": 500, **change}, "stock")
+
+
+# --- Splits --------------------------------------------------------------------------
+
+
+def nse_day(high, low, close, volume=1000):
+    from services.trade_setups.data_check import NseDay
+
+    names = NseDay.__dataclass_fields__
+    values = {"high": high, "low": low, "close": close, "volume": volume}
+    return NseDay(**{name: values.get(name, 0) for name in names})
+
+
+@pytest.mark.parametrize(
+    ("high", "low", "scale"),
+    [
+        (100, 90, 1),
+        # One for three: the broker's prices are a third of NSE's.
+        (300, 270, 1 / 3),
+        (150, 135, 2 / 3),
+        # The high and the low do not agree, so the prices are wrong, not split.
+        (300, 180, 1),
+        (102, 91.8, 1),
+    ],
+)
+def test_a_split_is_known_by_its_simple_fraction(high, low, scale):
+    day = candles([(95, 100, 90, 95, 10)])
+    assert scale_of(day, nse_day(high, low, high)) == pytest.approx(scale)

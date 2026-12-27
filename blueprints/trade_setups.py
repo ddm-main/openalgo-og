@@ -13,7 +13,8 @@ from database import trade_setups_db as store
 from limiter import limiter
 from services.stock_filter.clock import iso, now_ist, stored
 from services.stock_filter.scan import ScanError
-from services.trade_setups import option_days, past_candles, past_test
+from services.trade_setups import cost, option_days, past_candles, past_test
+from services.trade_setups import request as asked
 from services.trade_setups.saved import setups_of
 from services.trade_setups.settings import (
     FORMS,
@@ -134,6 +135,18 @@ def delete_setup(setup_id: int) -> ResponseReturnValue:
     return jsonify({"status": "success"})
 
 
+@trade_setups_bp.route("/api/costs", methods=["POST"])
+@check_session_validity
+@_api_limit
+def setup_costs() -> ResponseReturnValue:
+    """What one example trade costs. Body: ``{"kind", "config", "price", "lot"}``; saves nothing."""
+    payload = _body()
+    kind = _kind(payload.get("kind", "stock"))
+    config, price, lot = cost.parse_cost(payload, kind)
+    found = cost.estimate(kind, config, price, lot, cost.charges(kind))
+    return jsonify({"status": "success", "data": found})
+
+
 def _test_reply(test: dict[str, Any]) -> dict[str, Any]:
     return {
         **test,
@@ -152,13 +165,13 @@ def list_tests() -> ResponseReturnValue:
             "status": "success",
             "data": {
                 "tests": [_test_reply(test) for test in store.list_tests(session["user"])],
-                "most_days": past_test.MOST_DAYS,
-                "most_swing_days": past_test.MOST_SWING_DAYS,
-                "most_setups": past_test.MOST_SETUPS,
-                "most_symbols": past_test.MOST_SYMBOLS,
-                "fewest_compared_days": past_test.FEWEST_COMPARED_DAYS,
-                "most_replay_days": past_test.MOST_REPLAY_DAYS,
-                "most_replay_swing_days": past_test.MOST_REPLAY_SWING_DAYS,
+                "most_days": asked.MOST_DAYS,
+                "most_swing_days": asked.MOST_SWING_DAYS,
+                "most_setups": asked.MOST_SETUPS,
+                "most_symbols": asked.MOST_SYMBOLS,
+                "fewest_compared_days": asked.FEWEST_COMPARED_DAYS,
+                "most_replay_days": asked.MOST_REPLAY_DAYS,
+                "most_replay_swing_days": asked.MOST_REPLAY_SWING_DAYS,
             },
         }
     )
@@ -189,7 +202,7 @@ def start_test() -> ResponseReturnValue:
     if len(kinds) > 1:
         raise SetupError("Test intraday, swing and option setups separately.")
     try:
-        test_id = past_test.start(user, past_test.parse_request(payload, chosen, *kinds))
+        test_id = past_test.start(user, asked.parse_request(payload, chosen, *kinds))
     except ScanError as error:
         return _error(str(error), 409)
     if test_id is None:

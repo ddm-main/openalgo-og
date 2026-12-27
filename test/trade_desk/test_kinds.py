@@ -506,7 +506,7 @@ def test_live_needs_its_switch_ten_sandbox_days_and_a_stop_order(ready, monkeypa
         "Sandbox days",
         "Stop order at the exchange",
     ]
-    settings.save(USER, {**settings.START, "live_on": True}, ready.now.date())
+    settings.save(USER, {**settings.START, "live_stock": True}, ready.now.date())
     monkeypatch.setattr(store, "days_traded", lambda *_args: 10)
     setup = plain()
     setup["exits"]["exchange_stop"]["on"] = True
@@ -514,7 +514,9 @@ def test_live_needs_its_switch_ten_sandbox_days_and_a_stop_order(ready, monkeypa
 
 
 def test_live_is_off_until_the_trader_turns_it_on():
-    assert settings.START["live_on"] is False
+    assert not any(
+        settings.live_allowed(settings.START, kind) for kind in ("stock", "swing", "option")
+    )
 
 
 def test_sandbox_days_are_counted_once_each(world):

@@ -141,9 +141,12 @@ jobs:
             test/trade_setups/test_past_test.py \
             test/trade_setups/test_comparison.py \
             test/trade_setups/test_reasons.py \
+            test/trade_setups/test_way_in.py \
             test/test_stock_extra_data.py \
+            test/test_stock_price_bands.py \
             test/trade_desk/test_buying_more.py \
             test/trade_desk/test_kept_for_swing.py \
+            test/trade_desk/test_crossings.py \
             test/trade_desk/test_desk.py \
             test/trade_desk/test_kinds.py \
             test/trade_desk/test_live_candles.py \

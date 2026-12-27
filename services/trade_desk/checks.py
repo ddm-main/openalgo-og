@@ -15,7 +15,7 @@ from services.trade_desk.contracts import INDEXES, expiries
 from services.trade_setups import keeping
 from services.trade_setups.settings import minutes_of
 from utils.logging import get_logger
-from utils.trading_calendar import is_trading_day
+from utils.trading_calendar import is_trading_day, next_trading_day
 
 logger = get_logger(__name__)
 
@@ -62,8 +62,16 @@ def _prices(asked: Asked) -> Check:
 
 
 def _day(asked: Asked) -> Check:
-    ok = is_trading_day(asked.now.date())
-    words = "The market is open today." if ok else "The market is closed today. It starts next day."
+    today = asked.now.date()
+    if not is_trading_day(today):
+        words = f"The market is closed today. The next trading day is {next_trading_day(today):%A %d %B}."
+        return Check("Trading day", False, words, needed=False)
+    ok = asked.now.hour * 60 + asked.now.minute < signals.MARKET_CLOSE
+    words = "The market is open today."
+    if not ok:
+        words = (
+            f"The market has closed. The next trading day is {next_trading_day(today):%A %d %B}."
+        )
     return Check("Trading day", ok, words, needed=False)
 
 
@@ -127,6 +135,28 @@ def _money(asked: Asked) -> Check:
     return Check("Money", True, f"{where} has {free:,.0f} rupees free.")
 
 
+def _both_sections(asked: Asked) -> Check:
+    """Whether the Sandbox can hold what stocks and options are each allowed."""
+    from services.sandbox_service import sandbox_get_funds
+
+    config = settings.load(asked.user_id)
+    allowed = config["stock_money"] + config["option_money"]
+    ok, reply, _code = sandbox_get_funds(asked.api_key, {"apikey": asked.api_key})
+    data = (reply.get("data") or {}) if ok else {}
+    free, used = _number(data.get("availablecash")), _number(data.get("utiliseddebits"))
+    label = "Money for both sections"
+    if free is None or used is None:
+        return Check(label, False, "The Sandbox balance could not be read.", needed=False)
+    if free + used < allowed:
+        words = (
+            f"Stocks and options may use {allowed:,.0f} rupees together, and the Sandbox has "
+            f"{free + used:,.0f}. Raise its starting capital on the Sandbox page, or they will "
+            "take money from each other."
+        )
+        return Check(label, False, words, needed=False)
+    return Check(label, True, "Stocks and options each have their own.", needed=False)
+
+
 def _close_time(asked: Asked) -> Check:
     at = asked.setup["times"].get("square_off")
     if at is None:
@@ -171,10 +201,12 @@ def _alerts(_asked: Asked) -> Check:
 
 
 def _live_on(asked: Asked) -> Check:
-    on = settings.load(asked.user_id)["live_on"]
-    return Check(
-        "Live allowed", on, "You turned it on." if on else "Live is off in the settings below."
-    )
+    on = settings.live_allowed(settings.load(asked.user_id), asked.kind)
+    name = "options" if settings.section_name(asked.kind) == "option" else "stocks"
+    words = f"You turned it on for {name}."
+    if not on:
+        words = f"Live is off for {name} in the settings below."
+    return Check("Live allowed", on, words)
 
 
 def _tried(asked: Asked) -> Check:
@@ -219,7 +251,7 @@ _LIVE: tuple[Callable[[Asked], Check], ...] = (_live_on, _tried, _stop_order, _f
 def run_checks(asked: Asked) -> list[Check]:
     """Every check, each with what to do when it fails."""
     done = []
-    for check in (*_BOTH, *(_LIVE if asked.mode == "live" else ())):
+    for check in (*_BOTH, *(_LIVE if asked.mode == "live" else (_both_sections,))):
         try:
             done.append(check(asked))
         except Exception:

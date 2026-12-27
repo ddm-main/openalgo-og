@@ -867,6 +867,7 @@
     "trade_setups_bp.add_setup /trade-setups/api/setups": {"methods": ["POST"], "auth": "session", "csrf": "protected", "limits": {"POST": ["120 per 1 minute"]}},
     "trade_setups_bp.change_setup /trade-setups/api/setups/<int:setup_id>": {"methods": ["PUT"], "auth": "session", "csrf": "protected", "limits": {"PUT": ["120 per 1 minute"]}},
     "trade_setups_bp.delete_setup /trade-setups/api/setups/<int:setup_id>": {"methods": ["DELETE"], "auth": "session", "csrf": "protected", "limits": {"DELETE": ["120 per 1 minute"]}},
+    "trade_setups_bp.setup_costs /trade-setups/api/costs": {"methods": ["POST"], "auth": "session", "csrf": "protected", "limits": {"POST": ["120 per 1 minute"]}},
     "trade_setups_bp.delete_test /trade-setups/api/tests/<int:test_id>": {"methods": ["DELETE"], "auth": "session", "csrf": "protected", "limits": {"DELETE": ["120 per 1 minute"]}},
     "trade_setups_bp.get_test /trade-setups/api/tests/<int:test_id>": {"methods": ["GET"], "auth": "session", "limits": {"GET": ["120 per 1 minute"]}},
     "trade_setups_bp.get_prices /trade-setups/api/tests/<int:test_id>/prices": {"methods": ["GET"], "auth": "session", "limits": {"GET": ["120 per 1 minute"]}},

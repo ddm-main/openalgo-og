@@ -10,7 +10,7 @@ from database import trade_setups_db
 from events.agent_events import NeedsYouEvent
 from events.desk_events import SetupTradeEvent
 from services.strategy_module import order_dispatch
-from services.trade_desk import desk, live_candles, market, signals
+from services.trade_desk import crossings, desk, live_candles, market, signals
 
 
 def no_feed(_api_key: str) -> live_candles.Client:
@@ -31,6 +31,7 @@ def world(monkeypatch: pytest.MonkeyPatch) -> World:
         live_candles, "newest", live_candles.Newest(live_candles.LiveCandles(no_feed))
     )
     desk._flips.clear()
+    crossings._standing.clear()
     made = World()
     made.price(100)
     monkeypatch.setattr(order_dispatch, "dispatch_order", made.place)

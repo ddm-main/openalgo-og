@@ -226,6 +226,9 @@ RULES: dict[str, Rule] = {
     ),
 }
 
+#: Rules with a price level known before it is crossed, so a trade can open at the crossing.
+LEVEL_RULES = frozenset({"opening_range", "previous_day", "donchian"})
+
 MOST_CONFIRMATIONS = 5
 MOST_SYMBOLS = 50
 MOST_PARTIAL_EXITS = 3
@@ -235,9 +238,21 @@ ENTRY: dict[str, Setting] = {
     "direction": _choice(
         "Trade", "both", ("both", "Buy and sell"), ("buy", "Buy only"), ("sell", "Sell only")
     ),
+    "when": _choice(
+        "Enter",
+        "close",
+        ("close", "When the candle closes"),
+        ("cross", "As soon as the price crosses the level"),
+    ),
+    "again": _count(
+        "Enter the same stock again after a stop loss, at most (0 means never)", 0, 0, 10, "times"
+    ),
     "needed": _count("Confirmations needed (0 means all)", 0, 0, MOST_CONFIRMATIONS),
     "most_run_pct": _number(
         "Skip a stock already up or down more than (0 means no limit)", 0, 0, 100, "%"
+    ),
+    "near_limit_pct": _number(
+        "Skip a stock this close to its daily price limit (0 means do not check)", 1, 0, 20, "%"
     ),
     "with_nifty": _switch("Buy only when NIFTY is up on the day, sell only when it is down"),
     "order": _choice(
@@ -383,6 +398,14 @@ EXITS: dict[str, Group] = {
     ),
 }
 
+#: What happens to open trades when a limit ends the day. Each limit has its own.
+AT_LIMIT = _choice(
+    "Open trades then",
+    "keep",
+    ("keep", "Stay open with their stop loss"),
+    ("close", "Close at once"),
+)
+
 LIMITS: dict[str, Group] = {
     "loss": Group(
         "Loss for the day",
@@ -395,17 +418,30 @@ LIMITS: dict[str, Group] = {
             "percent": _when(
                 _number("Stop after losing", 1.5, 0.01, 100, "% of capital"), "by", "percent"
             ),
+            "at_limit": AT_LIMIT,
         },
     ),
     "week": Group(
         "Loss for the week",
         "No new trades until next Monday once the week has lost this much.",
-        {"on": _switch("On"), "rupees": _number("Stop after losing", 5000, 1, 1e8, "rupees")},
+        {
+            "on": _switch("On"),
+            "by": _choice("Set by", "rupees", ("rupees", "Rupees"), ("percent", "% of capital")),
+            "rupees": _when(_number("Stop after losing", 5000, 1, 1e8, "rupees"), "by", "rupees"),
+            "percent": _when(
+                _number("Stop after losing", 5, 0.01, 100, "% of capital"), "by", "percent"
+            ),
+            "at_limit": AT_LIMIT,
+        },
     ),
     "stops": Group(
         "Stop losses hit in the day",
         "A trailing stop that closes at a loss counts. One that closes in profit does not.",
-        {"on": _switch("On", True), "count": _count("Stop after", 3, 1, 100, "stop losses")},
+        {
+            "on": _switch("On", True),
+            "count": _count("Stop after", 3, 1, 100, "stop losses"),
+            "at_limit": AT_LIMIT,
+        },
     ),
     "losses_in_row": Group(
         "Losing trades in a row",
@@ -417,6 +453,7 @@ LIMITS: dict[str, Group] = {
                 "Then", "stop", ("stop", "Stop for the day"), ("pause", "Pause new trades")
             ),
             "minutes": _when(_count("Pause for", 30, 1, 375, "minutes"), "then", "pause"),
+            "at_limit": _when(AT_LIMIT, "then", "stop"),
         },
     ),
     "trades": Group(
@@ -448,7 +485,14 @@ LIMITS: dict[str, Group] = {
         "",
         {
             "on": _switch("On"),
-            "rupees": _number("Stop after making", 3000, 1, 100_000_000, "rupees"),
+            "by": _choice("Set by", "rupees", ("rupees", "Rupees"), ("percent", "% of capital")),
+            "rupees": _when(
+                _number("Stop after making", 3000, 1, 100_000_000, "rupees"), "by", "rupees"
+            ),
+            "percent": _when(
+                _number("Stop after making", 3, 0.01, 1000, "% of capital"), "by", "percent"
+            ),
+            "at_limit": AT_LIMIT,
         },
     ),
     "lock": Group(
@@ -465,31 +509,38 @@ LIMITS: dict[str, Group] = {
     ),
 }
 
-#: What happens to open trades when a limit ends the day.
-AT_LIMIT = _choice(
-    "When a limit ends the day",
-    "keep",
-    ("keep", "Keep open trades with their stop loss"),
-    ("close", "Close open trades at once"),
-)
-
 QUANTITY: dict[str, Setting] = {
     "capital": _number("Capital for this setup", 100_000, 1_000, 1_000_000_000, "rupees"),
     "method": _choice(
         "Quantity from",
         "risk",
-        ("risk", "The most you accept to lose on a trade"),
+        ("risk", "The most you accept to lose on a trade, in rupees"),
+        ("risk_pct", "The most you accept to lose on a trade, in % of capital"),
         ("fixed", "A fixed number of shares"),
         ("money", "A fixed amount of money"),
     ),
     "risk": _when(
         _number("Most to lose on a trade", 500, 1, 100_000_000, "rupees"), "method", "risk"
     ),
+    "risk_pct": _when(
+        _number("Most to lose on a trade", 0.5, 0.01, 100, "% of capital"), "method", "risk_pct"
+    ),
     "shares": _when(_count("Shares", 1, 1, 1_000_000), "method", "fixed"),
     "money": _when(
         _number("Money for each trade", 20_000, 1, 1_000_000_000, "rupees"), "method", "money"
     ),
-    "most_in_one_pct": _number("Most money in one stock", 20, 0.1, 100, "% of capital"),
+    "most_by": _choice(
+        "Most money in one stock", "percent", ("percent", "% of capital"), ("rupees", "Rupees")
+    ),
+    "most_in_one_pct": _when(
+        _number("At most", 20, 0.1, 100, "% of capital"), "most_by", "percent"
+    ),
+    "most_in_one_rupees": _when(
+        _number("At most", 20_000, 1, 1_000_000_000, "rupees"), "most_by", "rupees"
+    ),
+    "least_value": _number(
+        "Skip a trade smaller than (0 means take any size)", 0, 0, 1_000_000_000, "rupees"
+    ),
 }
 
 TIMES: dict[str, Setting] = {
@@ -575,6 +626,10 @@ def _without(fields: Mapping[str, Any], *names: str) -> dict[str, Any]:
     return {name: value for name, value in fields.items() if name not in names}
 
 
+#: Entry settings only an intraday stock setup has.
+_WITHIN_THE_DAY = ("when", "again", "near_limit_pct")
+
+
 def _option_form() -> Form:
     trail, to_entry = EXITS["trail"].fields, EXITS["to_entry"].fields
     exits = {
@@ -646,12 +701,16 @@ def _option_form() -> Form:
             "Quantity from",
             "fixed",
             ("fixed", "A fixed number of lots"),
-            ("risk", "The most you accept to lose on a trade"),
+            ("risk", "The most you accept to lose on a trade, in rupees"),
+            ("risk_pct", "The most you accept to lose on a trade, in % of capital"),
         ),
         "lots": _when(_count("Lots for each trade", 1, 1, 1000, "lots"), "method", "fixed"),
         "risk": QUANTITY["risk"],
+        "risk_pct": QUANTITY["risk_pct"],
     }
-    entry = _without(ENTRY, "with_nifty", "first", "most_stocks", "stocks", "symbols")
+    entry = _without(
+        ENTRY, *_WITHIN_THE_DAY, "with_nifty", "first", "most_stocks", "stocks", "symbols"
+    )
     entry["spread_pct"] = replace(entry["spread_pct"], default=1)
     entry["most_late_pct"] = replace(entry["most_late_pct"], default=0.3)
     entry["most_run_pct"] = replace(
@@ -663,7 +722,7 @@ def _option_form() -> Form:
 
 def _swing_form() -> Form:
     entry = {
-        **ENTRY,
+        **_without(ENTRY, *_WITHIN_THE_DAY),
         "candle": _choice("Candle size", "1d", ("1d", "1 day")),
         "direction": _choice("Trade", "buy", ("buy", "Buy only")),
         "stocks": replace(ENTRY["stocks"], default="chosen"),
@@ -700,7 +759,11 @@ def _swing_form() -> Form:
     limits["losses_in_row"] = Group(
         "Losing trades in a row",
         "Counted over the trades closed on one day.",
-        {"on": _switch("On", True), "count": _count("Stop for the day after", 2, 1, 100)},
+        {
+            "on": _switch("On", True),
+            "count": _count("Stop for the day after", 2, 1, 100),
+            "at_limit": AT_LIMIT,
+        },
     )
     times = {"first_entry": _time("Review and enter at", "09:20")}
     return Form(

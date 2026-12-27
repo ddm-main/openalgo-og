@@ -138,6 +138,8 @@ def plain(kind: str = "stock") -> dict[str, Any]:
     if kind != "option":
         setup["quantity"].update(method="fixed", shares=100, capital=1_000_000, most_in_one_pct=100)
         setup["entry"].update(stocks="chosen", symbols="SBIN, INFY")
+    if kind == "stock":
+        setup["entry"]["near_limit_pct"] = 0
     setup["limits"]["loss"].update(by="rupees", rupees=100_000)
     for name, group in setup["limits"].items():
         if isinstance(group, dict) and "on" in group:

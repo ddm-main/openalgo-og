@@ -55,7 +55,6 @@ export interface SetupSettings {
   exits: SettingGroup[]
   partial: Setting[]
   limits: SettingGroup[]
-  at_limit: Setting
   quantity: Setting[]
   times: Setting[]
   /** Which option to buy, for option setups only. */
@@ -82,7 +81,7 @@ export interface PartialExit {
 export interface SetupConfig {
   entry: { trigger: RuleUse; confirmations: Confirmation[] } & Record<string, unknown>
   exits: { opposite: RuleUse & { on: boolean }; partial: PartialExit } & Record<string, unknown>
-  limits: { at_limit: SettingValue } & Record<string, unknown>
+  limits: Record<string, unknown>
   quantity: Values
   times: Values
   option?: Values
@@ -201,11 +200,36 @@ export interface TestResult {
       nse: number | null
     }[]
     left_out_count: number
+    /** Stocks your broker gave no prices for, the first 100 by name, and how many in all. */
+    no_prices?: string[]
+    no_prices_count?: number
+    /** Stock days brought to NSE's price after a split or bonus. */
+    rescaled?: number
     /** Whole days an option test could not trade: `expired` or `no_file`. */
     days_left_out?: { date: string; why: string }[]
     rough: number
   }
   cautions?: string[]
+}
+
+/** One example trade of a setup, in rupees. Every figure is the server's. */
+export interface SetupCost {
+  /** Why there would be no trade at this price. */
+  refused: string | null
+  quantity: number
+  value: number
+  at_risk: number
+  /** The loss the setup asks for, when its quantity comes from it. */
+  risk_set: number | null
+  /** The most money in one stock made the trade smaller than the risk set. */
+  held_back: boolean
+  charges: number
+  target: number | null
+  /** Charges as a percentage of the target, or of the loss without one. */
+  charges_pct: number
+  large: boolean
+  /** Used for a stop loss that is only known on the day. */
+  assumed_stop_pct: number | null
 }
 
 export interface PastTest {
@@ -324,6 +348,15 @@ export const tradeSetupsApi = {
   change: async (id: number, name: string, config: SetupConfig): Promise<void> => {
     await webClient.put(`${BASE}/setups/${id}`, { name, config })
   },
+
+  cost: async (
+    kind: SetupKind,
+    config: SetupConfig,
+    price: number,
+    lot: number
+  ): Promise<SetupCost> =>
+    (await webClient.post<Envelope<SetupCost>>(`${BASE}/costs`, { kind, config, price, lot })).data
+      .data,
 
   remove: async (id: number): Promise<void> => {
     await webClient.delete(`${BASE}/setups/${id}`)

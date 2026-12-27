@@ -374,6 +374,33 @@ def confirms(rule: Mapping[str, Any], candles: Candles) -> tuple[Flags, Flags]:
     return signal.up[finished] & known, signal.down[finished] & known
 
 
+def levels(rule: Mapping[str, Any], candles: Candles) -> tuple[Floats, Floats]:
+    """The prices whose crossing in the next candle would start a trade, as known at each close.
+
+    Blank for a rule that has no level of its own.
+    """
+    values = rule["values"]
+    if rule["rule"] == "donchian" and _enough(candles, values["length"]):
+        top, _middle, bottom = ta.donchian(candles.high, candles.low, values["length"])
+        return np.asarray(top, dtype=np.float64), np.asarray(bottom, dtype=np.float64)
+    if rule["rule"] == "previous_day":
+        high, low, _close = previous_day(candles)
+    elif rule["rule"] == "opening_range":
+        high, low = opening_range(candles, values["minutes"])
+        # Known already at the close of the range's last candle.
+        ending = candles.minute + candles.minutes == MARKET_OPEN + values["minutes"]
+        following = np.flatnonzero(ending[:-1] & (candles.day[1:] == candles.day[:-1]))
+        high[following], low[following] = high[following + 1], low[following + 1]
+        if len(candles) and ending[-1]:
+            today = candles.day == candles.day[-1]
+            if candles.minute[today][0] == MARKET_OPEN:
+                high[-1], low[-1] = candles.high[today].max(), candles.low[today].min()
+    else:
+        return np.full(len(candles), np.nan), np.full(len(candles), np.nan)
+    extra = values["extra_pct"] / 100
+    return high * (1 + extra), low * (1 - extra)
+
+
 @dataclass(frozen=True, slots=True)
 class Entries:
     """Where a setup says buy or sell, and where its entry rules still agree with one."""
@@ -382,18 +409,27 @@ class Entries:
     sell: Flags
     still_buy: Flags
     still_sell: Flags
+    #: The price that opens a buy or a sell as soon as it is crossed, blank where none does.
+    cross_buy: Floats
+    cross_sell: Floats
 
 
 def entries(entry: Mapping[str, Any], candles: Candles) -> Entries:
     """What a setup's entry rules say at each candle's close."""
     if not len(candles):
-        nothing = np.zeros(0, dtype=bool)
-        return Entries(nothing, nothing, nothing, nothing)
+        nothing, blank = np.zeros(0, dtype=bool), np.zeros(0)
+        return Entries(nothing, nothing, nothing, nothing, blank, blank)
     trigger = judge(entry["trigger"], candles)
     votes = [confirms(rule, candles) for rule in entry["confirmations"]]
     needed = entry["needed"] or len(votes)
     buy, sell = trigger.turns_up.copy(), trigger.turns_down.copy()
     still_buy, still_sell = trigger.up.copy(), trigger.down.copy()
+    if entry.get("when") == "cross":
+        above, below = levels(entry["trigger"], candles)
+    else:
+        above = below = np.full(len(candles), np.nan)
+    # One already beyond the level has crossed it, so only a price short of it can still cross.
+    may_buy, may_sell = candles.close <= above, candles.close >= below
     if votes:
         enough_up = np.sum([up for up, _down in votes], axis=0) >= needed
         enough_down = np.sum([down for _up, down in votes], axis=0) >= needed
@@ -401,8 +437,11 @@ def entries(entry: Mapping[str, Any], candles: Candles) -> Entries:
         sell &= enough_down
         still_buy &= enough_up
         still_sell &= enough_down
+        may_buy &= enough_up
+        may_sell &= enough_down
     if entry["direction"] == "buy":
-        sell[:] = False
+        sell[:] = may_sell[:] = False
     elif entry["direction"] == "sell":
-        buy[:] = False
-    return Entries(buy, sell, still_buy, still_sell)
+        buy[:] = may_buy[:] = False
+    cross_buy, cross_sell = np.where(may_buy, above, np.nan), np.where(may_sell, below, np.nan)
+    return Entries(buy, sell, still_buy, still_sell, cross_buy, cross_sell)

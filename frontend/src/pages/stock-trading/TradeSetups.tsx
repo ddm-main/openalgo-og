@@ -13,6 +13,7 @@ import {
 import { BAND_BUTTON } from '@/components/books-a/bookStyles'
 import { Loading, Problem, Section } from '@/components/stock-trading/Section'
 import { FIELD } from '@/components/trade-setups/SettingField'
+import { SetupCostBand } from '@/components/trade-setups/SetupCost'
 import { SetupForm } from '@/components/trade-setups/SetupForm'
 import { hasEmptyNumber, sameSetup } from '@/components/trade-setups/setupDraft'
 import {
@@ -168,6 +169,7 @@ function SetupEditor({
           onChange={(event) => onDraft({ name: event.target.value, config })}
         />
       </label>
+      <SetupCostBand kind={kind} config={config} />
       <SetupForm
         settings={settings}
         config={config}

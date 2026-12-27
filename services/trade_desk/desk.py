@@ -11,7 +11,16 @@ from services.risk import Side
 from services.risk.day_limits import DayEnd, DayState, judge_money, stricter
 from services.stock_filter import scan
 from services.stock_filter.clock import now_ist
-from services.trade_desk import adding, book, carrying, closing, market, opening, signals
+from services.trade_desk import (
+    adding,
+    book,
+    carrying,
+    closing,
+    crossings,
+    market,
+    opening,
+    signals,
+)
 from services.trade_desk.context import Context, Row, judged, open_gain
 from services.trade_desk.opening import Want
 from services.trade_desk.settings import total_limit
@@ -114,10 +123,13 @@ def judge_days(ctx: Context) -> None:
 
 
 def _closes_all(ctx: Context, run_id: int, state: DayState) -> bool:
-    setup = ctx.setups.get(run_id)
-    return state.ended is DayEnd.LOCK or (
-        setup is not None and setup["limits"]["at_limit"] == "close"
-    )
+    if state.ended is DayEnd.TOTAL:
+        return bool(ctx.config["total_close"])
+    if state.ended is None:
+        return False
+    # A setup that can no longer be read still closes its trades once its profit is locked.
+    limits = ctx.setups.get(run_id, {}).get("limits", {})
+    return manage.closes_all(limits, state.ended)
 
 
 def _options_lost(ctx: Context, run_id: int, rows: list[Row]) -> bool:
@@ -161,6 +173,7 @@ def settle_orders(ctx: Context) -> set[int]:
 
 def read_prices(ctx: Context, wants: list[Want], to_keep: list[Row]) -> None:
     wanted = {want.instrument for want in (*wants, *_flips.values())}
+    wanted |= crossings.waiting(set(ctx.runs), ctx.at)
     for row in (*ctx.trades, *to_keep):
         wanted |= {judged(row), (row["symbol"], row["exchange"])}
     ctx.prices = market.prices(wanted, ctx.api_key)
@@ -179,6 +192,7 @@ def hear(ctx: Context, reading: Reading) -> Want | None:
     for row in held:
         if row["status"] == "open" and not is_kept(row["config"]):
             _hear_open(ctx, row, reading)
+    crossings.keep(reading, held=bool(held) or reading.side is not None)
     if held or reading.side is None:
         return None
     return Want(
@@ -284,6 +298,7 @@ def _pass(ctx: Context) -> None:
     for row in ctx.agreeing:
         adding.take(ctx, row)
     wants += _flipped(ctx)
+    wants += crossings.crossed({key: price.last for key, price in ctx.prices.items()}, ctx.at)
     for want in wants:
         opening.take(ctx, want)
 
