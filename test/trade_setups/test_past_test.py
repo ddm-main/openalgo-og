@@ -390,16 +390,20 @@ def test_each_figure_is_held_to_its_allowance(change, by_volume, what):
     assert (problem and problem.what) == what
 
 
-def test_missing_minutes_count_only_in_a_busy_stock():
+def test_missing_minutes_count_only_when_their_volume_is_missing_too():
     candles = past_candles.clean(day_rows(LAST, [100] * 369, minutes=1), 1)
-    quiet = NseDay(high=100, low=100, close=100, volume=36_900, traded_value=1e6)
-    assert check_day(candles, quiet, 375, False) is None
-    problem = check_day(candles, dataclasses.replace(quiet, traded_value=1e9), 375, False)
+    traded = float(candles.volume.sum())
+    # A busy stock that nobody traded for 6 minutes: every share NSE counted is there.
+    whole = NseDay(high=100, low=100, close=100, volume=traded, traded_value=1e9)
+    assert check_day(candles, whole, 375, False) is None
+    short = dataclasses.replace(whole, volume=traded * 1.2)
+    problem = check_day(candles, short, 375, False)
     assert problem is not None and (problem.what, problem.broker, problem.nse) == (
         "minutes",
         369,
         375,
     )
+    assert check_day(candles, dataclasses.replace(short, traded_value=1e6), 375, False) is None
 
 
 def test_saved_prices_with_more_than_two_decimals_keep_them():

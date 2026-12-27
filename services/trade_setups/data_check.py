@@ -18,7 +18,8 @@ _RANGE_PCT = 0.5
 _CLOSE_PCT = 1.5
 #: How far a day's volume may be from NSE's, in percent.
 _VOLUME_PCT = 10.0
-#: A share trading this many rupees a day trades every minute.
+#: An option trading this many rupees a day trades every minute. A share does not: with its
+#: price at the day's limit, or its trading in a few bursts, many minutes pass without a trade.
 _BUSY_VALUE = 100_000_000
 _MOST_MISSING_MINUTES = 5
 #: How far an option's high, low or last price may be from NSE's: the larger of the two.
@@ -77,10 +78,17 @@ def check_day(day: Candles, nse: NseDay, session: int, needs_volume: bool) -> Pr
     ):
         if _off(broker, truth) > most:
             return Problem(name, round(broker, 2), round(truth, 2))
+    differs = volume_off(day, nse)
     missing = session - len(day)
-    if day.minutes == 1 and nse.traded_value >= _BUSY_VALUE and missing > _MOST_MISSING_MINUTES:
+    # A minute without a trade has no candle. It is missing only when its volume is missing too.
+    if (
+        differs
+        and day.minutes == 1
+        and nse.traded_value >= _BUSY_VALUE
+        and missing > _MOST_MISSING_MINUTES
+    ):
         return Problem("minutes", len(day), session)
-    if needs_volume and volume_off(day, nse):
+    if needs_volume and differs:
         return Problem("volume", float(day.volume.sum()), nse.volume)
     return None
 
