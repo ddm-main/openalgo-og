@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   type SetupConfig,
   type SetupCost,
@@ -61,16 +61,16 @@ export function SetupCostBand({ kind, config }: { kind: SetupKind; config: Setup
   const option = kind === 'option'
   const [price, setPrice] = useState(option ? '100' : '500')
   const [lot, setLot] = useState('65')
-  const asked = useSettled(JSON.stringify([config, Number(price), option ? Number(lot) : 1]))
-  const [settledConfig, settledPrice, settledLot] = JSON.parse(asked) as [
-    SetupConfig,
-    number,
-    number,
-  ]
-  const ready = settledPrice > 0 && settledLot > 0 && !hasEmptyNumber(settledConfig)
+  const asked = useSettled(
+    useMemo(
+      () => ({ config, price: Number(price), lot: option ? Number(lot) : 1 }),
+      [config, price, lot, option]
+    )
+  )
+  const ready = asked.price > 0 && asked.lot > 0 && !hasEmptyNumber(asked.config)
   const { data, error } = useQuery({
     queryKey: ['trade-setups', 'cost', kind, asked],
-    queryFn: () => tradeSetupsApi.cost(kind, settledConfig, settledPrice, settledLot),
+    queryFn: () => tradeSetupsApi.cost(kind, asked.config, asked.price, asked.lot),
     enabled: ready,
     retry: false,
     placeholderData: (before) => before,

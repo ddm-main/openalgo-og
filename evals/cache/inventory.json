@@ -1844,6 +1844,23 @@
    "why": "A webhook duplicate window."
   },
   {
+   "id": "services/trade_desk/crossings.py:_standing",
+   "role": "state",
+   "why": "The levels each running strategy waits at; one job reads and writes it, and a level is dropped when its candle is past or its strategy stops."
+  },
+  {
+   "id": "services/trade_setups/outcomes.py:_short",
+   "role": "cache",
+   "owner": "past tests",
+   "holds": "derived",
+   "ttl_s": null,
+   "maxsize": 100,
+   "lock": "intrinsic",
+   "invalidated_by": [],
+   "crosses_processes": false,
+   "why": "A finished test never changes, and the time it finished is part of the key."
+  },
+  {
    "id": "services/trade_desk/desk.py:_flips",
    "role": "state",
    "why": "Trades to open the other way once an option's closing order fills; one job reads and writes it, and an entry goes when its trade closes."

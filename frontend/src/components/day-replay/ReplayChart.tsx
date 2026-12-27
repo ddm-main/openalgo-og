@@ -115,34 +115,32 @@ function DrawnChart({
     const seen = trades.filter((trade) => trade.entry_time < clock)
     // A fill is marked on the candle it came in; one from before the first has none.
     const candleOf = (time: number) => prices.time.at(candlesBy(prices, time + 1) - 1)
-    marks.setMarkers(
-      seen
-        .flatMap((trade) => {
-          const bought = trade.side === 'buy'
-          const fill = (time: number, buying: boolean, text: string) => ({
-            time,
-            position: buying ? ('belowBar' as const) : ('aboveBar' as const),
-            shape: buying ? ('arrowUp' as const) : ('arrowDown' as const),
-            size: 'small' as const,
-            color: buying ? colours.up : colours.down,
-            text,
-          })
-          return [
-            fill(trade.entry_time, bought, bought ? 'Buy' : 'Sell'),
-            ...(trade.more ?? [])
-              .filter((buy) => buy.time < clock)
-              .map((buy) => fill(buy.time, bought, bought ? 'Buy more' : 'Sell more')),
-            ...trade.exits
-              .filter((exit) => exit.time < clock)
-              .map((exit) => fill(exit.time, !bought, 'Close')),
-          ]
+    const placed = seen
+      .flatMap((trade) => {
+        const bought = trade.side === 'buy'
+        const fill = (time: number, buying: boolean, text: string) => ({
+          time,
+          position: buying ? ('belowBar' as const) : ('aboveBar' as const),
+          shape: buying ? ('arrowUp' as const) : ('arrowDown' as const),
+          size: 'small' as const,
+          color: buying ? colours.up : colours.down,
+          text,
         })
-        .flatMap((mark) => {
-          const time = candleOf(mark.time)
-          return time === undefined || time > mark.time ? [] : [{ ...mark, time }]
-        })
-        .sort((one, other) => one.time - other.time)
-    )
+        return [
+          fill(trade.entry_time, bought, bought ? 'Buy' : 'Sell'),
+          ...(trade.more ?? [])
+            .filter((buy) => buy.time < clock)
+            .map((buy) => fill(buy.time, bought, bought ? 'Buy more' : 'Sell more')),
+          ...trade.exits
+            .filter((exit) => exit.time < clock)
+            .map((exit) => fill(exit.time, !bought, 'Close')),
+        ]
+      })
+      .flatMap((mark) => {
+        const time = candleOf(mark.time)
+        return time === undefined || time > mark.time ? [] : [{ ...mark, time }]
+      })
+    marks.setMarkers([...placed].sort((one, other) => one.time - other.time))
     for (const line of lines.splice(0)) chart.removePrimitive(line)
     const open = seen.find((trade) => trade.exits[trade.exits.length - 1].time >= clock)
     if (open) {
