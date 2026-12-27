@@ -17,6 +17,8 @@ logger = get_logger(__name__)
 
 _FIELDS = ("time", "open", "high", "low", "close", "volume")
 _MARKET_CLOSE = 15 * 60 + 30
+#: The minutes of a daily candle.
+WHOLE_DAY = 375
 
 
 class CandlesUnavailable(Exception):
@@ -50,6 +52,10 @@ def clean(rows: list[dict[str, Any]], minutes: int) -> Candles:
         dtype=np.float64,
     ).reshape(-1, 6)
     table = table[np.isfinite(table).all(axis=1) & (table[:, 1:5] > 0).all(axis=1)]
+    if minutes == WHOLE_DAY:
+        # Brokers stamp a daily candle at midnight, in IST or UTC; both fall on its day in IST.
+        day = (table[:, 0] + 19_800) // 86_400
+        table[:, 0] = day * 86_400 - 19_800 + MARKET_OPEN * 60
     _times, first = np.unique(table[:, 0], return_index=True)
     table = table[first]
     candles = Candles(
@@ -82,7 +88,7 @@ def _download(stock: tuple[str, str, int], first: date, last: date, api_key: str
     ok, response, code = get_history(
         symbol,
         exchange,
-        f"{minutes}m",
+        "D" if minutes == WHOLE_DAY else f"{minutes}m",
         first.isoformat(),
         last.isoformat(),
         api_key=api_key,
@@ -153,3 +159,14 @@ def load(stock: tuple[str, str, int], first: date, last: date, api_key: str) -> 
         return None
     trade_setups_db.save_candles((exchange, symbol, minutes), days, _pack(found), stored(now_ist()))
     return _between(found, first, last)
+
+
+def with_today(
+    stock: tuple[str, str, int], past: Candles, today: date, closed_by: int, api_key: str
+) -> Candles | None:
+    """Past candles with today's that have closed by a moment; None when today's cannot be had."""
+    fresh = _download(stock, today, today, api_key)
+    if fresh is None:
+        return None
+    joined = _join(past, fresh)
+    return _take(joined, joined.time + joined.minutes * 60 <= closed_by)

@@ -102,8 +102,10 @@ def refusal_for_login(broker, username):
             return refusal
     try:
         from database.strategy_module_db import live_run_brokers
+        from database.trade_desk_db import live_brokers
 
-        others = [run_broker for run_broker in live_run_brokers(username) if run_broker != broker]
+        running = [*live_run_brokers(username), *live_brokers(username)]
+        others = [run_broker for run_broker in running if run_broker != broker]
     except Exception:
         logger.exception("Could not read the brokers of the running Live strategies")
         return "OpenAlgo could not check which broker your Live strategies trade on. Try again."
@@ -126,7 +128,10 @@ def switch_refusal(live_broker, username):
 
     name = broker_title(live_broker)
     try:
+        from database.trade_desk_db import live_brokers
+
         strategy_runs, openscript_runs, python_runs, protected = _blockers(username)
+        setups = len(live_brokers(username))
     except Exception:
         logger.exception("Could not check what still runs on the broker session")
         return (
@@ -142,6 +147,7 @@ def switch_refusal(live_broker, username):
                 openscript_runs, "running Live OpenScript run", "running Live OpenScript runs"
             ),
             _counted(python_runs, "running Python strategy", "running Python strategies"),
+            _counted(setups, "running Live trade setup", "running Live trade setups"),
             _counted(
                 protected,
                 "position under scalping protection",

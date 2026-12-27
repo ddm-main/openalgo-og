@@ -31,6 +31,10 @@ class ExitReason(StrEnum):
     TIME_LIMIT = "time_limit"
     SQUARE_OFF = "square_off"
     DAY_LIMIT = "day_limit"
+    TEST_END = "test_end"
+    BY_HAND = "by_hand"
+    ELSEWHERE = "elsewhere"
+    REVIEW = "review"
 
 
 #: The exits a "stop losses hit" limit counts, when they lose money.
@@ -130,36 +134,32 @@ def quantity_for(quantity: Values, price: float, stop: float, free_money: float)
     return max(0, math.floor(min(wanted, most) + 1e-9))
 
 
-def _parts(partial: Values, side: Side, price: float, quantity: int) -> list[tuple[float, int]]:
+def _parts(
+    partial: Values, side: Side, price: float, quantity: int, lot: int
+) -> list[tuple[float, int]]:
     if not partial["on"]:
         return []
     planned = (
         (
             price * (1 + _sign(side) * part["at_pct"] / 100),
-            quantity * part["share_pct"] // 100,
+            quantity * part["share_pct"] // 100 // lot * lot,
         )
         for part in partial["parts"]
     )
     return [(level, shares) for level, shares in planned if shares > 0]
 
 
-def open_trade(  # noqa: PLR0913 - a trade is these six facts and the setup
+def _made(  # noqa: PLR0913 - a trade is these facts and the setup
     setup: Values,
     symbol: str,
     side: Side,
     price: float,
     now: float,
-    levels: Levels,
-    free_money: float,
-) -> Trade | NoTrade:
-    """The trade a signal becomes at a price, or why it cannot."""
+    stop: float,
+    quantity: int,
+    lot: int = 1,
+) -> Trade:
     exits = setup["exits"]
-    stop = stop_price(exits["stop"], side, price, levels)
-    if stop is None:
-        return NoTrade.NO_STOP
-    quantity = quantity_for(setup["quantity"], price, stop, free_money)
-    if quantity < 1:
-        return NoTrade.TOO_SMALL
     trail = exits["trail"]
     by_price = trail["on"] and trail["type"] in ("smooth", "steps")
     step = trail["step_pct"] if trail["type"] == "steps" else trail["distance_pct"]
@@ -182,14 +182,86 @@ def open_trade(  # noqa: PLR0913 - a trade is these six facts and the setup
         ),
         quantity=quantity,
         opened_at=now,
-        parts=_parts(exits["partial"], side, price, quantity),
+        parts=_parts(exits["partial"], side, price, quantity, lot),
     )
+
+
+def open_trade(  # noqa: PLR0913 - a trade is these six facts and the setup
+    setup: Values,
+    symbol: str,
+    side: Side,
+    price: float,
+    now: float,
+    levels: Levels,
+    free_money: float,
+) -> Trade | NoTrade:
+    """The trade a signal becomes at a price, or why it cannot."""
+    stop = stop_price(setup["exits"]["stop"], side, price, levels)
+    if stop is None:
+        return NoTrade.NO_STOP
+    quantity = quantity_for(setup["quantity"], price, stop, free_money)
+    if quantity < 1:
+        return NoTrade.TOO_SMALL
+    return _made(setup, symbol, side, price, now, stop, quantity)
+
+
+def open_lots(  # noqa: PLR0913 - a trade is these facts and the setup
+    setup: Values,
+    symbol: str,
+    side: Side,
+    price: float,
+    now: float,
+    levels: Levels,
+    lot: int,
+) -> Trade | NoTrade:
+    """The trade a signal becomes in whole lots: a fixed number, or as many as the risk allows."""
+    stop = stop_price(setup["exits"]["stop"], side, price, levels)
+    if stop is None:
+        return NoTrade.NO_STOP
+    sizing = setup["quantity"]
+    lots = sizing["lots"]
+    if sizing["method"] == "risk":
+        lots = math.floor(sizing["risk"] / (abs(price - stop) * lot) + 1e-9)
+    if lots < 1:
+        return NoTrade.TOO_SMALL
+    return _made(setup, symbol, side, price, now, stop, lots * lot, lot)
+
+
+def at_fill(  # noqa: PLR0913 - what was planned, what was filled, and the setup
+    setup: Values,
+    planned: Trade,
+    price: float,
+    quantity: int,
+    now: float,
+    levels: Levels,
+    lot: int = 1,
+) -> Trade:
+    """The trade as it was filled: its price and quantity decide its stop, target and parts.
+
+    A stop that cannot be worked out from the fill stays where it was planned,
+    because a trade never goes without one.
+    """
+    side = planned.risk.side
+    stop = stop_price(setup["exits"]["stop"], side, price, levels)
+    if stop is None:
+        stop = planned.stop if planned.stop is not None else price
+    return _made(setup, planned.symbol, side, price, now, stop, quantity, lot)
 
 
 def _move_stop_to_entry(trade: Trade, extra: float) -> None:
     entry = trade.risk.entry_price
     level = entry + extra if trade.is_long else entry - extra
     trade.risk = replace(trade.risk, stop_price=tighter_stop(trade.risk, level))
+
+
+def move_levels(trade: Trade, stop: float | None, target: float | None) -> None:
+    """Put a trade's stop loss or target where the trader asked; None leaves one as it is."""
+    risk = trade.risk
+    if stop is not None:
+        risk = replace(risk, stop_price=stop, initial_stop_price=stop)
+    if target is not None:
+        risk = replace(risk, target_price=target)
+    trade.risk = risk
 
 
 def on_price(trade: Trade, price: float, exits: Values) -> list[Exit]:
@@ -264,25 +336,26 @@ def follow_line(trade: Trade, price: float, line: float | None) -> None:
     trade.risk = replace(trade.risk, stop_price=tighter_stop(trade.risk, line))
 
 
-def day_limits(limits: Values) -> DayLimits:
-    """The day's limits as the risk core takes them; a limit that is off is None."""
+def day_limits(limits: Values, capital: float) -> DayLimits:
+    """The day's limits as the risk core takes them; one that is off or not there is None."""
 
     def when_on(group: str, name: str) -> Any:
-        return limits[group][name] if limits[group]["on"] else None
+        return limits[group][name] if group in limits and limits[group]["on"] else None
 
-    in_row = limits["losses_in_row"]
+    in_row, loss = limits["losses_in_row"], limits["loss"]
     return DayLimits(
-        loss=limits["loss"]["rupees"],
+        loss=loss["rupees"] if loss["by"] == "rupees" else capital * loss["percent"] / 100,
         profit=when_on("profit", "rupees"),
         lock_at=when_on("lock", "reach"),
         lock_keep=when_on("lock", "keep"),
         lock_behind=when_on("lock", "step") or None,
         stops=when_on("stops", "count"),
         losses_in_row=when_on("losses_in_row", "count"),
-        pause_minutes=in_row["minutes"] if in_row["then"] == "pause" else None,
+        pause_minutes=in_row["minutes"] if in_row.get("then") == "pause" else None,
         trades=when_on("trades", "count"),
         open_trades=when_on("open", "count"),
         per_symbol=when_on("per_stock", "count"),
         wait_minutes=when_on("wait", "minutes"),
-        wait_any_symbol=limits["wait"]["scope"] == "all",
+        wait_any_symbol=limits.get("wait", {}).get("scope", "all") == "all",
+        week_loss=when_on("week", "rupees"),
     )

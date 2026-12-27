@@ -66,8 +66,8 @@ def plain_setup(**entry):
 
 
 def test_starting_setups_pass_their_own_check_after_a_round_trip():
-    assert len(settings.STARTING_SETUPS) == 2
-    for setup in settings.STARTING_SETUPS.values():
+    assert len(settings.starting_setups("stock")) == 2
+    for setup in settings.starting_setups("stock").values():
         assert parse_setup(json.loads(json.dumps(setup))) == setup
 
 

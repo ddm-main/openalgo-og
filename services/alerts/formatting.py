@@ -81,6 +81,8 @@ REPORT_ORIGINS: dict[str, str] = {
 }
 #: The origin of a report about an engine, which no bot sent and nobody asked for.
 ENGINE_REPORT_ORIGIN = "engine"
+#: The origin of a ping about a trade setup that is running.
+TRADE_DESK_ORIGIN = "trade_desk"
 ENGINE_REPORT_TITLE = "Engine Safety Test"
 
 LIVE_BANNER = "LIVE MODE - Real Order"
@@ -167,6 +169,9 @@ def report_message(report: dict[str, Any], now: datetime | None = None) -> Alert
     time_line = f"Time: {(now or datetime.now()).strftime('%H:%M:%S')}"
     if origin == ENGINE_REPORT_ORIGIN:
         return _engine_report(report, time_line)
+    if origin == TRADE_DESK_ORIGIN:
+        lines = [f"Setup: {report.get('subject') or 'Trade setups'}", str(report.get("text") or "")]
+        return AlertMessage(title="Trade setup needs you", lines=(*lines, time_line))
     lines = [
         f"Bot: {report.get('bot') or 'A bot'}",
         f"From: {REPORT_ORIGINS.get(origin, origin or 'A chat')}",

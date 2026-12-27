@@ -3,9 +3,12 @@
 Migration: Stock Trading
 
 Adds the tables behind the Stock Trading pages to the main database: NSE's daily
-figures (nse_daily_files, nse_daily_shares, nse_price_changes, nse_day_ranges), the filters (stock_filter_settings)
+figures (nse_daily_files, nse_daily_shares, nse_price_changes, nse_day_ranges,
+nse_deliveries), company figures from an uploaded file (company_figures), the filters (stock_filter_settings)
 each day's list (stock_day_lists, stock_day_items), and trade setups with their past
-tests (trade_setups, trade_tests, trade_test_candles).
+tests (trade_setups, trade_tests, trade_test_candles), and the setups that are running
+(desk_runs, desk_trades, desk_orders, desk_events, desk_settings, desk_overrides,
+desk_reviews).
 
 They are new tables, so there is nothing to backfill. The app creates them at
 startup too; this script reaches installs that upgrade before restarting.
@@ -39,12 +42,21 @@ TABLES = (
     "nse_daily_shares",
     "nse_price_changes",
     "nse_day_ranges",
+    "nse_deliveries",
+    "company_figures",
     "stock_filter_settings",
     "stock_day_lists",
     "stock_day_items",
     "trade_setups",
     "trade_tests",
     "trade_test_candles",
+    "desk_runs",
+    "desk_trades",
+    "desk_orders",
+    "desk_events",
+    "desk_settings",
+    "desk_overrides",
+    "desk_reviews",
 )
 
 
@@ -149,10 +161,11 @@ def main() -> int:
             print("  [SKIP] The tables already exist")
             return 0
         # The schema has one source: the models the app itself uses.
-        from database import stock_filter_db, trade_setups_db
+        from database import stock_filter_db, trade_desk_db, trade_setups_db
 
         stock_filter_db.Base.metadata.create_all(engine)
         trade_setups_db.Base.metadata.create_all(engine)
+        trade_desk_db.Base.metadata.create_all(engine)
         left = missing_tables(engine)
         if left:
             print(f"  [FAIL] Could not create {', '.join(left)}")

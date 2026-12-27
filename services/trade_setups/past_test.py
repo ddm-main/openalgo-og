@@ -17,7 +17,7 @@ from typing import Any
 import numpy as np
 
 from database import stock_filter_db, trade_setups_db
-from services.stock_filter import nse_daily, scan
+from services.stock_filter import delivery, nse_daily, scan
 from services.stock_filter.clock import now_ist, stored
 from services.stock_filter.filters import (
     AVERAGE_DAYS,
@@ -33,7 +33,13 @@ from services.stock_filter.filters import (
 )
 from services.trade_setups import past_candles, results, simulate
 from services.trade_setups.rules import MARKET_OPEN, Candles
-from services.trade_setups.settings import CANDLE_MINUTES, SetupError, minutes_of
+from services.trade_setups.settings import (
+    CANDLE_MINUTES,
+    MOST_SYMBOLS,
+    SetupError,
+    minutes_of,
+    split_symbols,
+)
 from utils.db_sessions import remove_all_scoped_sessions
 from utils.logging import get_logger
 from utils.trading_calendar import is_trading_day, prev_trading_day
@@ -41,13 +47,15 @@ from utils.trading_calendar import is_trading_day, prev_trading_day
 logger = get_logger(__name__)
 
 MOST_DAYS = 60
-MOST_SYMBOLS = 50
+#: A swing test reads one candle a day, so it can go back further.
+MOST_SWING_DAYS = 500
 MOST_SETUPS = 4
 #: More stocks than this would take over an hour to download from most brokers.
 MOST_DOWNLOADS = 900
 
 #: Calendar days of candles before the first day tested, for averages to settle.
 WARM_UP_DAYS = 50
+SWING_WARM_UP_DAYS = 300
 
 #: More missing stocks than this and the result would mislead.
 _MOST_MISSING = 0.10
@@ -70,9 +78,10 @@ class TestRequest:
 
     setups: Mapping[str, Mapping[str, Any]]
     days: int
-    #: Chosen stocks, or empty to use the Intraday Stocks filters.
+    #: Stocks for every setup, or empty to use the ones each setup names.
     symbols: tuple[str, ...]
     worse_pct: float
+    kind: str = "stock"
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -81,6 +90,7 @@ class TestRequest:
             "days": self.days,
             "symbols": list(self.symbols),
             "worse_pct": self.worse_pct,
+            "kind": self.kind,
         }
 
 
@@ -94,16 +104,19 @@ def parse_symbols(raw: Any) -> tuple[str, ...]:
     return symbols
 
 
-def parse_request(raw: Mapping[str, Any], setups: Mapping[str, Mapping[str, Any]]) -> TestRequest:
+def parse_request(
+    raw: Mapping[str, Any], setups: Mapping[str, Mapping[str, Any]], kind: str = "stock"
+) -> TestRequest:
     """Check a test's own settings. ``setups`` have been checked already."""
     if not 1 <= len(setups) <= MOST_SETUPS:
         raise SetupError(f"Choose 1 to {MOST_SETUPS} setups to test.")
     days, worse = raw.get("days"), raw.get("worse_pct")
-    if isinstance(days, bool) or not isinstance(days, int) or not 1 <= days <= MOST_DAYS:
-        raise SetupError(f"Test between 1 and {MOST_DAYS} trading days.")
+    most = MOST_SWING_DAYS if kind == "swing" else MOST_DAYS
+    if isinstance(days, bool) or not isinstance(days, int) or not 1 <= days <= most:
+        raise SetupError(f"Test between 1 and {most} trading days.")
     if isinstance(worse, bool) or not isinstance(worse, (int, float)) or not 0 <= worse <= 5:
         raise SetupError("The allowance for a worse price must be between 0 and 5%.")
-    return TestRequest(setups, days, parse_symbols(raw.get("symbols")), float(worse))
+    return TestRequest(setups, days, parse_symbols(raw.get("symbols")), float(worse), kind)
 
 
 # --- Which days and stocks ---------------------------------------------------
@@ -236,7 +249,8 @@ class _Job:
         self.api_key = scan.api_key_for(user_id)
         size = min(CANDLE_MINUTES[cfg["entry"]["candle"]] for cfg in request.setups.values())
         #: Signals may come from larger candles; exits are judged on these.
-        self.minutes = 5 if size >= 5 else 1
+        self.minutes = past_candles.WHOLE_DAY if request.kind == "swing" else 5 if size >= 5 else 1
+        self.warm_up = SWING_WARM_UP_DAYS if request.kind == "swing" else WARM_UP_DAYS
 
     def progress(self, stage: str, done: int = 0, total: int = 0) -> None:
         if not trade_setups_db.note_progress(self.test_id, stage, done, total):
@@ -248,7 +262,7 @@ class _Job:
             self.progress("Downloading past prices", index, len(spans))
             candles = past_candles.load(
                 ("NSE", symbol, self.minutes),
-                first - timedelta(days=WARM_UP_DAYS),
+                first - timedelta(days=self.warm_up),
                 last,
                 self.api_key,
             )
@@ -263,14 +277,14 @@ class _Job:
         return found
 
     def _chosen(
-        self, days: Sequence[date]
+        self, days: Sequence[date], symbols: Sequence[str]
     ) -> tuple[dict[str, Candles], dict[date, list[simulate.Watched]]]:
-        """The stocks the trader named, watched every day for both sides."""
+        """Named stocks, watched every day for both sides."""
         listed = scan.listed_symbols("NSE", "symbol")
-        unknown = [symbol for symbol in self.request.symbols if symbol not in listed]
+        unknown = [symbol for symbol in symbols if symbol not in listed]
         if unknown:
             raise TestRefused(f"NSE has no stock called {unknown[0]}. Check the spelling.")
-        spans = dict.fromkeys(self.request.symbols, (days[0], days[-1]))
+        spans = dict.fromkeys(symbols, (days[0], days[-1]))
         candles = self._load_candles(spans)
         watched = [simulate.Watched(symbol, "both", MARKET_OPEN) for symbol in candles]
         return candles, dict.fromkeys(days, watched)
@@ -285,6 +299,12 @@ class _Job:
             if not won:
                 raise TestRefused("OpenAlgo is loading or scanning stocks. Test again after it.")
             nse_daily.load_missing(now_ist(), len(days) + AVERAGE_DAYS, len(days))
+            if config.on("delivery"):
+                held = stock_filter_db.loaded_dates()
+                delivery.load(
+                    nse_daily.sessions_back_from(prev_trading_day(day), 1, held)[0] for day in days
+                )
+            scan.need_extras(config, ())
         loaded = stock_filter_db.loaded_dates()
         sessions = [day for day in days if loaded.get(day, 0) > 0]
         by_day = candidates(config, sessions, loaded)
@@ -312,14 +332,36 @@ class _Job:
             raise TestRefused("Your broker sent no past prices for NIFTY. Try again later.")
         return nifty_up(candles)
 
+    def _stocks_of(
+        self, setup: Mapping[str, Any], days: Sequence[date], known: dict[Any, Any]
+    ) -> tuple[dict[str, Candles], dict[date, list[simulate.Watched]]]:
+        """A setup's candles and daily lists; setups that share their stocks share these."""
+        entry = setup["entry"]
+        symbols = self.request.symbols or (
+            tuple(split_symbols(entry["symbols"])) if entry["stocks"] == "chosen" else ()
+        )
+        if not symbols and self.request.kind == "swing":
+            raise TestRefused("Name the stocks for a swing test, here or in the setup.")
+        if symbols not in known:
+            known[symbols] = self._chosen(days, symbols) if symbols else self._filtered(days)
+        found: tuple[dict[str, Candles], dict[date, list[simulate.Watched]]] = known[symbols]
+        return found
+
     def run(self) -> dict[str, Any]:
         days = _trading_days(self.request.days, now_ist())
-        candles, lists = (self._chosen if self.request.symbols else self._filtered)(days)
         nifty = self._nifty(days)
-        listed = {stock.symbol for watched in lists.values() for stock in watched}
-        charge_for = _charges()
-        found = []
+        charge_for = _charges(self.request.kind)
+        found: list[dict[str, Any]] = []
+        known: dict[Any, Any] = {}
+        counts: list[int] = []
+        all_listed: set[str] = set()
+        tested = 0
         for name, setup in self.request.setups.items():
+            candles, lists = self._stocks_of(setup, days, known)
+            listed = {stock.symbol for watched in lists.values() for stock in watched}
+            all_listed |= listed
+            tested = max(tested, len(lists))
+            counts = [len(watched) for watched in lists.values()]
             self.progress(f"Testing {name}"[:80])
             stocks = {}
             for symbol in listed:
@@ -329,15 +371,16 @@ class _Job:
             for day, watched in lists.items():
                 walk.day(_day_number(day), watched)
                 time.sleep(0)
+            walk.finish(_day_number(days[-1]))
             numbers = [_day_number(day) for day in lists]
             summary = results.summarise(walk.trades, numbers, walk.ended, walk.missed)
             found.append({"name": name, **summary})
         return {
             "from": days[0].isoformat(),
             "to": days[-1].isoformat(),
-            "days": len(lists),
-            "listed": [len(watched) for watched in lists.values()],
-            "stocks": len(listed),
+            "days": tested,
+            "listed": counts,
+            "stocks": len(all_listed),
             "setups": found,
         }
 
@@ -354,14 +397,14 @@ def nifty_up(candles: Candles) -> dict[int, bool]:
     }
 
 
-def _charges() -> simulate.ChargeFor:
-    """Intraday share charges under the trader's saved brokerage plan, read once."""
+def _charges(kind: str) -> simulate.ChargeFor:
+    """Intraday or delivery share charges under the trader's saved brokerage plan, read once."""
     from decimal import Decimal
 
     from sandbox.charge_manager import brokerage_plan
     from sandbox.charges import compute_charges
 
-    segment = "equity_intraday"
+    segment = "equity_delivery" if kind == "swing" else "equity_intraday"
     _enabled, flat, percent = brokerage_plan(segment)
 
     def charge_for(action: str, value: float) -> float:

@@ -148,26 +148,25 @@ function EntryPart({ settings, config, onChange }: PartProps) {
       confirmations: entry.confirmations.map((old, index) => (index === at ? next : old)),
     })
   const values = entry as unknown as Values
-  const general = (id: string): ReactNode => {
-    const setting = settings.entry.find((item) => item.id === id)
-    return setting ? (
-      <SettingField
-        setting={setting}
-        value={values[id]}
-        of="Entry"
-        onChange={(value) => setEntry({ [id]: value })}
-      />
-    ) : null
-  }
+  /** These settings of the entry, without those this kind of setup does not have. */
+  const general = (...ids: string[]): ReactNode => (
+    <SettingFields
+      fields={settings.entry.filter((item) => ids.includes(item.id))}
+      values={values}
+      of="Entry"
+      onChange={(next) => setEntry(next as Partial<SetupConfig['entry']>)}
+    />
+  )
+  const has = (id: string) => settings.entry.some((item) => item.id === id)
   const addable = settings.rules.find(
     (rule) => !entry.confirmations.some((used) => used.rule === rule.id)
   )
   return (
     <ul>
       <Row title="Candles and direction" detail="Signals are read when a candle closes.">
-        {general('candle')}
-        {general('direction')}
+        {general('candle', 'direction')}
       </Row>
+      {has('stocks') ? <Row title="Which stocks">{general('stocks', 'symbols')}</Row> : null}
       <Row title="Start a trade when" detail={detailOf(settings.rules, entry.trigger.rule)}>
         <RuleFields
           rules={triggers}
@@ -232,8 +231,13 @@ function EntryPart({ settings, config, onChange }: PartProps) {
         {general('needed')}
       </Row>
       <Row title="Do not enter when">
-        {general('most_run_pct')}
-        {general('with_nifty')}
+        {general('most_run_pct', 'most_late_pct', 'spread_pct', 'with_nifty')}
+      </Row>
+      <Row
+        title="Order"
+        detail="A limit order waits for its price, so it can miss a fast trade. A market order takes the price it gets."
+      >
+        {general('order', 'limit_pct', 'cancel_minutes')}
       </Row>
     </ul>
   )
@@ -405,15 +409,18 @@ const PARTS = [
   { value: 'limits', label: 'Daily limits' },
   { value: 'times', label: 'Times' },
 ]
+const OPTION_PARTS = [PARTS[0], { value: 'option', label: 'Option' }, ...PARTS.slice(1)]
 
-/** Every setting of a setup, in five parts. */
+/** Every setting of a setup, one part at a time. */
 export function SetupForm(props: PartProps) {
   const { settings, config, onChange } = props
+  const parts = settings.option ? OPTION_PARTS : PARTS
+  const lots = settings.option !== null
   return (
     <Tabs defaultValue="entry" className="gap-0">
       <div className={cn('overflow-x-auto pt-1', INSET)}>
         <TabsList className="border-b-0">
-          {PARTS.map((part) => (
+          {parts.map((part) => (
             <TabsTrigger key={part.value} value={part.value}>
               {part.label}
             </TabsTrigger>
@@ -424,13 +431,28 @@ export function SetupForm(props: PartProps) {
         <TabsContent value="entry">
           <EntryPart {...props} />
         </TabsContent>
+        {settings.option ? (
+          <TabsContent value="option">
+            <PlainPart
+              title="Which option"
+              detail="Signals are read from the index. A buy signal buys a call and a sell signal buys a put, so the most a trade can lose is what it cost."
+              fields={settings.option}
+              values={config.option ?? {}}
+              onChange={(option) => onChange({ ...config, option })}
+            />
+          </TabsContent>
+        ) : null}
         <TabsContent value="exit">
           <ExitPart {...props} />
         </TabsContent>
         <TabsContent value="quantity">
           <PlainPart
             title="Quantity"
-            detail="With the most you accept to lose, a wider stop loss buys fewer shares. Never more than the money in one stock allows."
+            detail={
+              lots
+                ? 'Options are bought in whole lots.'
+                : 'With the most you accept to lose, a wider stop loss buys fewer shares. Never more than the money in one stock allows.'
+            }
             fields={settings.quantity}
             values={config.quantity}
             onChange={(quantity) => onChange({ ...config, quantity })}
@@ -442,7 +464,11 @@ export function SetupForm(props: PartProps) {
         <TabsContent value="times">
           <PlainPart
             title="Times"
-            detail="Every intraday trade is closed by the last one."
+            detail={
+              settings.times.some((setting) => setting.id === 'square_off')
+                ? 'Every trade is closed by the last one.'
+                : 'Signals are read once a day, from the last finished day.'
+            }
             fields={settings.times}
             values={config.times}
             onChange={(times) => onChange({ ...config, times })}

@@ -1,0 +1,269 @@
+"""Turns a signal into an order, if every check allows it."""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from copy import deepcopy
+from dataclasses import dataclass
+from datetime import timedelta
+from typing import Any
+
+from database import trade_desk_db as store
+from services.risk import Side
+from services.risk.day_limits import trade_opened, why_not_open
+from services.trade_desk import book, contracts, market, orders
+from services.trade_desk.closing import never_opened
+from services.trade_desk.context import Context, account_of, direction
+from services.trade_desk.market import Instrument, Price
+from services.trade_desk.orders import Order
+from services.trade_setups import manage, simulate
+from services.trade_setups.manage import Levels, NoTrade, Trade
+from utils.logging import get_logger
+
+logger = get_logger(__name__)
+
+
+@dataclass(frozen=True, slots=True)
+class Want:
+    """A trade a setup would like to open."""
+
+    run_id: int
+    instrument: Instrument
+    side: Side
+    price: float
+    until: Any
+    levels: Levels
+
+
+class Skip(Exception):
+    """Why a signal was not traded; the message is written for the trader."""
+
+
+NOT_OPENED = {
+    "loss": "the day's loss limit was reached.",
+    "profit": "the day's profit target was reached.",
+    "lock": "the day's profit is locked.",
+    "stops": "the day's limit of stop losses was reached.",
+    "losses_in_row": "too many trades in a row lost.",
+    "trades": "the day's limit of trades was reached.",
+    "week": "the week's loss limit was reached.",
+    "total": "the loss limit for all setups was reached.",
+    "open": "the most trades you allow are already open.",
+    "per_stock": "it was traded as often as you allow today.",
+    "wait": "it is too soon after a stop loss.",
+    "paused": "trading is paused after losses in a row.",
+    "no_stop": "its stop loss would not be on the losing side of the price.",
+    "too_small": "your settings allow less than one share or lot.",
+}
+
+
+@dataclass(frozen=True, slots=True)
+class _Buying:
+    """What will be traded, and the price its stop loss is judged on."""
+
+    instrument: Instrument
+    price: Price
+    action: str
+    #: The side and price the trade is managed by.
+    side: Side
+    judged: float
+    lot: int = 1
+
+
+def _allowed_now(ctx: Context, want: Want, setup: Mapping[str, Any]) -> None:
+    run = ctx.runs[want.run_id]
+    if ctx.at > want.until:
+        raise Skip("the signal is too old.")
+    if run["kind"] != "swing" and not simulate.may_enter_at(setup["times"], ctx.minute):
+        raise Skip("it is outside your times for new trades.")
+    if any(
+        (row["signal_symbol"], row["signal_exchange"]) == want.instrument
+        for row in ctx.of_run(want.run_id)
+    ):
+        raise Skip("this setup already has a trade in it.")
+    clock = book.clock(run["kind"], ctx.now)
+    refusal = why_not_open(ctx.day(want.run_id), ctx.limits(want.run_id), want.instrument[0], clock)
+    if refusal is not None:
+        raise Skip(NOT_OPENED[refusal.value])
+
+
+def _spread_allows(entry: Mapping[str, Any], price: Price) -> None:
+    if not entry["spread_pct"]:
+        return
+    if price.spread_pct is None:
+        raise Skip("your broker sent no buyer and seller prices to check.")
+    if price.spread_pct > entry["spread_pct"]:
+        raise Skip(f"buyers and sellers are {price.spread_pct:.2f}% apart.")
+
+
+def _choose(ctx: Context, want: Want, setup: Mapping[str, Any]) -> _Buying:
+    """What to buy or sell for a signal, at its live price."""
+    seen = ctx.prices.get(want.instrument)
+    if seen is None:
+        raise Skip("there is no live price for it.")
+    signal = simulate.Signal(want.side, want.price, 0)
+    if simulate.ran_past(setup["entry"], signal, seen.last):
+        raise Skip("the price had already run too far.")
+    if ctx.runs[want.run_id]["kind"] != "option":
+        return _Buying(want.instrument, seen, want.side.value, want.side, seen.last)
+    try:
+        chosen = contracts.pick(setup["option"], want.side, seen.last, ctx.now, ctx.api_key)
+    except contracts.NoContract as error:
+        raise Skip(str(error)) from error
+    on_index = setup["option"]["judge_by"] == "index"
+    return _Buying(
+        (chosen.symbol, chosen.exchange),
+        chosen.price,
+        "BUY",
+        want.side if on_index else Side.BUY,
+        seen.last if on_index else chosen.price.last,
+        chosen.lot,
+    )
+
+
+def with_override(setup: Mapping[str, Any], own: Mapping[str, Any] | None) -> dict[str, Any]:
+    """The setup a trade uses, with the stock's own stop loss, target and quantity for the day."""
+    used = deepcopy(dict(setup))
+    if not own:
+        return used
+    if own.get("stop_pct") is not None:
+        used["exits"]["stop"] = {
+            **used["exits"]["stop"],
+            "type": "percent",
+            "value": own["stop_pct"],
+        }
+    if own.get("target_pct") is not None:
+        used["exits"]["target"] = {
+            **used["exits"]["target"],
+            "on": True,
+            "type": "percent",
+            "value": own["target_pct"],
+        }
+    if own.get("quantity") is not None:
+        used["quantity"] = {**used["quantity"], "method": "fixed", "shares": own["quantity"]}
+    return used
+
+
+def _free_money(ctx: Context, want: Want, setup: Mapping[str, Any]) -> float:
+    used = sum(
+        (row["entry_price"] or row["last_price"] or 0) * (row["held"] or row["quantity"])
+        for row in ctx.of_run(want.run_id)
+    )
+    return float(setup["quantity"]["capital"] - used)
+
+
+def _plan(
+    ctx: Context, want: Want, setup: Mapping[str, Any], buying: _Buying, price: float
+) -> Trade:
+    clock, free = book.clock(ctx.runs[want.run_id]["kind"], ctx.now), _free_money(ctx, want, setup)
+    symbol = want.instrument[0]
+    if "option" not in setup:
+        trade = manage.open_trade(setup, symbol, buying.side, price, clock, want.levels, free)
+    else:
+        trade = manage.open_lots(
+            setup, symbol, buying.side, buying.judged, clock, want.levels, buying.lot
+        )
+    if isinstance(trade, NoTrade):
+        raise Skip(NOT_OPENED[trade.value])
+    if "option" in setup and price * trade.quantity > free:
+        raise Skip("the lots cost more than the capital left for this setup.")
+    return trade
+
+
+def _entry_order(
+    ctx: Context, want: Want, entry: Mapping[str, Any], buying: _Buying
+) -> tuple[Order, float]:
+    """The entry order without its quantity, and the most it can pay."""
+    if entry["order"] == "market":
+        return Order("entry", buying.action, 0), buying.price.last
+    # An option's own price at the signal is not known, so its limit starts from the price now.
+    from_price = buying.price.last if buying.lot > 1 else want.price
+    side = Side.BUY if buying.action == "BUY" else Side.SELL
+    limit = simulate.limit_price(entry, simulate.Signal(side, from_price, 0))
+    step, _lot = market.contract(buying.instrument)
+    price = market.to_step(limit, step, up=buying.action == "SELL")
+    cancel_at = ctx.at + timedelta(minutes=entry["cancel_minutes"])
+    return Order("entry", buying.action, 0, "", "LIMIT", price, cancel_at=cancel_at), price
+
+
+def _not_against_another(ctx: Context, want: Want, buying: _Buying) -> None:
+    mode = ctx.runs[want.run_id]["mode"]
+    for row in ctx.trades:
+        if (row["symbol"], row["exchange"], row["mode"]) == (*buying.instrument, mode) and (
+            direction(row) != (1 if buying.action == "BUY" else -1)
+        ):
+            raise Skip("another setup holds the other side of it.")
+
+
+def _product(kind: str) -> str:
+    return "CNC" if kind == "swing" else "MIS"
+
+
+def _open(ctx: Context, want: Want) -> None:
+    run, setup = ctx.runs[want.run_id], ctx.setups[want.run_id]
+    _allowed_now(ctx, want, setup)
+    own = store.get_overrides(ctx.user_id, ctx.at.date()).get(want.instrument[0])
+    setup = with_override(setup, own if run["kind"] != "option" else None)
+    buying = _choose(ctx, want, setup)
+    _spread_allows(setup["entry"], buying.price)
+    _not_against_another(ctx, want, buying)
+    blank, price = _entry_order(ctx, want, setup["entry"], buying)
+    trade = _plan(ctx, want, setup, buying, price)
+    state = book.state_to_dict(trade_opened(ctx.day(want.run_id), want.instrument[0]))
+    values = {
+        "run_id": run["id"],
+        "user_id": ctx.user_id,
+        "mode": run["mode"],
+        "symbol": buying.instrument[0],
+        "exchange": buying.instrument[1],
+        "product": _product(run["kind"]),
+        "action": buying.action,
+        "signal_symbol": want.instrument[0],
+        "signal_exchange": want.instrument[1],
+        "side": want.side.value,
+        "config": setup,
+        "status": "opening",
+        "quantity": trade.quantity,
+        "held": 0,
+        "last_price": buying.price.last,
+        "state": book.trade_to_dict(trade, want.levels),
+        "created_at": ctx.at,
+    }
+    trade_id = store.add_trade(values, state)
+    run["state"] = state
+    row = store.get_trade(ctx.user_id, trade_id)
+    if row is None:
+        raise RuntimeError(f"Trade {trade_id} was not saved")
+    ctx.trades.append(row)
+    order = Order(
+        blank.kind,
+        blank.action,
+        trade.quantity,
+        blank.reason,
+        blank.pricetype,
+        blank.price,
+        cancel_at=blank.cancel_at,
+    )
+    sent = orders.send(row, order, account_of(run, ctx.api_key), ctx.at)
+    if sent.unknown:
+        ctx.change(row, status="check")
+        ctx.alert_once(
+            row,
+            f"Your broker did not answer the order for {row['symbol']}. OpenAlgo is checking "
+            "whether it went through. Check your broker's positions too.",
+        )
+    elif not sent.ok:
+        never_opened(ctx, row, sent.problem)
+        ctx.alert(run["id"], f"The order for {row['symbol']} was refused: {sent.problem}")
+
+
+def take(ctx: Context, want: Want) -> None:
+    """Open the trade a signal asks for, or say why not."""
+    run = ctx.runs.get(want.run_id)
+    if run is None or run["status"] != "on" or want.run_id not in ctx.setups:
+        return
+    try:
+        _open(ctx, want)
+    except Skip as skip:
+        side = "Buy" if want.side is Side.BUY else "Sell"
+        ctx.say(run["id"], f"{side} signal in {want.instrument[0]} not traded: {skip}")

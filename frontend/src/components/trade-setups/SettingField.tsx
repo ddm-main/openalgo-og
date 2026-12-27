@@ -99,6 +99,15 @@ export function SettingField({
           value={String(value)}
           onChange={(event) => onChange(event.target.value)}
         />
+      ) : setting.kind === 'symbols' ? (
+        <Input
+          aria-label={name}
+          placeholder="RELIANCE, SBIN"
+          className={cn(FIELD, 'w-80 max-w-full')}
+          disabled={disabled}
+          value={String(value)}
+          onChange={(event) => onChange(event.target.value)}
+        />
       ) : (
         <NumberInput
           setting={setting}

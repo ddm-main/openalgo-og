@@ -1,11 +1,12 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { FlaskConical } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router'
 import {
   type PastTest,
   type SavedSetup,
-  SETUPS_KEY,
+  type SetupKind,
+  setupsKey,
   TESTS_KEY,
   type TestList,
   tradeSetupsApi,
@@ -23,6 +24,7 @@ import { PageHeader } from '@/components/ui/page-header'
 import { Progress } from '@/components/ui/progress'
 import { Segmented } from '@/components/ui/segmented'
 import { INSET, MICRO, RULE_LINE } from '@/lib/classes'
+import { wordsOf } from '@/lib/errorWords'
 import { cn } from '@/lib/utils'
 import { showToast } from '@/utils/toast'
 
@@ -44,9 +46,6 @@ const STATUS: Record<PastTest['status'], string> = {
   stopped: 'Stopped',
 }
 
-const wordsOf = (error: unknown, fallback: string) =>
-  error instanceof Error && error.message ? error.message : fallback
-
 function nameOf(test: PastTest): string {
   const names = test.request.setups.map((setup) => setup.name).join(', ')
   return `${when.format(new Date(test.started_at))}: ${names}, ${test.request.days} days (${STATUS[test.status]})`
@@ -55,29 +54,34 @@ function nameOf(test: PastTest): string {
 const numberFrom = (text: string): number => (text.trim() === '' ? Number.NaN : Number(text))
 
 function NewTest({
+  kind,
   setups,
   limits,
   running,
+  onKind,
   onStarted,
 }: {
+  kind: SetupKind
   setups: SavedSetup[]
   limits: TestList
   running: boolean
+  onKind: (kind: SetupKind) => void
   onStarted: (id: number) => void
 }) {
   const queryClient = useQueryClient()
   const [chosen, setChosen] = useState<number[]>(() =>
     setups.slice(0, limits.most_setups).map((setup) => setup.id)
   )
-  const [days, setDays] = useState('10')
-  const [source, setSource] = useState('filters')
+  const [days, setDays] = useState(kind === 'swing' ? '250' : '10')
+  const [source, setSource] = useState('own')
+  const mostDays = kind === 'swing' ? limits.most_swing_days : limits.most_days
   const [symbols, setSymbols] = useState('')
   const [worse, setWorse] = useState('0.05')
 
   const start = useMutation({
     mutationFn: async () => {
-      const names = source === 'filters' ? [] : symbols.split(/[\s,]+/).filter(Boolean)
-      if (source !== 'filters' && names.length === 0) throw new Error('Type at least one stock.')
+      const names = source === 'own' ? [] : symbols.split(/[\s,]+/).filter(Boolean)
+      if (source !== 'own' && names.length === 0) throw new Error('Type at least one stock.')
       return tradeSetupsApi.startTest({
         setup_ids: chosen.filter((id) => setups.some((setup) => setup.id === id)),
         days: numberFrom(days),
@@ -108,6 +112,18 @@ function NewTest({
       }
     >
       <div className={cn('flex flex-wrap items-start gap-x-8 gap-y-4 py-3', INSET)}>
+        <div className="flex flex-col gap-1">
+          <span className={MICRO}>Kind of setup</span>
+          <Segmented
+            aria-label="Kind of setup"
+            value={kind}
+            options={[
+              { value: 'stock', label: 'Intraday' },
+              { value: 'swing', label: 'Swing' },
+            ]}
+            onValueChange={(value) => onKind(value === 'swing' ? 'swing' : 'stock')}
+          />
+        </div>
         <fieldset className="flex flex-col gap-2">
           <legend className={cn(MICRO, 'mb-1')}>Setups (up to {limits.most_setups})</legend>
           {setups.map((setup) => {
@@ -127,11 +143,11 @@ function NewTest({
           })}
         </fieldset>
         <label className="flex flex-col gap-1">
-          <span className={MICRO}>Trading days (up to {limits.most_days})</span>
+          <span className={MICRO}>Trading days (up to {mostDays})</span>
           <Input
             type="number"
             min={1}
-            max={limits.most_days}
+            max={mostDays}
             className={cn(FIELD, 'w-32 font-mono')}
             value={days}
             onChange={(event) => setDays(event.target.value)}
@@ -143,7 +159,7 @@ function NewTest({
             aria-label="Stocks"
             value={source}
             options={[
-              { value: 'filters', label: "Each day's list from my filters" },
+              { value: 'own', label: "Each setup's own stocks" },
               { value: 'chosen', label: 'Stocks I choose' },
             ]}
             onValueChange={setSource}
@@ -281,7 +297,13 @@ function FinishedTest({ test }: { test: PastTest }) {
 
 export default function PastTests() {
   const [chosenId, setChosenId] = useState<number | null>(null)
-  const setups = useQuery({ queryKey: SETUPS_KEY, queryFn: tradeSetupsApi.setups })
+  const [kind, setKind] = useState<SetupKind>('stock')
+  const setups = useQuery({
+    queryKey: setupsKey(kind),
+    queryFn: () => tradeSetupsApi.setups(kind),
+    // The page stays as it is while the other kind loads.
+    placeholderData: keepPreviousData,
+  })
   const tests = useQuery({
     queryKey: TESTS_KEY,
     queryFn: tradeSetupsApi.tests,
@@ -333,6 +355,10 @@ export default function PastTests() {
         </Button>
       </div>
       <NewTest
+        // The other kind starts a form of its own, once its setups are here.
+        key={setups.data.setups[0].id}
+        kind={kind}
+        onKind={setKind}
         setups={setups.data.setups}
         limits={tests.data}
         running={running !== undefined}

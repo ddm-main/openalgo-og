@@ -99,6 +99,7 @@ const PythonStrategyGuide = lazy(() => import('@/pages/python-strategy/PythonStr
 const StockTrading = lazy(() => import('@/pages/stock-trading/StockTrading'))
 const TradeSetups = lazy(() => import('@/pages/stock-trading/TradeSetups'))
 const PastTests = lazy(() => import('@/pages/stock-trading/PastTests'))
+const RunSetups = lazy(() => import('@/pages/stock-trading/RunSetups'))
 const StrategyList = lazy(() => import('@/pages/strategy/List'))
 const StrategyWizard = lazy(() => import('@/pages/strategy/Wizard'))
 const StrategyDetail = lazy(() => import('@/pages/strategy/Detail'))
@@ -218,8 +219,23 @@ function App() {
                 <Route path="/analyzer" element={<Analyzer />} />
                 <Route path="/tools" element={<Tools />} />
                 <Route path="/stock-trading" element={<StockTrading />} />
-                <Route path="/stock-trading/setups" element={<TradeSetups />} />
+                <Route
+                  path="/stock-trading/setups"
+                  element={<TradeSetups key="stock" section="stock" />}
+                />
                 <Route path="/stock-trading/past-tests" element={<PastTests />} />
+                <Route
+                  path="/stock-trading/run"
+                  element={<RunSetups key="stock" section="stock" />}
+                />
+                <Route
+                  path="/option-trading/setups"
+                  element={<TradeSetups key="option" section="option" />}
+                />
+                <Route
+                  path="/option-trading/run"
+                  element={<RunSetups key="option" section="option" />}
+                />
                 <Route path="/scalping" element={<Scalping />} />
                 <Route path="/optionchain" element={<OptionChain />} />
                 <Route path="/ivchart" element={<IVChart />} />

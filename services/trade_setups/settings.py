@@ -24,7 +24,7 @@ class Setting:
     """One value a trader can change."""
 
     label: str
-    kind: Literal["number", "choice", "switch", "time"]
+    kind: Literal["number", "choice", "switch", "time", "symbols"]
     default: Any
     minimum: float = 0
     maximum: float = 0
@@ -77,7 +77,17 @@ CANDLES = (
     ("30m", "30 minutes"),
     ("1h", "60 minutes"),
 )
-CANDLE_MINUTES = {"1m": 1, "3m": 3, "5m": 5, "10m": 10, "15m": 15, "30m": 30, "1h": 60}
+CANDLE_MINUTES = {
+    "1m": 1,
+    "3m": 3,
+    "5m": 5,
+    "10m": 10,
+    "15m": 15,
+    "30m": 30,
+    "1h": 60,
+    # A whole trading day.
+    "1d": 375,
+}
 
 _AVERAGES = (
     ("ema", "EMA"),
@@ -223,6 +233,7 @@ RULES: dict[str, Rule] = {
 }
 
 MOST_CONFIRMATIONS = 5
+MOST_SYMBOLS = 50
 MOST_PARTIAL_EXITS = 3
 
 ENTRY: dict[str, Setting] = {
@@ -235,6 +246,39 @@ ENTRY: dict[str, Setting] = {
         "Skip a stock already up or down more than (0 means no limit)", 0, 0, 100, "%"
     ),
     "with_nifty": _switch("Buy only when NIFTY is up on the day, sell only when it is down"),
+    "order": _choice(
+        "Order",
+        "market",
+        ("market", "Market"),
+        ("limit", "Limit"),
+    ),
+    "limit_pct": _when(
+        _number("At most this far beyond the signal price", 0.1, 0, 10, "%"), "order", "limit"
+    ),
+    "cancel_minutes": _when(
+        _count("Cancel if not filled in", 2, 1, 60, "minutes"), "order", "limit"
+    ),
+    "most_late_pct": _number(
+        "Skip when the price has already run past the signal by (0 means no limit)",
+        1,
+        0,
+        100,
+        "%",
+    ),
+    "spread_pct": _number(
+        "Skip when the gap between buyers and sellers is above (0 means no limit)",
+        0.2,
+        0,
+        100,
+        "%",
+    ),
+    "stocks": _choice(
+        "Stocks",
+        "filters",
+        ("filters", "The day's list from my filters"),
+        ("chosen", "Stocks I choose"),
+    ),
+    "symbols": _when(Setting("Names", "symbols", ""), "stocks", "chosen"),
 }
 
 EXITS: dict[str, Group] = {
@@ -314,13 +358,35 @@ EXITS: dict[str, Group] = {
             "below_pct": _number("When the gain is below", 0.3, -100, 100, "%"),
         },
     ),
+    "exchange_stop": Group(
+        "Stop order at the exchange",
+        "A second stop loss that works even if OpenAlgo or the internet stops. Past tests do "
+        "not use it.",
+        {
+            "on": _switch("On", True),
+            "beyond_pct": _number("Place it beyond the stop loss by", 0.2, 0, 20, "%"),
+        },
+    ),
 }
 
 LIMITS: dict[str, Group] = {
     "loss": Group(
         "Loss for the day",
         "Always on.",
-        {"rupees": _number("Stop after losing", 1500, 1, 100_000_000, "rupees")},
+        {
+            "by": _choice("Set by", "rupees", ("rupees", "Rupees"), ("percent", "% of capital")),
+            "rupees": _when(
+                _number("Stop after losing", 1500, 1, 100_000_000, "rupees"), "by", "rupees"
+            ),
+            "percent": _when(
+                _number("Stop after losing", 1.5, 0.01, 100, "% of capital"), "by", "percent"
+            ),
+        },
+    ),
+    "week": Group(
+        "Loss for the week",
+        "No new trades until next Monday once the week has lost this much.",
+        {"on": _switch("On"), "rupees": _number("Stop after losing", 5000, 1, 1e8, "rupees")},
     ),
     "stops": Group(
         "Stop losses hit in the day",
@@ -419,6 +485,208 @@ TIMES: dict[str, Setting] = {
     "pause_from": _when(_time("From", "12:00"), "pause", True),
     "pause_to": _when(_time("To", "13:00"), "pause", True),
     "square_off": _time("Close every trade at", "15:10"),
+    **{
+        day: _switch(f"Trade on {name}", True)
+        for day, name in (
+            ("mon", "Monday"),
+            ("tue", "Tuesday"),
+            ("wed", "Wednesday"),
+            ("thu", "Thursday"),
+            ("fri", "Friday"),
+        )
+    },
+}
+
+#: Which contract an option setup buys: a call on a buy signal, a put on a sell signal.
+OPTION: dict[str, Setting] = {
+    "index": _choice(
+        "Index",
+        "NIFTY",
+        ("NIFTY", "NIFTY"),
+        ("BANKNIFTY", "BANKNIFTY"),
+        ("FINNIFTY", "FINNIFTY"),
+        ("MIDCPNIFTY", "MIDCPNIFTY"),
+        ("SENSEX", "SENSEX"),
+    ),
+    "expiry": _choice(
+        "Expiry",
+        "nearest",
+        ("nearest", "The nearest"),
+        ("next", "The one after it"),
+        ("month", "The last of the month"),
+    ),
+    "strike": _choice(
+        "Strike by",
+        "distance",
+        ("distance", "Distance from the index"),
+        ("premium", "Option price"),
+    ),
+    "steps": _when(
+        _count("Strikes out of the money (0 is at the money, below 0 is in the money)", 0, -20, 20),
+        "strike",
+        "distance",
+    ),
+    "premium": _when(_number("Nearest to", 150, 1, 100_000, "rupees"), "strike", "premium"),
+    "premium_min": _number("Lowest option price (0 means no limit)", 0, 0, 100_000, "rupees"),
+    "premium_max": _number("Highest option price (0 means no limit)", 0, 0, 100_000, "rupees"),
+    "min_volume": _count("Least contracts traded today (0 means no limit)", 0, 0, 10**9),
+    "min_oi": _count("Least open interest (0 means no limit)", 0, 0, 10**9),
+    "judge_by": _choice(
+        "Stop loss and target on", "option", ("option", "The option price"), ("index", "The index")
+    ),
+    "flip": _switch("After an opposite signal closes a trade, open one the other way"),
+    "last_entry_expiry": _time("Last entry on expiry day", "13:00"),
+}
+
+
+@dataclass(frozen=True, slots=True)
+class Form:
+    """The settings one kind of setup has."""
+
+    entry: Mapping[str, Setting]
+    exits: Mapping[str, Group]
+    limits: Mapping[str, Group]
+    quantity: Mapping[str, Setting]
+    times: Mapping[str, Setting]
+    option: Mapping[str, Setting] | None = None
+    #: Rules that need more than one candle a day.
+    without_rules: frozenset[str] = frozenset()
+
+
+def _with(group: Group, **fields: Setting) -> Group:
+    return replace(group, fields={**group.fields, **fields})
+
+
+def _without(fields: Mapping[str, Any], *names: str) -> dict[str, Any]:
+    return {name: value for name, value in fields.items() if name not in names}
+
+
+def _option_form() -> Form:
+    trail, to_entry = EXITS["trail"].fields, EXITS["to_entry"].fields
+    exits = {
+        **EXITS,
+        "stop": _with(
+            EXITS["stop"],
+            type=_choice(
+                "Set by", "percent", ("percent", "Percent"), ("points", "Points from the entry")
+            ),
+            value=replace(EXITS["stop"].fields["value"], default=20),
+        ),
+        "target": _with(
+            EXITS["target"], value=replace(EXITS["target"].fields["value"], default=40)
+        ),
+        "trail": _with(
+            EXITS["trail"],
+            type=_choice(
+                "Follow",
+                "smooth",
+                ("smooth", "The best price, smoothly"),
+                ("steps", "The best price, in steps"),
+            ),
+            start_pct=replace(trail["start_pct"], default=20),
+            distance_pct=replace(trail["distance_pct"], default=10),
+            step_pct=replace(trail["step_pct"], default=10),
+        ),
+        "to_entry": _with(EXITS["to_entry"], after_pct=replace(to_entry["after_pct"], default=20)),
+        "exchange_stop": _with(
+            EXITS["exchange_stop"],
+            beyond_pct=replace(EXITS["exchange_stop"].fields["beyond_pct"], default=5, maximum=50),
+        ),
+    }
+    limits = {
+        **LIMITS,
+        "open_loss": Group(
+            "Loss on open options",
+            "Closes every open option once together they are losing this much.",
+            {
+                "on": _switch("On"),
+                "by": _choice(
+                    "Set by", "rupees", ("rupees", "Rupees"), ("percent", "% of what they cost")
+                ),
+                "rupees": _when(
+                    _number("Close after losing", 1000, 1, 1e8, "rupees"), "by", "rupees"
+                ),
+                "percent": _when(
+                    _number("Close after losing", 25, 0.1, 100, "% of what they cost"),
+                    "by",
+                    "percent",
+                ),
+            },
+        ),
+    }
+    quantity = {
+        "capital": QUANTITY["capital"],
+        "method": _choice(
+            "Quantity from",
+            "fixed",
+            ("fixed", "A fixed number of lots"),
+            ("risk", "The most you accept to lose on a trade"),
+        ),
+        "lots": _when(_count("Lots for each trade", 1, 1, 1000, "lots"), "method", "fixed"),
+        "risk": QUANTITY["risk"],
+    }
+    entry = _without(ENTRY, "with_nifty", "stocks", "symbols")
+    entry["spread_pct"] = replace(entry["spread_pct"], default=1)
+    entry["most_late_pct"] = replace(entry["most_late_pct"], default=0.3)
+    entry["most_run_pct"] = replace(
+        entry["most_run_pct"],
+        label="Skip when the index is already up or down more than (0 means no limit)",
+    )
+    return Form(entry, exits, limits, quantity, TIMES, OPTION)
+
+
+def _swing_form() -> Form:
+    entry = {
+        **ENTRY,
+        "candle": _choice("Candle size", "1d", ("1d", "1 day")),
+        "direction": _choice("Trade", "buy", ("buy", "Buy only")),
+        "stocks": replace(ENTRY["stocks"], default="chosen"),
+    }
+    exits = {
+        **EXITS,
+        "stop": _with(
+            EXITS["stop"],
+            type=_choice(
+                "Set by",
+                "percent",
+                ("percent", "Percent"),
+                ("points", "Rupees from the entry price"),
+                ("atr", "ATR"),
+            ),
+            value=replace(EXITS["stop"].fields["value"], default=5),
+        ),
+        "target": _with(
+            EXITS["target"], value=replace(EXITS["target"].fields["value"], default=10)
+        ),
+        "trail": _with(
+            EXITS["trail"],
+            start_pct=replace(EXITS["trail"].fields["start_pct"], default=5),
+            distance_pct=replace(EXITS["trail"].fields["distance_pct"], default=3),
+            step_pct=replace(EXITS["trail"].fields["step_pct"], default=3),
+        ),
+        "time_limit": _with(
+            EXITS["time_limit"],
+            minutes=_count("After", 15, 1, 365, "days"),
+            below_pct=replace(EXITS["time_limit"].fields["below_pct"], default=2),
+        ),
+    }
+    limits = _without(LIMITS, "wait", "lock", "profit")
+    limits["losses_in_row"] = Group(
+        "Losing trades in a row",
+        "Counted over the trades closed on one day.",
+        {"on": _switch("On", True), "count": _count("Stop for the day after", 2, 1, 100)},
+    )
+    times = {"first_entry": _time("Review and enter at", "09:20")}
+    return Form(
+        entry, exits, limits, QUANTITY, times, without_rules=frozenset({"opening_range", "vwap"})
+    )
+
+
+Kind = Literal["stock", "option", "swing"]
+FORMS: dict[str, Form] = {
+    "stock": Form(ENTRY, EXITS, LIMITS, QUANTITY, TIMES),
+    "option": _option_form(),
+    "swing": _swing_form(),
 }
 
 _HHMM = re.compile(r"\A([01]\d|2[0-3]):([0-5]\d)\Z")
@@ -442,7 +710,26 @@ def _check_number(value: Any, label: str, setting: Setting) -> float:
     return value
 
 
+def split_symbols(text: str) -> list[str]:
+    """The stocks named in a checked list, each once."""
+    return list(dict.fromkeys(re.split(r"[\s,]+", text.upper().strip()))) if text.strip() else []
+
+
+def _check_symbols(value: Any, label: str) -> str:
+    if not isinstance(value, str) or len(value) > 2000:
+        raise SetupError(f"{label} needs stock names such as RELIANCE, SBIN.")
+    names = split_symbols(value)
+    wrong = [name for name in names if not re.fullmatch(r"[A-Z0-9&_-]{1,30}", name)]
+    if wrong:
+        raise SetupError(f"{label}: {wrong[0][:30]} is not a stock name.")
+    if len(names) > MOST_SYMBOLS:
+        raise SetupError(f"{label}: choose at most {MOST_SYMBOLS} stocks.")
+    return ", ".join(names)
+
+
 def _check(value: Any, label: str, setting: Setting) -> Any:
+    if setting.kind == "symbols":
+        return _check_symbols(value, label)
     if setting.kind == "number":
         return _check_number(value, label, setting)
     if setting.kind == "switch":
@@ -454,6 +741,10 @@ def _check(value: Any, label: str, setting: Setting) -> Any:
             words = ", ".join(name for _value, name in setting.choices)
             raise SetupError(f"{label} must be one of: {words}.")
         return value
+    return _check_time(value, label)
+
+
+def _check_time(value: Any, label: str) -> str:
     if not isinstance(value, str) or not _HHMM.match(value):
         raise SetupError(f"{label} needs a time such as 09:30.")
     if not _EARLIEST <= value <= _LATEST:
@@ -498,7 +789,7 @@ def _rule(raw: Any, role: str) -> dict[str, Any]:
     return {"rule": key, "values": values}
 
 
-def _confirmations(raw: Any, candle: str) -> list[dict[str, Any]]:
+def _confirmations(raw: Any, candle: str, form: Form) -> list[dict[str, Any]]:
     if not isinstance(raw, list):
         raise SetupError("The confirmations are incomplete. Reload the page.")
     if len(raw) > MOST_CONFIRMATIONS:
@@ -508,7 +799,7 @@ def _confirmations(raw: Any, candle: str) -> list[dict[str, Any]]:
         if not isinstance(item, dict) or set(item) != {"rule", "values", "candle"}:
             raise SetupError("A confirmation is incomplete. Reload the page.")
         rule = _rule({"rule": item["rule"], "values": item["values"]}, "confirmation")
-        size = _check(item["candle"], "Confirmation candle size", ENTRY["candle"])
+        size = _check(item["candle"], "Confirmation candle size", form.entry["candle"])
         if CANDLE_MINUTES[size] < CANDLE_MINUTES[candle] or (
             CANDLE_MINUTES[size] % CANDLE_MINUTES[candle]
         ):
@@ -571,16 +862,18 @@ def _check_opening_range(entry: Mapping[str, Any], opposite: Mapping[str, Any]) 
             )
 
 
-def _check_together(setup: Mapping[str, Any]) -> None:
-    """The settings that depend on another part of the setup."""
-    _check_opening_range(setup["entry"], setup["exits"]["opposite"])
-    times = setup["times"]
+def _check_times(times: Values) -> None:
     if not times["first_entry"] < times["last_entry"] < times["square_off"]:
         raise SetupError(
             "The times must run in order: first entry, last entry, then closing every trade."
         )
     if times["pause"] and times["pause_from"] >= times["pause_to"]:
         raise SetupError("The pause must end after it starts.")
+    if not any(times[day] for day in ("mon", "tue", "wed", "thu", "fri")):
+        raise SetupError("Choose at least one day to trade on.")
+
+
+def _check_exits(setup: Mapping[str, Any]) -> None:
     exits = setup["exits"]
     if exits["stop"]["type"] == "percent" and exits["stop"]["value"] >= 100:
         raise SetupError("Stop loss: the percent must be below 100.")
@@ -589,7 +882,9 @@ def _check_together(setup: Mapping[str, Any]) -> None:
         raise SetupError("A stop at the opening range needs Opening range breakout as the trigger.")
     if entry["needed"] > len(entry["confirmations"]):
         raise SetupError("More confirmations are needed than you have added.")
-    lock = setup["limits"]["lock"]
+    if entry.get("stocks") == "chosen" and not split_symbols(entry["symbols"]):
+        raise SetupError("Name at least one stock, or use the day's list from your filters.")
+    lock = setup["limits"].get("lock", {"on": False})
     if lock["on"] and lock["keep"] >= lock["reach"]:
         raise SetupError("Lock a profit: the amount to keep must be below the amount to reach.")
 
@@ -604,19 +899,50 @@ def parse_name(raw: Any) -> str:
     return name
 
 
-def parse_setup(raw: Any) -> dict[str, Any]:
-    """Check a whole setup from the page or the database.
+def _check_option(option: Values, setup: Mapping[str, Any]) -> None:
+    least, most = option["premium_min"], option["premium_max"]
+    if most and least > most:
+        raise SetupError("The lowest option price must not be above the highest.")
+    if option["flip"] and not setup["exits"]["opposite"]["on"]:
+        raise SetupError("To open a trade the other way, turn on Opposite signal under Exit.")
+    quantity = setup["quantity"]
+    by_risk = quantity["method"] == "risk"
+    if by_risk and option["judge_by"] == "index":
+        raise SetupError(
+            "Quantity from risk needs the stop loss measured on the option price, because an "
+            "index level does not say what the option loses."
+        )
+    if setup["exits"]["partial"]["on"] and not by_risk and quantity["lots"] < 2:  # noqa: PLR2004 - half of one lot cannot be sold
+        raise SetupError("Partial exit needs at least 2 lots.")
+
+
+def _refuse_rules(setup: Mapping[str, Any], form: Form) -> None:
+    entry = setup["entry"]
+    for used in (entry["trigger"], *entry["confirmations"], setup["exits"]["opposite"]):
+        if used["rule"] in form.without_rules:
+            raise SetupError(
+                f"{RULES[used['rule']].label} needs candles within the day, so a swing setup "
+                "cannot use it."
+            )
+
+
+def parse_setup(raw: Any, kind: str = "stock") -> dict[str, Any]:
+    """Check a whole setup of one kind from the page or the database.
 
     Raises:
         SetupError: Naming the setting that is wrong.
     """
-    if not isinstance(raw, dict) or set(raw) != {"entry", "exits", "limits", "quantity", "times"}:
+    form = FORMS[kind]
+    parts = {"entry", "exits", "limits", "quantity", "times"}
+    if form.option is not None:
+        parts.add("option")
+    if not isinstance(raw, dict) or set(raw) != parts:
         raise SetupError("The setup is incomplete. Reload the page.")
     entry_raw, exits_raw, limits_raw = raw["entry"], raw["exits"], raw["limits"]
     if not all(isinstance(part, dict) for part in (entry_raw, exits_raw, limits_raw)):
         raise SetupError("The setup is incomplete. Reload the page.")
     entry_rest = {k: v for k, v in entry_raw.items() if k not in ("trigger", "confirmations")}
-    entry = _values(entry_rest, ENTRY, "Entry")
+    entry = _values(entry_rest, form.entry, "Entry")
     trigger = _rule(entry_raw.get("trigger"), "trigger")
     if not RULES[trigger["rule"]].trigger:
         raise SetupError(
@@ -628,21 +954,28 @@ def parse_setup(raw: Any) -> dict[str, Any]:
         "entry": {
             **entry,
             "trigger": trigger,
-            "confirmations": _confirmations(entry_raw.get("confirmations"), entry["candle"]),
+            "confirmations": _confirmations(entry_raw.get("confirmations"), entry["candle"], form),
         },
         "exits": {
-            **_groups(exits_rest, EXITS, "exit"),
+            **_groups(exits_rest, form.exits, "exit"),
             "opposite": _opposite(exits_raw.get("opposite")),
             "partial": _partial(exits_raw.get("partial")),
         },
         "limits": {
-            **_groups(limits_rest, LIMITS, "daily limit"),
+            **_groups(limits_rest, form.limits, "daily limit"),
             "at_limit": _check(limits_raw.get("at_limit"), AT_LIMIT.label, AT_LIMIT),
         },
-        "quantity": _values(raw["quantity"], QUANTITY, "Quantity"),
-        "times": _values(raw["times"], TIMES, "Times"),
+        "quantity": _values(raw["quantity"], form.quantity, "Quantity"),
+        "times": _values(raw["times"], form.times, "Times"),
     }
-    _check_together(setup)
+    _refuse_rules(setup, form)
+    _check_opening_range(setup["entry"], setup["exits"]["opposite"])
+    if "square_off" in form.times:
+        _check_times(setup["times"])
+    _check_exits(setup)
+    if form.option is not None:
+        setup["option"] = _values(raw["option"], form.option, "Option")
+        _check_option(setup["option"], setup)
     return setup
 
 
@@ -658,17 +991,18 @@ def rule_with(key: str, **changes: Any) -> dict[str, Any]:
     return {"rule": key, "values": {**_defaults(RULES[key].fields), **changes}}
 
 
-def starting_setup(trigger: str = "opening_range") -> dict[str, Any]:
+def starting_setup(trigger: str = "opening_range", kind: str = "stock") -> dict[str, Any]:
     """A setup at its starting values: the trigger, confirmed by Supertrend."""
-    candle = ENTRY["candle"].default
-    return {
+    form = FORMS[kind]
+    candle = form.entry["candle"].default
+    setup = {
         "entry": {
-            **_defaults(ENTRY),
+            **_defaults(form.entry),
             "trigger": rule_with(trigger),
             "confirmations": [{**rule_with("supertrend"), "candle": candle}],
         },
         "exits": {
-            **{key: _defaults(group.fields) for key, group in EXITS.items()},
+            **{key: _defaults(group.fields) for key, group in form.exits.items()},
             "opposite": {"on": False, **rule_with("supertrend")},
             "partial": {
                 "on": False,
@@ -677,24 +1011,33 @@ def starting_setup(trigger: str = "opening_range") -> dict[str, Any]:
             },
         },
         "limits": {
-            **{key: _defaults(group.fields) for key, group in LIMITS.items()},
+            **{key: _defaults(group.fields) for key, group in form.limits.items()},
             "at_limit": AT_LIMIT.default,
         },
-        "quantity": _defaults(QUANTITY),
-        "times": _defaults(TIMES),
+        "quantity": _defaults(form.quantity),
+        "times": _defaults(form.times),
+    }
+    if form.option is not None:
+        setup["option"] = _defaults(form.option)
+    return setup
+
+
+def starting_setups(kind: str) -> dict[str, dict[str, Any]]:
+    """The setups a trader starts with."""
+    if kind == "swing":
+        # A setup must name its stocks; NIFTY 50's largest are there to be changed.
+        swing = starting_setup("average_cross", kind)
+        swing["entry"]["symbols"] = "HDFCBANK, ICICIBANK, INFY, RELIANCE, TCS"
+        return {"EMA 10/50 with Supertrend, daily": swing}
+    return {
+        "Opening range with Supertrend": starting_setup("opening_range", kind),
+        "EMA 10/50 with Supertrend": starting_setup("average_cross", kind),
     }
 
 
-#: The setups a trader starts with.
-STARTING_SETUPS: dict[str, dict[str, Any]] = {
-    "Opening range with Supertrend": starting_setup(),
-    "EMA 10/50 with Supertrend": starting_setup("average_cross"),
-}
-
-
-def complete(stored: Mapping[str, Any]) -> dict[str, Any]:
+def complete(stored: Mapping[str, Any], kind: str = "stock") -> dict[str, Any]:
     """A stored setup with any setting added since it was saved, at its starting value."""
-    start = starting_setup()
+    start = starting_setup("average_cross", kind)
     whole: dict[str, Any] = {}
     for part, defaults in start.items():
         given = stored.get(part)
@@ -703,7 +1046,7 @@ def complete(stored: Mapping[str, Any]) -> dict[str, Any]:
             return dict(stored)
         whole[part] = {**defaults, **given}
         for name, inner in given.items():
-            if name in EXITS or name in LIMITS:
+            if part in ("exits", "limits") and isinstance(inner, dict) and name in defaults:
                 whole[part][name] = {**defaults[name], **inner}
     return whole
 
@@ -746,10 +1089,11 @@ def _describe_groups(groups: Mapping[str, Group]) -> list[dict[str, Any]]:
     ]
 
 
-def describe() -> dict[str, Any]:
-    """Every setting, in the order the page shows them."""
+def describe(kind: str = "stock") -> dict[str, Any]:
+    """Every setting of one kind of setup, in the order the page shows them."""
+    form = FORMS[kind]
     return {
-        "entry": _describe(ENTRY),
+        "entry": _describe(form.entry),
         "rules": [
             {
                 "id": key,
@@ -759,13 +1103,15 @@ def describe() -> dict[str, Any]:
                 "fields": _describe(rule.fields),
             }
             for key, rule in RULES.items()
+            if key not in form.without_rules
         ],
-        "exits": _describe_groups(EXITS),
+        "exits": _describe_groups(form.exits),
         "partial": _describe(_PARTIAL_FIELDS),
-        "limits": _describe_groups(LIMITS),
+        "limits": _describe_groups(form.limits),
         "at_limit": _describe({"at_limit": AT_LIMIT})[0],
-        "quantity": _describe(QUANTITY),
-        "times": _describe(TIMES),
+        "quantity": _describe(form.quantity),
+        "times": _describe(form.times),
+        "option": None if form.option is None else _describe(form.option),
         "most_confirmations": MOST_CONFIRMATIONS,
         "most_partial_exits": MOST_PARTIAL_EXITS,
     }

@@ -69,9 +69,103 @@ def protected(price: float, kind: str, action: str, tick: float) -> float:
     return float(nearest[0])
 
 
+#: A trade setup's share orders, worked out by hand. Capital is 1,00,000 with at most
+#: 20% in one stock, so one trade never costs more than 20,000.
+SETUP_SHARES = [
+    # 500 at risk over 5 a share is 100 shares, and 20,000 buys 200.
+    {"by": {"method": "risk", "risk": 500}, "price": 100, "stop": 95, "free": 1e5, "expected": 100},
+    # 500 over 2 is 250 shares, cut to the 200 that 20,000 buys.
+    {"by": {"method": "risk", "risk": 500}, "price": 100, "stop": 98, "free": 1e5, "expected": 200},
+    # The same for a sell, whose stop is above.
+    {
+        "by": {"method": "risk", "risk": 500},
+        "price": 100,
+        "stop": 105,
+        "free": 1e5,
+        "expected": 100,
+    },
+    # 20,000 at 333 is 60.06 shares.
+    {
+        "by": {"method": "money", "money": 20000},
+        "price": 333,
+        "stop": 330,
+        "free": 1e5,
+        "expected": 60,
+    },
+    {
+        "by": {"method": "fixed", "shares": 30},
+        "price": 100,
+        "stop": 99,
+        "free": 1e5,
+        "expected": 30,
+    },
+    # Only 5,000 of the capital is not in other trades.
+    {
+        "by": {"method": "fixed", "shares": 100},
+        "price": 100,
+        "stop": 99,
+        "free": 5000,
+        "expected": 50,
+    },
+    {
+        "by": {"method": "fixed", "shares": 1},
+        "price": 100,
+        "stop": 99,
+        "free": 99.99,
+        "expected": 0,
+    },
+]
+
+#: Whole lots of 75 for an option bought at 150 with a stop at 120, so a lot can lose 2,250.
+SETUP_LOTS = [
+    {"by": {"method": "risk", "risk": 4500}, "expected": 150},
+    {"by": {"method": "risk", "risk": 4499}, "expected": 75},
+    {"by": {"method": "risk", "risk": 2249}, "expected": 0},
+    {"by": {"method": "fixed", "lots": 3}, "expected": 225},
+]
+
+#: Where a trade's stop loss and target go. ATR is 1.5 where it is used.
+SETUP_LEVELS = [
+    {
+        "side": "BUY",
+        "price": 200,
+        "stop": ["percent", 1],
+        "target": ["multiple", 2],
+        "expected": [198, 204],
+    },
+    {
+        "side": "SELL",
+        "price": 200,
+        "stop": ["percent", 1],
+        "target": ["multiple", 2],
+        "expected": [202, 196],
+    },
+    {
+        "side": "BUY",
+        "price": 500,
+        "stop": ["points", 7.5],
+        "target": ["percent", 3],
+        "expected": [492.5, 515],
+    },
+    {
+        "side": "SELL",
+        "price": 100,
+        "stop": ["atr", 2],
+        "target": ["points", 4],
+        "expected": [103, 96],
+    },
+]
+
+#: The worst price a limit order accepts, this many percent past the signal's price.
+SETUP_LIMITS = [
+    {"side": "BUY", "price": 100, "percent": 0.1, "expected": 100.1},
+    {"side": "SELL", "price": 2450, "percent": 0.2, "expected": 2445.1},
+]
+
+
 def table() -> dict[str, Any]:
     return {
-        "about": "Prices with the tick multiples nearest to them (two at an exact tie), and market orders with the protected limit the published slabs give. Written by python -m evals.math.vectors.",
+        "about": "Prices with the tick multiples nearest to them (two at an exact tie), and market orders with the protected limit the published slabs give, and a trade setup's quantity, stop loss, target and limit price. Written by python -m evals.math.vectors.",
         "tick_rounding": [
             {
                 "price": price,
@@ -90,4 +184,8 @@ def table() -> dict[str, Any]:
             }
             for ltp, kind, action, tick in PROTECTED_ROWS
         ],
+        "setup_shares": SETUP_SHARES,
+        "setup_lots": SETUP_LOTS,
+        "setup_levels": SETUP_LEVELS,
+        "setup_limits": SETUP_LIMITS,
     }

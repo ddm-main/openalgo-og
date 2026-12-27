@@ -1,0 +1,172 @@
+// Setups that are running, their trades, and what the trader asks of them.
+//
+// A request is written down by the server and acted on within a few seconds,
+// so the page reads the desk again rather than assuming a trade has closed.
+
+import { webClient } from './client'
+import type { SetupKind } from './trade-setups'
+
+const BASE = '/trade-desk/api'
+
+export const DESK_KEY = ['trade-desk'] as const
+export const deskKey = (kinds: SetupKind[]) => [...DESK_KEY, 'desk', ...kinds] as const
+export const REVIEW_KEY = [...DESK_KEY, 'review'] as const
+
+export type TradeMode = 'sandbox' | 'live'
+
+export interface DeskRun {
+  id: number
+  kind: SetupKind
+  setup_id: number
+  name: string
+  mode: TradeMode
+  status: string
+  note: string
+  started_at: string
+  /** Today's money after charges, open trades included. */
+  money: number
+  trades: number
+  stops: number
+  /** Why no more trades open today, or null. */
+  ended: string | null
+}
+
+export interface DeskTrade {
+  id: number
+  run_id: number
+  mode: TradeMode
+  symbol: string
+  exchange: string
+  action: 'BUY' | 'SELL'
+  /** What the stop loss and target are read on: the traded symbol, or its index. */
+  judged_on: string
+  status: string
+  quantity: number
+  held: number
+  entry_price: number | null
+  last_price: number | null
+  stop: number | null
+  target: number | null
+  money: number
+  charges: number
+  exit_reason: string | null
+  note: string
+  closing: boolean
+  opened_at: string | null
+  closed_at: string | null
+}
+
+export interface DeskEvent {
+  id: number
+  at: string
+  tone: string
+  text: string
+}
+
+export interface DeskSettings {
+  total_on: boolean
+  total_loss: number
+  review_on: boolean
+  review_exit: boolean
+  live_on: boolean
+}
+
+export interface StockValues {
+  symbol: string
+  stop_pct: number | null
+  target_pct: number | null
+  quantity: number | null
+}
+
+export interface Desk {
+  setups: { id: number; name: string; kind: SetupKind }[]
+  runs: DeskRun[]
+  open: DeskTrade[]
+  closed: DeskTrade[]
+  events: DeskEvent[]
+  settings: DeskSettings
+  overrides: StockValues[]
+}
+
+export interface ReadyCheck {
+  label: string
+  ok: boolean
+  words: string
+  /** False when the setup may start without it. */
+  needed: boolean
+}
+
+export interface ReviewRow {
+  mode: TradeMode
+  symbol: string
+  exchange: string
+  product: string
+  quantity: number
+  average: number | null
+  price: number | null
+  advice: 'exit' | 'keep' | 'unknown'
+  reason: string
+  trade_id: number | null
+}
+
+export interface Review {
+  at: string
+  rows: ReviewRow[]
+  /** Modes whose positions could not be read. */
+  unread: TradeMode[]
+}
+
+interface Envelope<T> {
+  data: T
+}
+
+export const tradeDeskApi = {
+  desk: async (kinds: SetupKind[]): Promise<Desk> =>
+    (await webClient.get<Envelope<Desk>>(`${BASE}/desk?kinds=${kinds.join(',')}`)).data.data,
+
+  check: async (
+    setup_id: number,
+    mode: TradeMode
+  ): Promise<{ ready: boolean; checks: ReadyCheck[] }> =>
+    (
+      await webClient.post<Envelope<{ ready: boolean; checks: ReadyCheck[] }>>(`${BASE}/checks`, {
+        setup_id,
+        mode,
+      })
+    ).data.data,
+
+  start: async (setup_id: number, mode: TradeMode): Promise<void> => {
+    await webClient.post(`${BASE}/runs`, { setup_id, mode })
+  },
+
+  stop: async (runId: number): Promise<void> => {
+    await webClient.post(`${BASE}/runs/${runId}/stop`)
+  },
+
+  close: async (tradeId: number): Promise<void> => {
+    await webClient.post(`${BASE}/trades/${tradeId}/close`)
+  },
+
+  levels: async (tradeId: number, stop: number | null, target: number | null): Promise<void> => {
+    await webClient.post(`${BASE}/trades/${tradeId}/levels`, { stop, target })
+  },
+
+  answer: async (tradeId: number, held: boolean): Promise<void> => {
+    await webClient.post(`${BASE}/trades/${tradeId}/answer`, { held })
+  },
+
+  saveSettings: async (settings: DeskSettings): Promise<void> => {
+    await webClient.put(`${BASE}/settings`, settings)
+  },
+
+  saveStock: async (values: StockValues): Promise<void> => {
+    await webClient.put(`${BASE}/overrides`, values)
+  },
+
+  review: async (): Promise<Review | null> =>
+    (await webClient.get<Envelope<Review | null>>(`${BASE}/review`)).data.data,
+
+  startReview: async (): Promise<void> => {
+    await webClient.post(`${BASE}/review`)
+  },
+}

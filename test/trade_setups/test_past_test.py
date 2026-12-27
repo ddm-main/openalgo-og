@@ -8,17 +8,17 @@ import pytest
 from flask import Flask
 
 from blueprints.trade_setups import trade_setups_bp
-from database import stock_filter_db, trade_setups_db
+from database import stock_filter_db, trade_desk_db, trade_setups_db
 from services import history_service
 from services.stock_filter import filters, scan
 from services.stock_filter.clock import IST
 from services.trade_setups import past_candles, past_test, results
 from services.trade_setups.settings import (
-    STARTING_SETUPS,
     SetupError,
     complete,
     parse_setup,
     starting_setup,
+    starting_setups,
 )
 from utils.trading_calendar import prev_trading_day
 
@@ -29,13 +29,13 @@ STAMP = datetime(2026, 12, 25, 12)
 
 @pytest.fixture(autouse=True)
 def empty_tables():
-    for module in (stock_filter_db, trade_setups_db):
+    for module in (stock_filter_db, trade_setups_db, trade_desk_db):
         module.Base.metadata.create_all(module.engine)
         for table in reversed(module.Base.metadata.sorted_tables):
             module.db_session.execute(table.delete())
         module.db_session.commit()
     yield
-    for module in (stock_filter_db, trade_setups_db):
+    for module in (stock_filter_db, trade_setups_db, trade_desk_db):
         module.db_session.remove()
 
 
@@ -352,7 +352,7 @@ BASE = "/trade-setups/api"
 
 def test_the_starting_setups_are_there_the_first_time(client):
     data = client.get(f"{BASE}/setups").get_json()["data"]
-    assert [setup["name"] for setup in data["setups"]] == list(STARTING_SETUPS)
+    assert [setup["name"] for setup in data["setups"]] == list(starting_setups("stock"))
     assert len(client.get(f"{BASE}/setups").get_json()["data"]["setups"]) == 2
     assert len(data["settings"]["rules"]) == 15
 
@@ -499,3 +499,117 @@ def test_stopping_a_test_ends_its_downloads(broker, monkeypatch):
     monkeypatch.setattr(history_service, "get_history", stop_during_the_first)
     past_test.run(test_id, "me", request)
     assert [symbol for symbol, *_rest in broker.asked] == ["AAA"]
+
+
+# --- Limit orders, late prices, swing ------------------------------------------
+
+
+def walk_of(setup, prices, kind="stock", minutes=5):
+    """A setup walked over candles that each open and close at one price."""
+    from services.trade_setups import simulate
+
+    day = LAST
+    if kind == "stock":
+        rows = day_rows(day, prices)
+    else:
+        days = [day - timedelta(days=back) for back in range(len(prices))][::-1]
+        rows = [day_rows(each, [price])[0] for each, price in zip(days, prices, strict=True)]
+    candles = past_candles.clean(rows, minutes)
+    prepared = simulate.prepare(setup, candles)
+    blank = np.zeros(len(candles), dtype=bool)
+    return simulate, prepared, blank
+
+
+def run_walk(setup, prices, signal_at, kind="stock", minutes=5):
+    import dataclasses
+
+    simulate, prepared, blank = walk_of(setup, prices, kind, minutes)
+    buy = blank.copy()
+    buy[signal_at] = True
+    prepared = dataclasses.replace(
+        prepared,
+        buy=buy,
+        sell=blank,
+        against_buy=blank,
+        last_close=np.full(len(blank), prices[0]),
+    )
+    walk = simulate.Walk(setup, {"AAA": prepared}, lambda _action, _value: 0.0, 0)
+    for number in sorted(set(prepared.candles.day.tolist())):
+        walk.day(int(number), [simulate.Watched("AAA", "both", 0)])
+    return walk
+
+
+def simple_setup(kind="stock"):
+    setup = starting_setup("average_cross", kind)
+    setup["exits"]["stop"].update(type="percent", value=5)
+    setup["exits"]["target"].update(on=False)
+    setup["exits"]["trail"]["on"] = False
+    setup["exits"]["opposite"]["on"] = False
+    setup["quantity"].update(method="fixed", shares=1)
+    return setup
+
+
+def test_a_limit_order_fills_only_when_its_price_is_met():
+    setup = simple_setup()
+    setup["entry"].update(order="limit", limit_pct=0.1, cancel_minutes=10, most_run_pct=0)
+    filled = run_walk(setup, [100, 100, 100, 101, 100.05, 100, 100], 2)
+    assert [trade["entry_price"] for trade in filled.trades] == [100.05]
+    missed = run_walk(setup, [100, 100, 100, 101, 101, 101, 101], 2)
+    assert missed.trades == []
+    assert missed.missed["not_filled"] == 1
+
+
+def test_a_market_order_skips_a_price_that_ran_away():
+    setup = simple_setup()
+    setup["entry"].update(most_late_pct=1, most_run_pct=0)
+    assert run_walk(setup, [100, 100, 100, 101.1, 101], 2).missed["ran_away"] == 1
+    assert len(run_walk(setup, [100, 100, 100, 100.9, 101], 2).trades) == 1
+
+
+def test_a_swing_test_carries_a_trade_over_days_until_its_stop():
+    setup = simple_setup("swing")
+    setup["entry"].update(most_run_pct=0)
+    walk = run_walk(setup, [100, 100, 101, 102, 94, 94], 1, "swing", past_candles.WHOLE_DAY)
+    (trade,) = walk.trades
+    assert trade["entry_price"] == 101
+    assert [each["reason"] for each in trade["exits"]] == ["stop"]
+    entry_day = datetime.fromtimestamp(trade["entry_time"], IST).date()
+    exit_day = datetime.fromtimestamp(trade["exits"][0]["time"], IST).date()
+    assert (exit_day - entry_day).days == 2
+
+
+def test_a_swing_trade_still_open_is_valued_at_the_end():
+    setup = simple_setup("swing")
+    setup["entry"].update(most_run_pct=0)
+    walk = run_walk(setup, [100, 100, 101, 102], 1, "swing", past_candles.WHOLE_DAY)
+    assert walk.trades == []
+    walk.finish((LAST - date(1970, 1, 1)).days)
+    assert walk.trades[0]["exits"][0]["reason"] == "test_end"
+    assert walk.trades[0]["gross"] == 1
+
+
+def test_the_weeks_loss_stops_the_rest_of_the_week_in_a_test():
+    from services.risk.day_limits import DayEnd, DayLimits, DayState, judge_money
+
+    limits = DayLimits(week_loss=100)
+    assert judge_money(DayState(realized=-40, week_before=-60), limits, 0).ended is DayEnd.WEEK
+    assert judge_money(DayState(realized=-40, week_before=-59), limits, 0).ended is None
+
+
+def test_options_are_not_tested_on_past_days(client, broker):
+    setup_id = trade_setups_db.save_setup(
+        "me", "option", "Mine", starting_setup("average_cross", "option"), STAMP
+    )
+    reply = client.post("/trade-setups/api/tests", json={"setup_ids": [setup_id], "days": 2})
+    assert reply.status_code == 400
+    assert "expired options" in reply.json["message"]
+
+
+def test_each_kind_has_its_own_setups(client):
+    for kind, count in (("stock", 2), ("swing", 1), ("option", 2)):
+        data = client.get(f"/trade-setups/api/setups?kind={kind}").json["data"]
+        assert len(data["setups"]) == count
+        for setup in data["setups"]:
+            assert parse_setup(setup["config"], kind) == setup["config"]
+        assert (data["settings"]["option"] is None) == (kind != "option")
+    assert client.get("/trade-setups/api/setups?kind=other").status_code == 400

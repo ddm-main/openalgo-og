@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import type { SetupResult, TestResult, TestTrade, Totals } from '@/api/trade-setups'
 import { BOOK_TABLE, signTone } from '@/components/books-a/bookStyles'
 import { Section } from '@/components/stock-trading/Section'
+import { DAY_ENDS, EXITS } from '@/components/trade-desk/words'
 import { Badge } from '@/components/ui/badge'
 import {
   Table,
@@ -30,26 +31,6 @@ const clock = new Intl.DateTimeFormat('en-IN', {
 /** Fewer trades than this say little about a setup. */
 const FEW_TRADES = 30
 
-const EXITS: Record<string, string> = {
-  stop: 'Stop loss',
-  trailing_stop: 'Trailing stop',
-  target: 'Target',
-  part: 'Partial exit',
-  opposite: 'Opposite signal',
-  time_limit: 'Time limit',
-  square_off: 'Closed at the end of the day',
-  day_limit: 'Daily limit',
-}
-
-const DAY_ENDS: Record<string, string> = {
-  loss: 'Loss for the day',
-  profit: 'Profit for the day',
-  lock: 'Locked profit',
-  stops: 'Stop losses hit',
-  losses_in_row: 'Losing trades in a row',
-  trades: 'Trades in the day',
-}
-
 const MISSED: Record<string, string> = {
   ...DAY_ENDS,
   open: 'Too many trades open',
@@ -60,6 +41,8 @@ const MISSED: Record<string, string> = {
   too_small: 'Money too small for one share',
   moved_too_far: 'Stock had moved too far',
   against_nifty: 'NIFTY was against it',
+  ran_away: 'Price had already run past the signal',
+  not_filled: 'Limit order not filled in time',
 }
 
 const money = (value: number | null): ReactNode =>
@@ -155,7 +138,11 @@ function exitsOf(trade: TestTrade): string {
   return trade.exits
     .map((exit) => {
       const reason = EXITS[exit.reason] ?? exit.reason
-      return `${reason}, ${exit.quantity} at ${paise.format(exit.price)}`
+      const when = new Date(exit.time * 1000)
+      // A swing trade closes on a later day than it opened.
+      const sameDay = shortDate.format(when) === shortDate.format(new Date(trade.entry_time * 1000))
+      const on = sameDay ? '' : ` on ${shortDate.format(when)}`
+      return `${reason}, ${exit.quantity} at ${paise.format(exit.price)}${on}`
     })
     .join('; ')
 }

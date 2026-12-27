@@ -1,0 +1,286 @@
+import { type ReactNode, useState } from 'react'
+import { type DeskTrade, tradeDeskApi } from '@/api/trade-desk'
+import { BOOK_TABLE, signTone } from '@/components/books-a/bookStyles'
+import { Section } from '@/components/stock-trading/Section'
+import { FIELD } from '@/components/trade-setups/SettingField'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table'
+import { MICRO, MISSING } from '@/lib/classes'
+import { cn } from '@/lib/utils'
+import { dayTimeText, priceText, typedNumber } from './format'
+import { ModeBadge } from './ModeBadge'
+import { useDeskAction } from './useDeskAction'
+import { EXITS } from './words'
+
+const price = (value: number | null): ReactNode => (value === null ? MISSING : priceText(value))
+
+function Side({ trade }: { trade: DeskTrade }) {
+  return (
+    <Badge variant="outline" className={trade.action === 'BUY' ? 'text-buy' : 'text-sell'}>
+      {trade.action === 'BUY' ? 'Buy' : 'Sell'}
+    </Badge>
+  )
+}
+
+/** Move one trade's stop loss or target. An untouched field keeps its price. */
+function EditLevels({ trade }: { trade: DeskTrade }) {
+  const [open, setOpen] = useState(false)
+  const [stop, setStop] = useState('')
+  const [target, setTarget] = useState('')
+  const save = useDeskAction(
+    async () => {
+      const next = { stop: typedNumber(stop), target: typedNumber(target) }
+      if (Number.isNaN(next.stop) || Number.isNaN(next.target)) {
+        throw new Error('Enter prices above zero.')
+      }
+      await tradeDeskApi.levels(trade.id, next.stop, next.target)
+    },
+    {
+      said: 'Change sent. It shows here in a few seconds.',
+      fallback: 'The change could not be saved. Try again.',
+      onDone: () => setOpen(false),
+    }
+  )
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (next) {
+          setStop('')
+          setTarget('')
+        }
+        setOpen(next)
+      }}
+    >
+      <DialogTrigger asChild>
+        <Button variant="outline" size="sm" aria-label={`Change ${trade.symbol}`}>
+          Change
+        </Button>
+      </DialogTrigger>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Change {trade.symbol}</DialogTitle>
+          <DialogDescription>
+            Prices of {trade.judged_on}. Leave a field empty to keep it as it is.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="flex flex-wrap gap-4">
+          {(
+            [
+              ['Stop loss', trade.stop, stop, setStop],
+              ['Target', trade.target, target, setTarget],
+            ] as const
+          ).map(([label, now, value, set]) => (
+            <label key={label} className="flex flex-col gap-1">
+              <span className={MICRO}>{label}</span>
+              <Input
+                type="number"
+                step="any"
+                min={0}
+                className={cn(FIELD, 'w-36 font-mono')}
+                placeholder={now === null ? 'None' : now.toFixed(2)}
+                value={value}
+                onChange={(event) => set(event.target.value)}
+              />
+            </label>
+          ))}
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={() => setOpen(false)}>
+            Cancel
+          </Button>
+          <Button
+            disabled={save.isPending || (stop.trim() === '' && target.trim() === '')}
+            onClick={() => save.mutate()}
+          >
+            Save
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function OpenActions({ trade }: { trade: DeskTrade }) {
+  const close = useDeskAction(() => tradeDeskApi.close(trade.id), {
+    said: `Closing ${trade.symbol}.`,
+    fallback: 'The trade could not be closed here. Close it in your broker.',
+  })
+  const answer = useDeskAction((held: boolean) => tradeDeskApi.answer(trade.id, held), {
+    fallback: 'Your answer could not be saved. Try again.',
+  })
+  if (trade.status === 'check') {
+    return (
+      <span className="flex items-center justify-end gap-2">
+        <span className="text-sm">Do you still hold it?</span>
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={answer.isPending}
+          aria-label={`Yes, I hold ${trade.symbol}`}
+          onClick={() => answer.mutate(true)}
+        >
+          Yes
+        </Button>
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={answer.isPending}
+          aria-label={`No, I do not hold ${trade.symbol}`}
+          onClick={() => answer.mutate(false)}
+        >
+          No
+        </Button>
+      </span>
+    )
+  }
+  if (trade.status !== 'open' || trade.closing) return null
+  return (
+    <span className="flex justify-end gap-2">
+      <EditLevels trade={trade} />
+      <Button
+        variant="outline"
+        size="sm"
+        disabled={close.isPending}
+        aria-label={`Close ${trade.symbol}`}
+        onClick={() => close.mutate()}
+      >
+        Close
+      </Button>
+    </span>
+  )
+}
+
+function stateOf(trade: DeskTrade): string {
+  if (trade.note) return trade.note
+  if (trade.status === 'check') return 'Needs you'
+  if (trade.closing) return 'Closing'
+  return trade.status === 'open' ? 'Open' : 'Order sent'
+}
+
+export function OpenTrades({ trades }: { trades: DeskTrade[] }) {
+  return (
+    <Section title="Open trades">
+      <Table className={BOOK_TABLE} aria-label="Open trades">
+        <TableHeader>
+          <TableRow>
+            <TableHead>Symbol</TableHead>
+            <TableHead>Side</TableHead>
+            <TableHead>Mode</TableHead>
+            <TableHead className="text-right">Quantity</TableHead>
+            <TableHead className="text-right">Entry price</TableHead>
+            <TableHead className="text-right">Price now</TableHead>
+            <TableHead className="text-right">Stop loss</TableHead>
+            <TableHead className="text-right">Target</TableHead>
+            <TableHead className="text-right">After charges (₹)</TableHead>
+            <TableHead>State</TableHead>
+            <TableHead>
+              <span className="sr-only">Change or close</span>
+            </TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {trades.map((trade) => (
+            <TableRow key={trade.id}>
+              <TableCell className="font-medium">{trade.symbol}</TableCell>
+              <TableCell>
+                <Side trade={trade} />
+              </TableCell>
+              <TableCell>
+                <ModeBadge mode={trade.mode} />
+              </TableCell>
+              <TableCell className="text-right font-mono">{trade.held}</TableCell>
+              <TableCell className="text-right font-mono">{price(trade.entry_price)}</TableCell>
+              <TableCell className="text-right font-mono">{price(trade.last_price)}</TableCell>
+              <TableCell className="text-right font-mono">{price(trade.stop)}</TableCell>
+              <TableCell className="text-right font-mono">{price(trade.target)}</TableCell>
+              <TableCell className={cn('text-right font-mono', signTone(trade.money))}>
+                {priceText(trade.money)}
+              </TableCell>
+              <TableCell className="min-w-40 whitespace-normal">
+                {stateOf(trade)}
+                {trade.judged_on === trade.symbol ? null : (
+                  <span className="text-text-2 block text-xs">
+                    Stop loss and target are {trade.judged_on} levels
+                  </span>
+                )}
+              </TableCell>
+              <TableCell className="text-right">
+                <OpenActions trade={trade} />
+              </TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </Section>
+  )
+}
+
+export function ClosedTrades({ trades }: { trades: DeskTrade[] }) {
+  return (
+    <Section title="Closed today">
+      <Table className={BOOK_TABLE} aria-label="Closed today">
+        <TableHeader>
+          <TableRow>
+            <TableHead>Symbol</TableHead>
+            <TableHead>Side</TableHead>
+            <TableHead>Mode</TableHead>
+            <TableHead className="text-right">Quantity</TableHead>
+            <TableHead>Entered</TableHead>
+            <TableHead className="text-right">Entry price</TableHead>
+            <TableHead>Closed</TableHead>
+            <TableHead>Last exit</TableHead>
+            <TableHead className="text-right">Charges (₹)</TableHead>
+            <TableHead className="text-right">After charges (₹)</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {trades.map((trade) => (
+            <TableRow key={trade.id}>
+              <TableCell className="font-medium">{trade.symbol}</TableCell>
+              <TableCell>
+                <Side trade={trade} />
+              </TableCell>
+              <TableCell>
+                <ModeBadge mode={trade.mode} />
+              </TableCell>
+              <TableCell className="text-right font-mono">{trade.quantity}</TableCell>
+              <TableCell className="whitespace-nowrap">
+                {trade.opened_at ? dayTimeText(trade.opened_at) : MISSING}
+              </TableCell>
+              <TableCell className="text-right font-mono">{price(trade.entry_price)}</TableCell>
+              <TableCell className="whitespace-nowrap">
+                {trade.closed_at ? dayTimeText(trade.closed_at) : MISSING}
+              </TableCell>
+              <TableCell className="min-w-40 whitespace-normal">
+                {trade.exit_reason ? (EXITS[trade.exit_reason] ?? trade.exit_reason) : trade.note}
+              </TableCell>
+              <TableCell className="text-right font-mono">{priceText(trade.charges)}</TableCell>
+              <TableCell className={cn('text-right font-mono', signTone(trade.money))}>
+                {priceText(trade.money)}
+              </TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </Section>
+  )
+}

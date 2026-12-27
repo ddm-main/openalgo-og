@@ -123,7 +123,9 @@ def list_setups(user_id: str, kind: str) -> list[dict[str, Any]]:
 
 def get_setup(user_id: str, setup_id: int) -> dict[str, Any] | None:
     row = db_session.query(TradeSetup).filter_by(user_id=user_id, id=setup_id).first()
-    return None if row is None else {"id": row.id, "name": row.name, "config": row.config}
+    if row is None:
+        return None
+    return {"id": row.id, "kind": row.kind, "name": row.name, "config": row.config}
 
 
 def save_setup(  # noqa: PLR0913 - a row is these six values

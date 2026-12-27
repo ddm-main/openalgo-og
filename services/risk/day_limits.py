@@ -23,6 +23,8 @@ class DayEnd(StrEnum):
     STOPS = "stops"
     LOSSES_IN_ROW = "losses_in_row"
     TRADES = "trades"
+    WEEK = "week"
+    TOTAL = "total"
 
 
 class NotNow(StrEnum):
@@ -52,6 +54,8 @@ class DayLimits:
     per_symbol: int | None = None
     wait_minutes: int | None = None
     wait_any_symbol: bool = True
+    #: The most the week may lose, the days before this one included.
+    week_loss: float | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -71,6 +75,8 @@ class DayState:
     lock_armed: bool = False
     lock_floor: float | None = None
     ended: DayEnd | None = None
+    #: What the earlier days of the week made, after charges.
+    week_before: float = 0.0
 
 
 _ENDS = {
@@ -87,6 +93,59 @@ def trade_opened(state: DayState, symbol: str) -> DayState:
         open_trades=state.open_trades + 1,
         by_symbol={**state.by_symbol, symbol: state.by_symbol.get(symbol, 0) + 1},
     )
+
+
+def trade_undone(state: DayState, symbol: str) -> DayState:
+    """Take back a trade whose entry order never filled."""
+    count = state.by_symbol.get(symbol, 0) - 1
+    others = {name: number for name, number in state.by_symbol.items() if name != symbol}
+    return replace(
+        state,
+        trades=max(0, state.trades - 1),
+        open_trades=max(0, state.open_trades - 1),
+        by_symbol={**others, symbol: count} if count > 0 else others,
+    )
+
+
+def _least(one: float | None, other: float | None) -> float | None:
+    return min((value for value in (one, other) if value is not None), default=None)
+
+
+def _most(one: float | None, other: float | None) -> float | None:
+    return max((value for value in (one, other) if value is not None), default=None)
+
+
+def stricter(started: DayLimits, now: DayLimits) -> DayLimits:
+    """A day's limits after a change: a tighter one holds at once, a looser one from the next day.
+
+    A profit lock is several values that only work together, so the day keeps the
+    one it started with, or takes the new one when it had none.
+    """
+    lock = started if started.lock_at is not None else now
+    pause = _most(started.pause_minutes, now.pause_minutes)
+    if None in (started.pause_minutes, now.pause_minutes):
+        # Without a pause, losses in a row end the day, which is the stricter of the two.
+        pause = None
+    return DayLimits(
+        loss=_least(started.loss, now.loss),
+        profit=_least(started.profit, now.profit),
+        lock_at=lock.lock_at,
+        lock_keep=lock.lock_keep,
+        lock_behind=lock.lock_behind,
+        stops=_whole(_least(started.stops, now.stops)),
+        losses_in_row=_whole(_least(started.losses_in_row, now.losses_in_row)),
+        pause_minutes=_whole(pause),
+        trades=_whole(_least(started.trades, now.trades)),
+        open_trades=_whole(_least(started.open_trades, now.open_trades)),
+        per_symbol=_whole(_least(started.per_symbol, now.per_symbol)),
+        wait_minutes=_whole(_most(started.wait_minutes, now.wait_minutes)),
+        wait_any_symbol=started.wait_any_symbol or now.wait_any_symbol,
+        week_loss=_least(started.week_loss, now.week_loss),
+    )
+
+
+def _whole(value: float | None) -> int | None:
+    return None if value is None else int(value)
 
 
 def trade_closed(
@@ -133,6 +192,9 @@ def judge_money(state: DayState, limits: DayLimits, unrealized: float) -> DaySta
         unrealized,
     )
     reason = _ENDS[decision.reason] if decision.reason is not None else None
+    week = state.week_before + state.realized + unrealized
+    if reason is None and limits.week_loss is not None and week <= -limits.week_loss:
+        reason = DayEnd.WEEK
     return replace(
         state,
         peak=decision.peak_pnl,
@@ -171,7 +233,9 @@ __all__ = [
     "DayState",
     "NotNow",
     "judge_money",
+    "stricter",
     "trade_closed",
     "trade_opened",
+    "trade_undone",
     "why_not_open",
 ]

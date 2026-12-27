@@ -1,0 +1,239 @@
+"""What must be right before a setup starts, in Sandbox or Live."""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Any
+
+from database import trade_desk_db as store
+from services.stock_filter import scan
+from services.strategy_module.order_dispatch import resolve_session
+from services.trade_desk import market, settings, signals
+from services.trade_desk.contracts import INDEXES, expiries
+from services.trade_setups.settings import minutes_of
+from utils.logging import get_logger
+from utils.trading_calendar import is_trading_day
+
+logger = get_logger(__name__)
+
+#: Days a setup must have traded in Sandbox before it may trade Live.
+SANDBOX_DAYS = 10
+#: Brokers and the Sandbox close intraday positions themselves from about now.
+_BROKER_CLOSES = 15 * 60 + 15
+
+
+@dataclass(frozen=True, slots=True)
+class Check:
+    label: str
+    ok: bool
+    words: str
+    #: Whether the setup may not start without it.
+    needed: bool = True
+
+
+@dataclass(frozen=True, slots=True)
+class Asked:
+    """The setup and mode being checked."""
+
+    user_id: str
+    kind: str
+    setup_id: int
+    setup: Mapping[str, Any]
+    mode: str
+    now: datetime
+    api_key: str
+
+
+def _broker(asked: Asked) -> Check:
+    _token, broker, _account, error = resolve_session(asked.api_key)
+    ok = not error and bool(broker)
+    words = "Logged in." if ok else "Log in to your broker. Prices and orders need it."
+    return Check("Broker", ok, words)
+
+
+def _prices(asked: Asked) -> Check:
+    nifty = market.prices([("NIFTY", "NSE_INDEX")], asked.api_key).get(("NIFTY", "NSE_INDEX"))
+    if nifty is None:
+        return Check("Live prices", False, "No price for NIFTY came. Log in to your broker again.")
+    return Check("Live prices", True, f"NIFTY is at {nifty.last:.2f}.")
+
+
+def _day(asked: Asked) -> Check:
+    ok = is_trading_day(asked.now.date())
+    words = "The market is open today." if ok else "The market is closed today. It starts next day."
+    return Check("Trading day", ok, words, needed=False)
+
+
+def _stocks(asked: Asked) -> Check:
+    if asked.kind == "option":
+        index = asked.setup["option"]["index"]
+        days = expiries(index, asked.now.date())
+        if not days:
+            return Check(
+                "Options", False, "Your broker's option list is not here. Open Master Contract."
+            )
+        return Check(
+            "Options", True, f"{index} on {INDEXES[index][0]}, next expiry {days[0]:%d %b}."
+        )
+    watched = signals.watched(
+        {"user_id": asked.user_id, "kind": asked.kind}, asked.setup, asked.now.date()
+    )
+    if asked.setup["entry"]["stocks"] == "chosen":
+        listed = scan.listed_symbols("NSE", "symbol")
+        unknown = [symbol for symbol, _exchange in watched if symbol not in listed]
+        if unknown:
+            return Check("Stocks", False, f"NSE has no stock called {unknown[0]}.")
+        return Check("Stocks", True, f"{len(watched)} chosen.")
+    _config, daily = scan.settings_for(asked.user_id)
+    if not daily:
+        return Check("Stocks", False, "Turn on the daily scan on the Intraday Stocks page.")
+    if not watched:
+        return Check("Stocks", True, "Today's list is empty so far. It fills after the scan.")
+    return Check("Stocks", True, f"{len(watched)} on today's list.")
+
+
+def _number(value: Any) -> float | None:
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _money(asked: Asked) -> Check:
+    from services.funds_service import get_funds_with_auth
+    from services.sandbox_service import sandbox_get_funds
+
+    if asked.mode == "sandbox":
+        ok, reply, _code = sandbox_get_funds(asked.api_key, {"apikey": asked.api_key})
+    else:
+        token, broker, _account, error = resolve_session(asked.api_key)
+        if error or token is None or broker is None:
+            return Check("Money", False, "Your balance could not be read. Log in to your broker.")
+        ok, reply, _code = get_funds_with_auth(token, broker)
+    free = _number((reply.get("data") or {}).get("availablecash")) if ok else None
+    if free is None:
+        return Check("Money", False, "Your balance could not be read. Try again.")
+    capital = asked.setup["quantity"]["capital"]
+    where = asked.mode.capitalize()
+    if free < capital:
+        return Check(
+            "Money",
+            False,
+            f"{where} has {free:,.0f} rupees free, less than this setup's {capital:,.0f}.",
+        )
+    return Check("Money", True, f"{where} has {free:,.0f} rupees free.")
+
+
+def _close_time(asked: Asked) -> Check:
+    at = asked.setup["times"].get("square_off")
+    if at is None:
+        return Check("Closing time", True, "Trades are kept for days.")
+    ok = minutes_of(at) < _BROKER_CLOSES
+    words = (
+        f"Every trade is closed at {at}."
+        if ok
+        else (
+            f"Closing at {at} is too late, because brokers close intraday trades from 15:15. "
+            "Choose an earlier time."
+        )
+    )
+    return Check("Closing time", ok, words)
+
+
+def _unclear(asked: Asked) -> Check:
+    rows = [row for row in store.active_trades(asked.user_id) if row["status"] == "check"]
+    if rows:
+        return Check(
+            "Earlier trades", False, f"Answer the question about {rows[0]['symbol']} first."
+        )
+    return Check("Earlier trades", True, "None needs you.")
+
+
+def _alerts(_asked: Asked) -> Check:
+    from services.alerts.categories import NEEDS_YOU
+    from services.alerts.registry import CHANNELS
+    from services.alerts.router import receivers
+
+    names = [channel.name for channel in receivers(NEEDS_YOU, CHANNELS)]
+    words = (
+        "Problems are sent to you."
+        if names
+        else ("Problems will only show here. Turn on an alert channel to get them on your phone.")
+    )
+    return Check("Alerts", bool(names), words, needed=False)
+
+
+def _live_on(asked: Asked) -> Check:
+    on = settings.load(asked.user_id)["live_on"]
+    return Check(
+        "Live allowed", on, "You turned it on." if on else "Live is off in the settings below."
+    )
+
+
+def _tried(asked: Asked) -> Check:
+    days = store.days_traded(asked.user_id, asked.setup_id, "sandbox")
+    ok = days >= SANDBOX_DAYS
+    return Check("Sandbox days", ok, f"It traded on {days} of the {SANDBOX_DAYS} days needed.")
+
+
+def _stop_order(asked: Asked) -> Check:
+    on_price = asked.setup.get("option", {}).get("judge_by") != "index"
+    ok = asked.setup["exits"]["exchange_stop"]["on"] and on_price
+    words = (
+        "Every trade gets one."
+        if ok
+        else ("Turn on Stop order at the exchange, with the stop loss on the option price.")
+    )
+    return Check("Stop order at the exchange", ok, words)
+
+
+def _fixed_address(_asked: Asked) -> Check:
+    return Check(
+        "Fixed internet address",
+        True,
+        "Your broker takes orders only from the address you registered. OpenAlgo cannot check it.",
+        needed=False,
+    )
+
+
+_BOTH: tuple[Callable[[Asked], Check], ...] = (
+    _broker,
+    _prices,
+    _day,
+    _stocks,
+    _money,
+    _close_time,
+    _unclear,
+    _alerts,
+)
+_LIVE: tuple[Callable[[Asked], Check], ...] = (_live_on, _tried, _stop_order, _fixed_address)
+
+
+def run_checks(asked: Asked) -> list[Check]:
+    """Every check, each with what to do when it fails."""
+    done = []
+    for check in (*_BOTH, *(_LIVE if asked.mode == "live" else ())):
+        try:
+            done.append(check(asked))
+        except Exception:
+            logger.exception("Ready check %s failed", check.__name__)
+            done.append(
+                Check(
+                    check.__name__.strip("_").replace("_", " ").capitalize(),
+                    False,
+                    "This could not be checked. Try again.",
+                )
+            )
+    return done
+
+
+def asked_now(user_id: str, setup: Mapping[str, Any], mode: str, now: datetime) -> Asked:
+    """The question for a saved setup, with its settings already checked."""
+    return Asked(
+        user_id, setup["kind"], setup["id"], setup["config"], mode, now, scan.api_key_for(user_id)
+    )
+
+
+__all__ = ["Asked", "Check", "asked_now", "run_checks"]

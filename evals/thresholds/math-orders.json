@@ -26,6 +26,16 @@
       "reason": "Lots times the lot size is a whole number of units."
     },
     {
+      "measurement": "setup-quantity.*",
+      "abs": 0,
+      "reason": "Shares and units are whole numbers; one more is a bigger loss than the trader accepted."
+    },
+    {
+      "measurement": "setup-prices.*",
+      "abs": 1e-09,
+      "reason": "Each level is a sum and a product of the settings; 1e-9 only absorbs the binary form of a decimal price."
+    },
+    {
       "measurement": "no-value-threshold-unit-guess.unit_guesses",
       "abs": 0,
       "reason": "Any branch that guesses paise from a price's size is the bug class behind #1958 and #2172."

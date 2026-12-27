@@ -113,6 +113,10 @@ def supertrend(candles: Candles, length: int, factor: float) -> tuple[Floats, Fl
     return _settled(line, length), np.asarray(direction) == -1
 
 
+def rsi(close: Floats, length: int) -> Floats:
+    return _settled(ta.rsi(close, length), length)
+
+
 def atr(candles: Candles, length: int) -> Floats:
     if not _enough(candles, length):
         return np.full(len(candles), np.nan)
@@ -214,7 +218,7 @@ def _vwap(candles: Candles, values: Values) -> Signal:
 def _rsi(candles: Candles, values: Values) -> Signal:
     if not _enough(candles, values["length"]):
         return _silent(candles)
-    line = _settled(ta.rsi(candles.close, values["length"]), values["length"])
+    line = rsi(candles.close, values["length"])
     return _signal(line > values["buy"], line < values["sell"], ~np.isnan(line))
 
 

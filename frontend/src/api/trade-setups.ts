@@ -8,7 +8,11 @@ import { webClient } from './client'
 
 const BASE = '/trade-setups/api'
 
+export type SetupKind = 'stock' | 'swing' | 'option'
+
+/** Each kind has setups and settings of its own; `setupsKey(kind)` is one kind's. */
 export const SETUPS_KEY = ['trade-setups', 'setups'] as const
+export const setupsKey = (kind: SetupKind) => [...SETUPS_KEY, kind] as const
 export const TESTS_KEY = ['trade-setups', 'tests'] as const
 
 /** A number is null while its field is empty; the page refuses to save one. */
@@ -18,7 +22,7 @@ export type Values = Record<string, SettingValue>
 export interface Setting {
   id: string
   label: string
-  kind: 'number' | 'choice' | 'switch' | 'time'
+  kind: 'number' | 'choice' | 'switch' | 'time' | 'symbols'
   default: SettingValue
   min: number
   max: number
@@ -54,6 +58,8 @@ export interface SetupSettings {
   at_limit: Setting
   quantity: Setting[]
   times: Setting[]
+  /** Which option to buy, for option setups only. */
+  option: Setting[] | null
   most_confirmations: number
   most_partial_exits: number
 }
@@ -79,6 +85,7 @@ export interface SetupConfig {
   limits: { at_limit: SettingValue } & Record<string, unknown>
   quantity: Values
   times: Values
+  option?: Values
 }
 
 export interface SavedSetup {
@@ -170,6 +177,7 @@ export interface PastTestWithResult extends PastTest {
 export interface TestList {
   tests: PastTest[]
   most_days: number
+  most_swing_days: number
   most_setups: number
   most_symbols: number
 }
@@ -186,16 +194,16 @@ interface Envelope<T> {
 }
 
 export const tradeSetupsApi = {
-  setups: async (): Promise<{ setups: SavedSetup[]; settings: SetupSettings }> =>
+  setups: async (kind: SetupKind): Promise<{ setups: SavedSetup[]; settings: SetupSettings }> =>
     (
       await webClient.get<Envelope<{ setups: SavedSetup[]; settings: SetupSettings }>>(
-        `${BASE}/setups`
+        `${BASE}/setups?kind=${kind}`
       )
     ).data.data,
 
-  add: async (name: string, config: SetupConfig): Promise<number> =>
-    (await webClient.post<Envelope<{ id: number }>>(`${BASE}/setups`, { name, config })).data.data
-      .id,
+  add: async (kind: SetupKind, name: string, config: SetupConfig): Promise<number> =>
+    (await webClient.post<Envelope<{ id: number }>>(`${BASE}/setups`, { kind, name, config })).data
+      .data.id,
 
   change: async (id: number, name: string, config: SetupConfig): Promise<void> => {
     await webClient.put(`${BASE}/setups/${id}`, { name, config })

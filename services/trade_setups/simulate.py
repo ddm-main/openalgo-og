@@ -12,7 +12,7 @@ Three choices keep a result from looking better than trading would have been:
 
 from __future__ import annotations
 
-from collections import Counter
+from collections import Counter, defaultdict
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
@@ -74,6 +74,58 @@ class _Open:
     exits: list[tuple[int, Exit]] = field(default_factory=list)
     charges: float = 0.0
     gross: float = 0.0
+
+
+@dataclass(frozen=True, slots=True)
+class Signal:
+    """A signal waiting to become a trade, and until when an order for it would stand."""
+
+    side: Side
+    price: float
+    until: float
+
+
+def trades_on(times: Mapping[str, Any], weekday: int) -> bool:
+    """Whether a setup trades on a weekday, Monday being 0. A weekend session counts as chosen."""
+    names = ("mon", "tue", "wed", "thu", "fri")
+    return weekday >= len(names) or bool(times.get(names[weekday], True))
+
+
+def may_enter_at(times: Mapping[str, Any], minute: float) -> bool:
+    """Whether new trades are allowed at a minute of the day."""
+    if not minutes_of(times["first_entry"]) <= minute <= minutes_of(times["last_entry"]):
+        return False
+    return not (
+        times["pause"] and minutes_of(times["pause_from"]) <= minute < minutes_of(times["pause_to"])
+    )
+
+
+def ran_past(entry: Mapping[str, Any], signal: Signal, price: float) -> bool:
+    """Whether a price is already too far beyond the signal to follow at market."""
+    if entry["order"] != "market" or not entry["most_late_pct"]:
+        return False
+    # Rounded, so a price exactly at the limit is not turned away by a rounding error.
+    beyond = round((price / signal.price - 1) * 100, 6)
+    return (beyond if signal.side is Side.BUY else -beyond) > entry["most_late_pct"]
+
+
+def limit_price(entry: Mapping[str, Any], signal: Signal) -> float:
+    """The worst price a limit order for a signal accepts."""
+    share = entry["limit_pct"] / 100
+    return signal.price * (1 + share if signal.side is Side.BUY else 1 - share)
+
+
+def refused_by_day(
+    entry: Mapping[str, Any], side: Side, price: float, last_close: float, nifty: bool | None
+) -> str | None:
+    """Why the day so far keeps a setup out of a signal, or None. An unknown value refuses."""
+    if entry["most_run_pct"]:
+        move = round(abs(price / last_close - 1) * 100, 6)
+        if not move <= entry["most_run_pct"]:
+            return "moved_too_far"
+    if entry.get("with_nifty") and (nifty is None or nifty != (side is Side.BUY)):
+        return "against_nifty"
+    return None
 
 
 def _expand(values: Any, finished: Any) -> Any:
@@ -181,13 +233,14 @@ class Walk:
         self.charge_for = charge_for
         self.worse = worse_pct / 100
         self.nifty_up = nifty_up or {}
-        self.limits: DayLimits = manage.day_limits(setup["limits"])
+        self.limits: DayLimits = manage.day_limits(setup["limits"], setup["quantity"]["capital"])
         self.trades: list[dict[str, Any]] = []
         self.missed: Counter[str] = Counter()
         self.ended: dict[int, str] = {}
         self.state = DayState()
         self.open: dict[str, _Open] = {}
-        self.waiting: dict[str, Side] = {}
+        self.waiting: dict[str, Signal] = {}
+        self.week: defaultdict[int, float] = defaultdict(float)
 
     # --- Fills ---
 
@@ -206,8 +259,14 @@ class Walk:
         net = held.gross - held.charges
         by_stop = exit_.reason in manage.STOP_EXITS
         self.state = trade_closed(self.state, self.limits, held.trade.symbol, net, by_stop, now)
+        self.week[self._week_of(moment)] += net
         del self.open[held.trade.symbol]
         self.trades.append(self._record(held, net))
+
+    @staticmethod
+    def _week_of(moment: int) -> int:
+        """A number each Monday-to-Sunday week has of its own; day 0 was a Thursday."""
+        return ((moment + 19_800) // 86_400 + 3) // 7
 
     @staticmethod
     def _record(held: _Open, net: float) -> dict[str, Any]:
@@ -234,13 +293,34 @@ class Walk:
             "net": round(net, 2),
         }
 
-    def _enter(self, symbol: str, side: Side, index: int, now: float) -> None:
-        stock = self.stocks[symbol]
+    def _order_price(self, signal: Signal, candles: Candles, index: int) -> float | None:
+        """What an order for a signal fills at inside a candle, or None when it does not."""
+        entry, buying = self.setup["entry"], signal.side is Side.BUY
+        first = float(candles.open[index])
+        if entry["order"] == "market":
+            return self._fill(first, buying)
+        limit = limit_price(entry, signal)
+        if first <= limit if buying else first >= limit:
+            return first
+        reached = candles.low[index] <= limit if buying else candles.high[index] >= limit
+        return limit if reached else None
+
+    def _enter(self, symbol: str, signal: Signal, index: int, now: float) -> bool:
+        """Try to open a trade. False while its order would still be waiting to fill."""
+        stock, entry, side = self.stocks[symbol], self.setup["entry"], signal.side
         refusal = why_not_open(self.state, self.limits, symbol, now)
         if refusal is not None:
             self.missed[refusal.value] += 1
-            return
-        price = self._fill(float(stock.candles.open[index]), buying=side is Side.BUY)
+            return True
+        if ran_past(entry, signal, float(stock.candles.open[index])):
+            self.missed["ran_away"] += 1
+            return True
+        price = self._order_price(signal, stock.candles, index)
+        if price is None:
+            if now + stock.candles.minutes < signal.until:
+                return False
+            self.missed["not_filled"] += 1
+            return True
         used = sum(held.trade.risk.entry_price * held.trade.quantity for held in self.open.values())
         before = index - 1
         trade = manage.open_trade(
@@ -258,7 +338,7 @@ class Walk:
         )
         if isinstance(trade, NoTrade):
             self.missed[trade.value] += 1
-            return
+            return True
         self.state = trade_opened(self.state, symbol)
         self.open[symbol] = _Open(
             trade,
@@ -269,13 +349,14 @@ class Walk:
             trade.risk.target_price,
             charges=self.charge_for(side.value.upper(), price * trade.quantity),
         )
+        return True
 
     # --- One moment ---
 
-    def _manage(self, held: _Open, index: int, start: float) -> None:
+    def _manage(self, held: _Open, index: int, end: float) -> None:
         stock = self.stocks[held.trade.symbol]
         candles, exits = stock.candles, self.setup["exits"]
-        moment, end = int(candles.time[index]), start + candles.minutes
+        moment = int(candles.time[index])
         for price in _prices_in(held.trade, candles, index):
             for exit_ in manage.on_price(held.trade, price, exits):
                 self._closed(held, moment, end, exit_)
@@ -317,35 +398,21 @@ class Walk:
                     held, moment, now, manage.close(held.trade, price, ExitReason.DAY_LIMIT)
                 )
 
-    def _may_enter_at(self, minute: float) -> bool:
-        times = self.setup["times"]
-        if not minutes_of(times["first_entry"]) <= minute <= minutes_of(times["last_entry"]):
-            return False
-        return not (
-            times["pause"]
-            and minutes_of(times["pause_from"]) <= minute < minutes_of(times["pause_to"])
-        )
-
-    def _wanted(self, watched: Watched, index: int, end: float) -> Side | None:
-        """The side a stock signals at a candle's close, if the setup would take it."""
+    def _wanted(self, watched: Watched, index: int, end: float) -> Signal | None:
+        """What a stock signals at a candle's close, if the setup would take it."""
         stock, entry = self.stocks[watched.symbol], self.setup["entry"]
         side = Side.BUY if stock.buy[index] else Side.SELL if stock.sell[index] else None
-        if side is None or end < watched.from_minute or not self._may_enter_at(end):
+        if side is None:
             return None
         if watched.side not in ("both", side.value.lower()):
             return None
-        if entry["most_run_pct"]:
-            last_close = stock.last_close[index]
-            move = abs(float(stock.candles.close[index]) / last_close - 1) * 100
-            if not move <= entry["most_run_pct"]:
-                self.missed["moved_too_far"] += 1
-                return None
-        if entry["with_nifty"]:
-            up = self.nifty_up.get(int(stock.candles.time[index]))
-            if up is None or up != (side is Side.BUY):
-                self.missed["against_nifty"] += 1
-                return None
-        return side
+        price = float(stock.candles.close[index])
+        nifty = self.nifty_up.get(int(stock.candles.time[index]))
+        refusal = refused_by_day(entry, side, price, float(stock.last_close[index]), nifty)
+        if refusal is not None:
+            self.missed[refusal] += 1
+            return None
+        return Signal(side, price, end + entry["cancel_minutes"])
 
     def _square_off(self, moment: int, now: float) -> None:
         for symbol, held in list(self.open.items()):
@@ -361,34 +428,64 @@ class Walk:
     # --- A day ---
 
     def day(self, day: int, watched: Sequence[Watched]) -> None:
-        """Trade one day's list. Everything is closed by its end."""
-        self.state = DayState()
-        self.waiting.clear()
-        size = next((stock.candles.minutes for stock in self.stocks.values()), 5)
+        """Trade one day's list. An intraday setup has nothing open at its end."""
         midnight = day * 86_400 - 19_800
-        square_off = minutes_of(self.setup["times"]["square_off"])
-        minute = rules.MARKET_OPEN
-        while minute < square_off:
-            moment = midnight + minute * 60
-            for symbol, side in list(self.waiting.items()):
-                index = self.stocks[symbol].at.get(moment)
-                if index is not None:
-                    self._enter(symbol, side, index, minute)
-            self.waiting.clear()
-            for symbol, held in list(self.open.items()):
-                index = self.stocks[symbol].at.get(moment)
-                if index is not None:
-                    self._manage(held, index, minute)
-            end = minute + size
-            self._judge_day(moment, end)
-            for stock in watched:
-                index = self.stocks[stock.symbol].at.get(moment)
-                if index is None or stock.symbol in self.open:
-                    continue
-                wanted = self._wanted(stock, index, end)
-                if wanted is not None:
-                    self.waiting[stock.symbol] = wanted
-            minute = end
-        self._square_off(midnight + minute * 60, minute)
+        week = self.week[self._week_of(midnight + 1)]
+        self.state = DayState(open_trades=len(self.open), week_before=week)
+        if "square_off" in self.setup["times"]:
+            if trades_on(self.setup["times"], (day + 3) % 7):
+                self._intraday(midnight, watched)
+        else:
+            self._one_candle(midnight + rules.MARKET_OPEN * 60, day, watched)
         if self.state.ended is not None:
             self.ended[day] = self.state.ended.value
+
+    def _step(self, moment: int, start: float, end: float) -> None:
+        """Waiting orders, then open trades, then the day's money, over one candle."""
+        for symbol, signal in list(self.waiting.items()):
+            index = self.stocks[symbol].at.get(moment)
+            if index is None or self._enter(symbol, signal, index, start):
+                del self.waiting[symbol]
+        for symbol, held in list(self.open.items()):
+            index = self.stocks[symbol].at.get(moment)
+            if index is not None:
+                self._manage(held, index, end)
+        self._judge_day(moment, end)
+
+    def _look(self, moment: int, end: float, watched: Sequence[Watched]) -> None:
+        for stock in watched:
+            index = self.stocks[stock.symbol].at.get(moment)
+            if index is None or stock.symbol in self.open or stock.symbol in self.waiting:
+                continue
+            wanted = self._wanted(stock, index, end)
+            if wanted is not None:
+                self.waiting[stock.symbol] = wanted
+
+    def _intraday(self, midnight: int, watched: Sequence[Watched]) -> None:
+        times = self.setup["times"]
+        self.waiting.clear()
+        size = next((stock.candles.minutes for stock in self.stocks.values()), 5)
+        square_off = minutes_of(times["square_off"])
+        minute = rules.MARKET_OPEN
+        while minute < square_off:
+            moment, end = midnight + minute * 60, minute + size
+            self._step(moment, minute, end)
+            if may_enter_at(times, end):
+                self._look(moment, end, [stock for stock in watched if stock.from_minute <= end])
+            minute = end
+        self._square_off(midnight + minute * 60, minute)
+
+    def _one_candle(self, moment: int, day: int, watched: Sequence[Watched]) -> None:
+        """A swing setup's day: one candle, orders from the day before, and nothing closed at its end.
+
+        Time is counted in days here, as a swing setup's time limit is.
+        """
+        self._step(moment, day, day)
+        self._look(moment, day, watched)
+
+    def finish(self, day: int) -> None:
+        """Value the trades a swing test ends with at their last price."""
+        moment = day * 86_400 - 19_800 + rules.MARKET_OPEN * 60
+        for symbol, held in list(self.open.items()):
+            price = self._last_price(symbol, moment)
+            self._closed(held, moment, day, manage.close(held.trade, price, ExitReason.TEST_END))

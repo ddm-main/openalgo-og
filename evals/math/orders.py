@@ -271,6 +271,50 @@ def check_multiorder_leg_split_whole_lots(check: Check) -> None:
     )
 
 
+def check_setup_quantity(check: Check) -> None:
+    """A trade setup's shares and whole lots, from the risk, the money or a fixed number."""
+    from services.risk import Side
+    from services.trade_setups import manage
+    from services.trade_setups.settings import starting_setup
+
+    for number, row in enumerate(_table()["setup_shares"]):
+        quantity = {**starting_setup("average_cross")["quantity"], **row["by"]}
+        got = manage.quantity_for(quantity, row["price"], row["stop"], row["free"])
+        check.near(f"shares_{number}", got, row["expected"], "shares")
+    setup = starting_setup("average_cross", "option")
+    setup["exits"]["stop"].update(type="points", value=30)
+    for number, row in enumerate(_table()["setup_lots"]):
+        setup["quantity"].update(row["by"])
+        trade = manage.open_lots(setup, OPTION_SYMBOL, Side.BUY, 150, 0, manage.Levels(), NIFTY_LOT)
+        units = trade.quantity if isinstance(trade, manage.Trade) else 0
+        check.near(f"lots_{number}", units, row["expected"], "units")
+
+
+def check_setup_prices(check: Check) -> None:
+    """A trade setup's stop loss, target and limit price, on both sides."""
+    from services.risk import Side
+    from services.trade_setups import manage, simulate
+    from services.trade_setups.settings import starting_setup
+
+    for number, row in enumerate(_table()["setup_levels"]):
+        setup = starting_setup("average_cross")
+        for exit_name in ("stop", "target"):
+            kind, value = row[exit_name]
+            setup["exits"][exit_name].update(type=kind, value=value)
+        setup["exits"]["target"]["on"] = True
+        trade = manage.open_trade(
+            setup, "SBIN", Side(row["side"]), row["price"], 0, manage.Levels(atr=1.5), 1e6
+        )
+        if not check.holds(f"no trade for {row}", isinstance(trade, manage.Trade)):
+            continue
+        check.near(f"stop_{number}", trade.risk.stop_price, row["expected"][0])
+        check.near(f"target_{number}", trade.risk.target_price, row["expected"][1])
+    for number, row in enumerate(_table()["setup_limits"]):
+        signal = simulate.Signal(Side(row["side"]), row["price"], 0)
+        got = simulate.limit_price({"limit_pct": row["percent"]}, signal)
+        check.near(f"limit_{number}", got, row["expected"])
+
+
 def check_flow_options_lots_to_units(check: Check) -> None:
     """A Flow options node's quantity is in lots; it sends lots times the contract's lot size."""
     import services.flow_executor_service as flow
@@ -439,6 +483,18 @@ def specs() -> list[Spec]:
             UNITS,
             check_flow_options_lots_to_units,
             (786,),
+        ),
+        Spec(
+            "setup-quantity",
+            "A trade setup buys the shares or whole lots its risk, money or number gives, within its capital.",
+            UNITS,
+            check_setup_quantity,
+        ),
+        Spec(
+            "setup-prices",
+            "A trade setup's stop loss, target and limit price sit where its settings say, for a buy and a sell.",
+            UNITS,
+            check_setup_prices,
         ),
         Spec(
             "no-value-threshold-unit-guess",

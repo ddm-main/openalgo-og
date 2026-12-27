@@ -97,7 +97,13 @@ const result: TestResult = {
 }
 
 function serve(tests: PastTest[]) {
-  api.tests.mockResolvedValue({ tests, most_days: 60, most_setups: 4, most_symbols: 50 })
+  api.tests.mockResolvedValue({
+    tests,
+    most_days: 60,
+    most_swing_days: 500,
+    most_setups: 4,
+    most_symbols: 50,
+  })
 }
 
 beforeEach(() => {
@@ -137,6 +143,24 @@ describe('PastTests', () => {
     await waitFor(() =>
       expect(api.startTest).toHaveBeenCalledWith(
         expect.objectContaining({ symbols: ['RELIANCE', 'SBIN'] })
+      )
+    )
+  })
+
+  it('tests swing setups over more days than intraday ones', async () => {
+    const swing = [savedSetup(7, 'Daily trend')]
+    api.setups.mockImplementation(async (kind: string) => ({
+      setups: kind === 'swing' ? swing : setups,
+      settings,
+    }))
+    renderWithQuery(<PastTests />)
+    await userEvent.click(await screen.findByRole('radio', { name: 'Swing' }))
+    await screen.findByRole('checkbox', { name: 'Daily trend' })
+    expect(screen.getByLabelText('Trading days (up to 500)')).toHaveValue(250)
+    await userEvent.click(screen.getByRole('button', { name: 'Start test' }))
+    await waitFor(() =>
+      expect(api.startTest).toHaveBeenCalledWith(
+        expect.objectContaining({ setup_ids: [7], days: 250 })
       )
     )
   })

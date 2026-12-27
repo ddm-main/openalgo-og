@@ -253,6 +253,21 @@ def react_stock_past_tests() -> ResponseReturnValue:
     return serve_react_app()
 
 
+@react_bp.route("/stock-trading/run", strict_slashes=False)
+def react_stock_run() -> ResponseReturnValue:
+    return serve_react_app()
+
+
+@react_bp.route("/option-trading/setups", strict_slashes=False)
+def react_option_setups() -> ResponseReturnValue:
+    return serve_react_app()
+
+
+@react_bp.route("/option-trading/run", strict_slashes=False)
+def react_option_run() -> ResponseReturnValue:
+    return serve_react_app()
+
+
 # Scalping Terminal
 @react_bp.route("/scalping", strict_slashes=False)
 def react_scalping():

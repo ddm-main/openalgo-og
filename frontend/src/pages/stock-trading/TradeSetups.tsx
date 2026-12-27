@@ -5,7 +5,9 @@ import {
   type SavedSetup,
   SETUPS_KEY,
   type SetupConfig,
+  type SetupKind,
   type SetupSettings,
+  setupsKey,
   tradeSetupsApi,
 } from '@/api/trade-setups'
 import { BAND_BUTTON } from '@/components/books-a/bookStyles'
@@ -28,14 +30,11 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { NativeSelect } from '@/components/ui/native-select'
 import { PageHeader } from '@/components/ui/page-header'
+import { Segmented } from '@/components/ui/segmented'
 import { INSET, MICRO, RULE_LINE } from '@/lib/classes'
+import { wordsOf } from '@/lib/errorWords'
 import { cn } from '@/lib/utils'
 import { showToast } from '@/utils/toast'
-
-const TITLE = 'Trade setups'
-
-const wordsOf = (error: unknown, fallback: string) =>
-  error instanceof Error && error.message ? error.message : fallback
 
 /** A name no saved setup has: "Copy of X", then "Copy of X 2". */
 function copyName(name: string, taken: string[]): string {
@@ -52,6 +51,7 @@ interface Draft {
 
 /** One setup being edited. The page holds the draft, so looking at another setup keeps it. */
 function SetupEditor({
+  kind,
   setup,
   setups,
   settings,
@@ -59,6 +59,7 @@ function SetupEditor({
   onDraft,
   onChosen,
 }: {
+  kind: SetupKind
   setup: SavedSetup
   setups: SavedSetup[]
   settings: SetupSettings
@@ -89,6 +90,7 @@ function SetupEditor({
     mutationFn: async () => {
       if (hasEmptyNumber(config)) throw new Error('Fill in every number before copying.')
       return tradeSetupsApi.add(
+        kind,
         copyName(
           setup.name,
           setups.map((other) => other.name)
@@ -175,15 +177,22 @@ function SetupEditor({
   )
 }
 
-export default function TradeSetups() {
-  const query = useQuery({ queryKey: SETUPS_KEY, queryFn: tradeSetupsApi.setups })
+/** The setups of one kind. The page holds the drafts, so changing kind keeps them. */
+function SetupsOfKind({
+  kind,
+  drafts,
+  onDraft,
+}: {
+  kind: SetupKind
+  drafts: Record<number, Draft | null>
+  onDraft: (id: number, draft: Draft | null) => void
+}) {
+  const query = useQuery({ queryKey: setupsKey(kind), queryFn: () => tradeSetupsApi.setups(kind) })
   const [chosenId, setChosenId] = useState<number | null>(null)
-  const [drafts, setDrafts] = useState<Record<number, Draft | null>>({})
 
   if (!query.data) {
     return (
-      <div data-page-flush>
-        <PageHeader title={TITLE} />
+      <>
         {query.isError ? (
           <Problem>
             {wordsOf(query.error, 'Your setups could not be loaded. Reload the page.')}
@@ -191,17 +200,13 @@ export default function TradeSetups() {
         ) : (
           <Loading>Loading your setups</Loading>
         )}
-      </div>
+      </>
     )
   }
   const { setups, settings } = query.data
   const setup = setups.find((item) => item.id === chosenId) ?? setups[0]
   return (
-    <div data-page-flush className="flex min-w-0 flex-col">
-      <PageHeader
-        title={TITLE}
-        description="When to enter, when to exit, how much, and when to stop for the day. No orders are placed from here."
-      />
+    <>
       <div className={cn('flex flex-wrap items-center gap-2 border-b py-3', RULE_LINE, INSET)}>
         <NativeSelect
           aria-label="Setup to change"
@@ -216,17 +221,66 @@ export default function TradeSetups() {
           ))}
         </NativeSelect>
         <Button asChild variant="outline" className={BAND_BUTTON}>
-          <Link to="/stock-trading/past-tests">Test on past days</Link>
+          <Link to={kind === 'option' ? '/option-trading/run' : '/stock-trading/run'}>
+            Run a setup
+          </Link>
         </Button>
+        {kind === 'option' ? (
+          <p className="text-text-2 text-sm">
+            Brokers keep no prices of expired options, so try option setups in Sandbox.
+          </p>
+        ) : (
+          <Button asChild variant="outline" className={BAND_BUTTON}>
+            <Link to="/stock-trading/past-tests">Test on past days</Link>
+          </Button>
+        )}
       </div>
       <SetupEditor
         key={setup.id}
+        kind={kind}
         setup={setup}
         setups={setups}
         settings={settings}
         draft={drafts[setup.id] ?? { name: setup.name, config: setup.config }}
-        onDraft={(draft) => setDrafts((all) => ({ ...all, [setup.id]: draft }))}
+        onDraft={(draft) => onDraft(setup.id, draft)}
         onChosen={setChosenId}
+      />
+    </>
+  )
+}
+
+const KINDS = [
+  { value: 'stock', label: 'Intraday' },
+  { value: 'swing', label: 'Swing' },
+]
+
+/** Saved setups: intraday and swing for stocks, or option setups. */
+export default function TradeSetups({ section }: { section: 'stock' | 'option' }) {
+  const [stockKind, setStockKind] = useState<SetupKind>('stock')
+  const [drafts, setDrafts] = useState<Record<number, Draft | null>>({})
+  const kind = section === 'option' ? 'option' : stockKind
+  return (
+    <div data-page-flush className="flex min-w-0 flex-col">
+      <PageHeader
+        title={section === 'option' ? 'Option setups' : 'Trade setups'}
+        description="When to enter, when to exit, how much, and when to stop for the day. No orders are placed from here."
+      />
+      {section === 'stock' ? (
+        <div className={cn('border-b py-3', RULE_LINE, INSET)}>
+          <Segmented
+            aria-label="Kind of setup"
+            className="inline-flex"
+            value={kind}
+            options={KINDS}
+            onValueChange={(value) => setStockKind(value === 'swing' ? 'swing' : 'stock')}
+          />
+        </div>
+      ) : null}
+      <SetupsOfKind
+        key={kind}
+        kind={kind}
+        drafts={drafts}
+        onDraft={(id, draft) => setDrafts((all) => ({ ...all, [id]: draft }))}
       />
     </div>
   )

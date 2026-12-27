@@ -5,6 +5,7 @@ import {
   Bot,
   Boxes,
   CandlestickChart,
+  CirclePlay,
   ClipboardList,
   Code2,
   Database,
@@ -97,6 +98,9 @@ export const sectionItems: NavItem[] = [
   { href: '/stock-trading', label: 'Intraday Stocks', icon: ListFilter },
   { href: '/stock-trading/setups', label: 'Trade Setups', icon: SlidersHorizontal },
   { href: '/stock-trading/past-tests', label: 'Past Tests', icon: History },
+  { href: '/stock-trading/run', label: 'Run Setups', icon: CirclePlay },
+  { href: '/option-trading/setups', label: 'Option Setups', icon: SlidersHorizontal },
+  { href: '/option-trading/run', label: 'Run Option Setups', icon: CirclePlay },
   { href: '/optionchain', label: 'Option Chain', icon: Table2 },
   { href: '/strategybuilder', label: 'Strategy Builder', icon: Hammer },
 ]
@@ -146,11 +150,14 @@ export const navGroups: NavGroup[] = [
       entry('/stock-trading'),
       entry('/stock-trading/setups'),
       entry('/stock-trading/past-tests'),
+      entry('/stock-trading/run'),
     ],
   },
   {
     label: 'Option Trading',
     items: [
+      entry('/option-trading/setups'),
+      entry('/option-trading/run'),
       entry('/scalping'),
       entry('/strategy'),
       entry('/optionchain'),

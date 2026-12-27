@@ -122,6 +122,7 @@ from blueprints.system_permissions import (
     system_permissions_bp,  # Import the system permissions blueprint
 )
 from blueprints.telegram import telegram_bp  # Import the telegram blueprint
+from blueprints.trade_desk import trade_desk_bp
 from blueprints.trade_setups import trade_setups_bp
 from blueprints.traffic import traffic_bp  # Import the traffic blueprint
 from blueprints.tv_json import tv_json_bp
@@ -155,6 +156,7 @@ from database.settings_db import init_db as ensure_settings_tables_exists
 from database.stock_filter_db import init_db as ensure_stock_filter_tables_exists
 from database.strategy_module_db import init_db as ensure_strategy_module_tables_exists
 from database.symbol import init_db as ensure_master_contract_tables_exists
+from database.trade_desk_db import init_db as ensure_trade_desk_tables_exists
 from database.trade_setups_db import init_db as ensure_trade_setups_tables_exists
 from database.traffic_db import init_logs_db as ensure_traffic_logs_exists
 from database.user_db import init_db as ensure_user_tables_exists
@@ -347,6 +349,7 @@ def create_app():
     app.register_blueprint(strategy_module_bp)  # Register Strategy Module blueprint
     app.register_blueprint(stock_trading_bp)
     app.register_blueprint(trade_setups_bp)
+    app.register_blueprint(trade_desk_bp)
     app.register_blueprint(master_contract_status_bp)
     app.register_blueprint(websocket_bp)  # Register WebSocket example blueprint
     app.register_blueprint(chart_test_bp)  # Register standalone chart test page (dev/testing only)
@@ -851,6 +854,7 @@ def setup_environment(app):
                 ("Watchlist DB", ensure_watchlist_tables_exists),
                 ("Stock Filter DB", ensure_stock_filter_tables_exists),
                 ("Trade Setups DB", ensure_trade_setups_tables_exists),
+                ("Trade Desk DB", ensure_trade_desk_tables_exists),
                 ("Alert Log DB", ensure_alert_log_tables_exists),
                 ("Alert Channels DB", ensure_alert_channel_tables_exists),
                 ("Chart Sync DB", ensure_chart_sync_tables_exists),
@@ -997,6 +1001,14 @@ def setup_environment(app):
                 end_interrupted()
             except Exception:
                 logger.exception("Failed to end the past tests a restart cut off")
+
+            try:
+                # Watches the stop losses of running trade setups, so a failure here is said aloud.
+                from services.trade_desk.schedule import start as start_trade_desk
+
+                start_trade_desk()
+            except Exception:
+                logger.exception("Failed to start the running trade setups")
 
             try:
                 # Server-side scalping SL / target / trailing-stop engine. Runs

@@ -1849,6 +1849,16 @@
    "why": "A webhook duplicate window."
   },
   {
+   "id": "services/trade_desk/desk.py:_flips",
+   "role": "state",
+   "why": "Trades to open the other way once an option's closing order fills; one job reads and writes it, and an entry goes when its trade closes."
+  },
+  {
+   "id": "services/trade_desk/signals.py:_read",
+   "role": "state",
+   "why": "The candle each running setup last read, so one is not acted on twice; one job reads and writes it, and entries older than 15 days are dropped."
+  },
+  {
    "id": "services/telegram_bot_service.py:_eventlet_installed",
    "role": "cache",
    "owner": "telegram bot",

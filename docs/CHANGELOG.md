@@ -12,8 +12,8 @@ below that point to them have no file here.
 
 - **Stock Trading, Intraday Stocks** picks the stocks to watch each trading day.
   Your filters (price, day change, volume, market cap, direction, plus gap,
-  52-week high or low, traded value, moving average and F&O only) are set on
-  that page. It places no orders.
+  52-week high or low, traded value, moving average, delivery percentage, P/E
+  and F&O only) are set on that page. It places no orders.
 - **The scan runs at 9:30** once you turn on Run every trading day; it is off
   until then. It keeps checking until 14:30 and adds a stock as it qualifies.
   Both times can be changed. A live scan needs your broker to be logged in.
@@ -21,21 +21,48 @@ below that point to them have no file here.
 - **OpenAlgo downloads NSE's daily file** for market cap and 30-day volume: 31
   days the first time, then one each trading evening while the daily scan is on.
   A past test downloads as many more days as it covers.
+- **Delivery percentage** comes from a second NSE file, for the newest 2 days,
+  or for each day of a past test that uses the filter.
+- **P/E and other company figures** come from a CSV file you upload, because
+  NSE and brokers send none. A new file replaces the last one.
+- **A stock's name opens its details**: NSE's figures, averages, RSI and
+  Supertrend from the daily chart, and your company figures.
 - **Early in the day** a stock is compared with its usual volume by that time;
   after the first scan, with its full 30-day average.
 - **Trade Setups** holds your rules in five parts: entry, exit, quantity, daily
   limits and times. Fifteen indicators can start a trade or confirm one, each
   with its own values. Exits are a stop loss, target, trailing stop, move to the
   entry price, partial exit, opposite signal and time limit. The day stops after
-  a loss, stop losses hit or losing trades in a row that you choose. Two setups
-  are there to start with. It places no orders.
+  a loss, stop losses hit or losing trades in a row that you choose, and a
+  week's loss stops new trades until the next one. Two setups are there to
+  start with, for intraday and for swing. It places no orders.
+- **Run Setups** trades a saved setup by itself, in Sandbox. A check comes
+  first. OpenAlgo must be running and your broker logged in. It buys and sells,
+  watches the stop loss and target, keeps a stop order with the exchange as a
+  backup, and closes intraday trades at your time. You can change a trade's
+  stop loss or target, close it, or stop the setup.
+- **One loss limit covers every running setup together**, for each of Sandbox
+  and Live. A tighter limit applies at once, a looser one from the next day.
+- **At 9:20 each trading day** every open position is looked at against your
+  rules. It only tells you, unless you let it close these setups' own trades.
+- **Option Setups and Run Option Setups** buy a NIFTY, BANKNIFTY or other index
+  call or put on a signal in the index. You choose the expiry, strike, lots or
+  the most to lose, and the last entry time on expiry day. They never sell
+  options first.
+- **Live is off** until you allow it on Run Setups. A setup may then start in
+  Live only after 10 days of trading in Sandbox and the other checks pass.
 - **Past Tests** trades up to four setups on up to 60 past days, with your
   charges and a slightly worse price, on each day's list from your filters or on
   stocks you name. It downloads past prices from your broker, so your broker must
   be logged in, and the first test can take many minutes.
 - **Not covered by a past test:** the order of prices inside one candle is not
   known, so it is taken to go against the trade first. Orders are taken to fill
-  in full. F&O only uses today's F&O list.
+  in full. F&O only uses today's F&O list. The P/E filter uses your latest
+  file for every past day. Option setups have no past test, because brokers
+  keep no prices of expired options.
+- **Not covered by a running setup:** it does not check how near a stock is to
+  its daily price limit, because the broker does not send that limit, and it
+  enters when a candle closes, not the moment a price is crossed.
 - **Option Trading** gathers Scalping, Strategies, Option Chain and Strategy
   Builder. Scalping moved there from Terminals and Strategies from Automate.
 - **Not covered:** a stock with a split or bonus in the last 30 trading days is

@@ -109,7 +109,10 @@ MIGRATIONS = [
     ("migrate_agent_commands.py", "Agent Bots Run Commands (off for every bot until turned on)"),
     ("migrate_password_reset_grants.py", "Password Reset Grants (single-use, expiring resets)"),
     ("migrate_sandbox_charges.py", "Sandbox Brokerage and Statutory Charges"),
-    ("migrate_stock_filter.py", "Stock Trading Filters, NSE Daily Figures, Setups and Past Tests"),
+    (
+        "migrate_stock_filter.py",
+        "Stock Trading Filters, NSE Daily Figures, Setups, Past Tests and Running Setups",
+    ),
     ("migrate_device_auth.py", "Device Sign-in (mobile and TV apps; off until Admin turns it on)"),
     ("migrate_chart_sync.py", "Chart Sync (web chart setup for devices)"),
     ("migrate_fo_close_dec_2026.py", "NFO and BFO Close at 15:45 (7 December 2026)"),

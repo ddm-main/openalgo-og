@@ -29,7 +29,7 @@ beforeEach(() => {
   api.change.mockImplementation(async (id: number, name: string, config: SetupConfig) => {
     stored = stored.map((setup) => (setup.id === id ? { ...setup, name, config } : setup))
   })
-  api.add.mockImplementation(async (name: string, config: SetupConfig) => {
+  api.add.mockImplementation(async (_kind: string, name: string, config: SetupConfig) => {
     stored = [...stored, { ...savedSetup(3, name), config }]
     return 3
   })
@@ -38,8 +38,8 @@ beforeEach(() => {
 const type = (name: string, value: string) =>
   fireEvent.change(screen.getByLabelText(name), { target: { value } })
 
-async function open() {
-  renderWithQuery(<TradeSetups />)
+async function open(section: 'stock' | 'option' = 'stock') {
+  renderWithQuery(<TradeSetups section={section} />)
   await screen.findByRole('heading', { name: 'First' })
 }
 
@@ -145,5 +145,49 @@ describe('TradeSetups', () => {
       expect(toast.error).toHaveBeenCalledWith('Stop loss: Distance must be between 0 and 1.')
     )
     expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled()
+  })
+
+  it('asks for the names only when the stocks are chosen by hand', async () => {
+    await open()
+    expect(screen.queryByLabelText('Entry: Names')).toBeNull()
+    fireEvent.change(screen.getByLabelText('Entry: Stocks'), { target: { value: 'chosen' } })
+    type('Entry: Names', 'SBIN, INFY')
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(api.change).toHaveBeenCalled())
+    expect(api.change.mock.calls[0][2].entry).toMatchObject({
+      stocks: 'chosen',
+      symbols: 'SBIN, INFY',
+    })
+  })
+
+  it('keeps an unsaved change while the swing setups are looked at', async () => {
+    await open()
+    type('Start a trade when, Crossover: Fast length', '7')
+    api.setups.mockImplementation(async (kind: string) => ({
+      setups: kind === 'swing' ? [savedSetup(5, 'Daily trend')] : structuredClone(stored),
+      settings,
+    }))
+    await userEvent.click(screen.getByRole('radio', { name: 'Swing' }))
+    await screen.findByRole('heading', { name: 'Daily trend' })
+    expect(api.setups).toHaveBeenCalledWith('swing')
+    await userEvent.click(screen.getByRole('radio', { name: 'Intraday' }))
+    await screen.findByRole('heading', { name: 'First' })
+    expect(screen.getByLabelText('Start a trade when, Crossover: Fast length')).toHaveValue(7)
+  })
+
+  it('shows which option to buy for option setups, and no past test', async () => {
+    const setup = savedSetup(1, 'First')
+    setup.config.option = { steps: 0 }
+    api.setups.mockResolvedValue({
+      setups: [setup],
+      settings: { ...settings, option: [{ ...settings.quantity[0], id: 'steps', label: 'Steps' }] },
+    })
+    await open('option')
+    expect(api.setups).toHaveBeenCalledWith('option')
+    expect(screen.queryByRole('link', { name: 'Test on past days' })).toBeNull()
+    await userEvent.click(screen.getByRole('tab', { name: 'Option' }))
+    type('Which option: Steps', '2')
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(api.change.mock.calls[0]?.[2].option).toEqual({ steps: 2 }))
   })
 })

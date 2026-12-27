@@ -7,13 +7,15 @@ from typing import Any
 from flask import Blueprint, jsonify, request, session
 from flask.typing import ResponseReturnValue
 
+from database import trade_desk_db
 from database import trade_setups_db as store
 from limiter import limiter
 from services.stock_filter.clock import iso, now_ist, stored
 from services.stock_filter.scan import ScanError
 from services.trade_setups import past_test
+from services.trade_setups.saved import setups_of
 from services.trade_setups.settings import (
-    STARTING_SETUPS,
+    FORMS,
     SetupError,
     complete,
     describe,
@@ -29,7 +31,7 @@ trade_setups_bp = Blueprint("trade_setups_bp", __name__, url_prefix="/trade-setu
 
 _api_limit = limiter.shared_limit("120 per minute", scope="trade_setups_api")
 
-_STOCK = "stock"
+_KIND_ERROR = "Choose stocks, swing or options. Reload the page."
 
 
 def _error(message: str, code: int) -> ResponseReturnValue:
@@ -48,16 +50,21 @@ def _body() -> dict[str, Any]:
     return payload
 
 
-def _setups(user_id: str) -> list[dict[str, Any]]:
-    """The trader's setups; the starting ones are saved the first time."""
-    found = store.list_setups(user_id, _STOCK)
-    if not found:
-        for name, config in STARTING_SETUPS.items():
-            store.save_setup(user_id, _STOCK, name, config, stored(now_ist()))
-        found = store.list_setups(user_id, _STOCK)
+def _kind(value: Any) -> str:
+    if not isinstance(value, str) or value not in FORMS:
+        raise SetupError(_KIND_ERROR)
+    return value
+
+
+def _setups(user_id: str, kind: str) -> list[dict[str, Any]]:
+    """The trader's setups of one kind; the starting ones are saved the first time."""
     return [
-        {**setup, "config": complete(setup["config"]), "updated_at": iso(setup["updated_at"])}
-        for setup in found
+        {
+            **setup,
+            "config": complete(setup["config"], kind),
+            "updated_at": iso(setup["updated_at"]),
+        }
+        for setup in setups_of(user_id, kind, stored(now_ist()))
     ]
 
 
@@ -65,22 +72,28 @@ def _setups(user_id: str) -> list[dict[str, Any]]:
 @check_session_validity
 @_api_limit
 def list_setups() -> ResponseReturnValue:
-    """Every setup, and what each setting is and accepts."""
+    """Every setup of one kind (``?kind=stock``), and what each setting is and accepts."""
+    kind = _kind(request.args.get("kind", "stock"))
     return jsonify(
         {
             "status": "success",
-            "data": {"setups": _setups(session["user"]), "settings": describe()},
+            "data": {"setups": _setups(session["user"], kind), "settings": describe(kind)},
         }
     )
 
 
 def _save(setup_id: int | None) -> ResponseReturnValue:
     payload = _body()
-    name, config = parse_name(payload.get("name")), parse_setup(payload.get("config"))
     user = session["user"]
-    if setup_id is not None and store.get_setup(user, setup_id) is None:
-        return _error("That setup is no longer saved. Reload the page.", 404)
-    saved = store.save_setup(user, _STOCK, name, config, stored(now_ist()), setup_id)
+    if setup_id is None:
+        kind = _kind(payload.get("kind", "stock"))
+    else:
+        existing = store.get_setup(user, setup_id)
+        if existing is None:
+            return _error("That setup is no longer saved. Reload the page.", 404)
+        kind = existing["kind"]
+    name, config = parse_name(payload.get("name")), parse_setup(payload.get("config"), kind)
+    saved = store.save_setup(user, kind, name, config, stored(now_ist()), setup_id)
     if saved is None:
         return _error(f"You already have a setup called {name}. Choose another name.", 409)
     return jsonify({"status": "success", "data": {"id": saved}})
@@ -90,7 +103,7 @@ def _save(setup_id: int | None) -> ResponseReturnValue:
 @check_session_validity
 @_api_limit
 def add_setup() -> ResponseReturnValue:
-    """Save a new setup. Body: ``{"name": ..., "config": {...}}``."""
+    """Save a new setup. Body: ``{"kind": "stock", "name": ..., "config": {...}}``."""
     return _save(None)
 
 
@@ -106,10 +119,15 @@ def change_setup(setup_id: int) -> ResponseReturnValue:
 @check_session_validity
 @_api_limit
 def delete_setup(setup_id: int) -> ResponseReturnValue:
-    if len(store.list_setups(session["user"], _STOCK)) <= 1:
-        return _error("Keep at least one setup. Change this one instead.", 409)
-    if not store.delete_setup(session["user"], setup_id):
+    user = session["user"]
+    setup = store.get_setup(user, setup_id)
+    if setup is None:
         return _error("That setup is no longer saved. Reload the page.", 404)
+    if len(store.list_setups(user, setup["kind"])) <= 1:
+        return _error("Keep at least one setup. Change this one instead.", 409)
+    if any(run["setup_id"] == setup_id for run in trade_desk_db.list_runs(user)):
+        return _error("This setup is running. Stop it first, then delete it.", 409)
+    store.delete_setup(user, setup_id)
     return jsonify({"status": "success"})
 
 
@@ -132,6 +150,7 @@ def list_tests() -> ResponseReturnValue:
             "data": {
                 "tests": [_test_reply(test) for test in store.list_tests(session["user"])],
                 "most_days": past_test.MOST_DAYS,
+                "most_swing_days": past_test.MOST_SWING_DAYS,
                 "most_setups": past_test.MOST_SETUPS,
                 "most_symbols": past_test.MOST_SYMBOLS,
             },
@@ -152,14 +171,19 @@ def start_test() -> ResponseReturnValue:
     ids = payload.get("setup_ids")
     if not isinstance(ids, list) or not all(type(item) is int for item in ids):
         raise SetupError("Choose the setups to test.")
-    chosen = {}
+    chosen, kinds = {}, set()
     for setup_id in dict.fromkeys(ids):
         setup = store.get_setup(user, setup_id)
         if setup is None:
             return _error("A setup you chose is no longer saved. Reload the page.", 404)
-        chosen[setup["name"]] = parse_setup(complete(setup["config"]))
+        kinds.add(setup["kind"])
+        chosen[setup["name"]] = parse_setup(complete(setup["config"], setup["kind"]), setup["kind"])
+    if "option" in kinds:
+        raise SetupError("Brokers keep no prices of expired options, so try options in Sandbox.")
+    if len(kinds) > 1:
+        raise SetupError("Test intraday and swing setups separately.")
     try:
-        test_id = past_test.start(user, past_test.parse_request(payload, chosen))
+        test_id = past_test.start(user, past_test.parse_request(payload, chosen, *kinds))
     except ScanError as error:
         return _error(str(error), 409)
     if test_id is None:
