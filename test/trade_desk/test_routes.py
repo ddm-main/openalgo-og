@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
+from desk_world import USER, World, plain, start, trades
 from flask import Flask
 from flask.testing import FlaskClient
 
@@ -15,7 +16,6 @@ from limiter import limiter
 from services.risk import Side
 from services.trade_desk import checks, settings
 from services.trade_setups.settings import parse_setup
-from test.trade_desk.conftest import USER, World, plain, start, trades
 
 
 @pytest.fixture

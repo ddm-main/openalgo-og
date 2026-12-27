@@ -6,6 +6,7 @@ from datetime import timedelta
 from typing import Any
 
 import pytest
+from desk_world import SBIN, USER, World, plain, start, trades, words
 
 from database import trade_desk_db as store
 from services.risk import Side
@@ -13,7 +14,6 @@ from services.strategy_module import order_dispatch
 from services.strategy_module.order_dispatch import DispatchResult
 from services.trade_desk import settings
 from services.trade_desk.market import Price
-from test.trade_desk.conftest import SBIN, USER, World, plain, start, trades, words
 
 BUY, SELL = Side.BUY, Side.SELL
 

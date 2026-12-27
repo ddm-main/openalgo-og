@@ -7,6 +7,7 @@ from typing import Any
 
 import numpy as np
 import pytest
+from desk_world import SBIN, USER, World, plain, start, trades, words
 
 from database import trade_desk_db as store
 from database import trade_setups_db
@@ -19,7 +20,6 @@ from services.trade_desk.contracts import NoContract
 from services.trade_desk.market import Price
 from services.trade_setups import past_candles
 from services.trade_setups.settings import SetupError, parse_setup
-from test.trade_desk.conftest import SBIN, USER, World, plain, start, trades, words
 
 NIFTY = ("NIFTY", "NSE_INDEX")
 CALL, PUT = ("NIFTY24DEC2625000CE", "NFO"), ("NIFTY24DEC2625000PE", "NFO")
