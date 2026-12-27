@@ -13,8 +13,9 @@ import {
 } from '@/api/trade-setups'
 import { BAND_BUTTON } from '@/components/books-a/bookStyles'
 import { Loading, Problem, Section } from '@/components/stock-trading/Section'
+import { PriceChecks } from '@/components/trade-setups/PriceChecks'
 import { FIELD } from '@/components/trade-setups/SettingField'
-import { SetupComparison, SetupDetail } from '@/components/trade-setups/TestResults'
+import { resultsOf, SetupComparison, SetupDetail } from '@/components/trade-setups/TestResults'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { EmptyState } from '@/components/ui/empty-state'
@@ -100,7 +101,7 @@ function NewTest({
   return (
     <Section
       title="New test"
-      detail="Trades each setup on past days with your charges, using only what was known at the time. The first test downloads past prices from your broker, about a second a stock, so it can take many minutes."
+      detail="Trades each setup on past days with your charges, under the money, trade and loss limits on Run Setups, using only what was known at the time. The first test downloads past prices from your broker, about a second a stock, so it can take many minutes."
       actions={
         <Button
           className={BAND_BUTTON}
@@ -246,7 +247,8 @@ function FinishedTest({ test }: { test: PastTest }) {
   const detail = result
     ? `${result.days} trading days, ${result.stocks} different stocks listed. A past result does not promise a future one.`
     : undefined
-  const setup = result?.setups[shown] ?? result?.setups[0]
+  const results = result ? resultsOf(result) : []
+  const setup = results[shown] ?? results[0]
   return (
     <>
       <Section
@@ -270,17 +272,18 @@ function FinishedTest({ test }: { test: PastTest }) {
           </Problem>
         ) : null}
         {query.isPending ? <Loading>Loading the results</Loading> : null}
-        {result ? <SetupComparison result={result} /> : null}
+        {result ? <SetupComparison results={results} /> : null}
       </Section>
-      {result && setup ? (
+      {result ? <PriceChecks result={result} /> : null}
+      {setup ? (
         <>
-          {result.setups.length > 1 ? (
+          {results.length > 1 ? (
             <div className={cn('py-3', INSET)}>
               <Segmented
                 aria-label="Setup to look at"
                 className="inline-flex max-w-full overflow-x-auto"
                 value={String(shown)}
-                options={result.setups.map((item, index) => ({
+                options={results.map((item, index) => ({
                   value: String(index),
                   label: item.name,
                 }))}

@@ -37,6 +37,7 @@ const MISSED: Record<string, string> = {
   per_stock: 'Stock already traded that day',
   wait: 'Waiting after a stop loss',
   paused: 'Paused after losing trades',
+  section_open: 'Most open stock trades reached',
   no_stop: 'Stop loss could not be placed',
   too_small: 'Money too small for one share',
   moved_too_far: 'Stock had moved too far',
@@ -168,8 +169,13 @@ function TradeTable({ trades }: { trades: TestTrade[] }) {
         {trades.map((trade) => {
           const entered = new Date(trade.entry_time * 1000)
           return (
-            <TableRow key={`${trade.symbol}-${trade.entry_time}`}>
-              <TableCell className="font-medium">{trade.symbol}</TableCell>
+            <TableRow key={`${trade.setup ?? ''}-${trade.symbol}-${trade.entry_time}`}>
+              <TableCell className="font-medium">
+                {trade.symbol}
+                {trade.setup ? (
+                  <span className="text-text-2 block text-xs font-normal">{trade.setup}</span>
+                ) : null}
+              </TableCell>
               <TableCell>
                 <Badge
                   variant="outline"
@@ -308,12 +314,19 @@ export function SetupDetail({ result }: { result: SetupResult }) {
   )
 }
 
+/** Each tested setup, then all of them trading at once when there are several. */
+export function resultsOf(result: TestResult): SetupResult[] {
+  return result.together
+    ? [...result.setups, { ...result.together, name: 'All together' }]
+    : result.setups
+}
+
 /** Every tested setup beside the others. */
-export function SetupComparison({ result }: { result: TestResult }) {
+export function SetupComparison({ results }: { results: SetupResult[] }) {
   return (
     <Figures
       label="Setups compared"
-      columns={result.setups.map((setup) => ({ name: setup.name, totals: setup.all }))}
+      columns={results.map((setup) => ({ name: setup.name, totals: setup.all }))}
     />
   )
 }

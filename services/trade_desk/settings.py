@@ -73,13 +73,16 @@ def parse(raw: Any) -> dict[str, Any]:
     return dict(raw)
 
 
-def _limit(config: Mapping[str, Any]) -> float | None:
+def day_loss(config: Mapping[str, Any]) -> float | None:
+    """The most every setup together may lose in a day, or None when that limit is off."""
     return float(config["total_loss"]) if config["total_on"] else None
 
 
 def save(user_id: str, config: Mapping[str, Any], today: date) -> None:
     """Save the settings. A looser loss limit starts the next day; a tighter one now."""
-    known = [limit for limit in (total_limit(user_id, today), _limit(config)) if limit is not None]
+    known = [
+        limit for limit in (total_limit(user_id, today), day_loss(config)) if limit is not None
+    ]
     held = {"day": today.isoformat(), "limit": min(known, default=None)}
     store.save_settings(user_id, {**config, "held": held})
 
@@ -89,4 +92,4 @@ def total_limit(user_id: str, today: date) -> float | None:
     held = store.get_settings(user_id).get("held")
     if held is not None and held["day"] == today.isoformat():
         return None if held["limit"] is None else float(held["limit"])
-    return _limit(load(user_id))
+    return day_loss(load(user_id))

@@ -179,7 +179,8 @@ class _Pass:
         swing = run["kind"] == "swing"
         minutes = past_candles.WHOLE_DAY if swing else 5 if size >= 5 else 1  # noqa: PLR2004 - minutes
         allowed = watched(run, setup, self.now.date())
-        listed = list(allowed)[:MOST_WATCHED]
+        most = setup["entry"].get("most_stocks", MOST_WATCHED)
+        listed = list(allowed)[:most]
         entries = swing or simulate.may_enter_at(
             setup["times"], self.now.hour * 60 + self.now.minute
         )
@@ -211,8 +212,8 @@ class _Pass:
         words = []
         if missing:
             words.append(f"Your broker sent no fresh candles for {missing} of {len(instruments)}.")
-        if len(allowed) > MOST_WATCHED:
-            words.append(f"Watching the first {MOST_WATCHED} of {len(allowed)} stocks.")
+        if len(allowed) > most:
+            words.append(f"Watching the first {most} of {len(allowed)} stocks.")
         if not allowed:
             words.append("No stocks are on today's list yet.")
         return " ".join(words)

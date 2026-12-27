@@ -1,6 +1,7 @@
 """Past tests from start to stored result, with a broker and NSE figures the test sets."""
 
 import copy
+import dataclasses
 from datetime import date, datetime, timedelta
 
 import numpy as np
@@ -10,9 +11,11 @@ from flask import Flask
 from blueprints.trade_setups import trade_setups_bp
 from database import stock_filter_db, trade_desk_db, trade_setups_db
 from services import history_service
-from services.stock_filter import filters, scan
+from services.stock_filter import filters, nse_daily, scan
 from services.stock_filter.clock import IST
-from services.trade_setups import past_candles, past_test, results
+from services.trade_desk import settings as desk_settings
+from services.trade_setups import past_candles, past_test, results, simulate
+from services.trade_setups.data_check import NseDay, check_day
 from services.trade_setups.settings import (
     SetupError,
     complete,
@@ -66,12 +69,19 @@ class Broker:
             return False, {"message": "Invalid openalgo apikey"}, 403
         if symbol not in self.rows:
             return False, {"message": "none"}, 500
+        # Set in 5-minute candles; a request for smaller ones gets each cut into five.
+        cut = 5 if interval == "1m" else 1
         rows = [
-            row
+            {**row, "timestamp": row["timestamp"] + part * 60, "volume": row["volume"] / cut}
             for row in self.rows[symbol]
+            for part in range(cut)
             if start <= datetime.fromtimestamp(row["timestamp"], IST).date().isoformat() <= end
         ]
         return True, {"data": rows}, 200
+
+
+def no_nse_file(_day):
+    raise nse_daily.NotPublished("NSE's file is not out yet.")
 
 
 @pytest.fixture
@@ -81,6 +91,7 @@ def broker(monkeypatch):
     monkeypatch.setattr(past_test, "now_ist", lambda: NOW)
     monkeypatch.setattr(past_candles, "now_ist", lambda: NOW)
     monkeypatch.setattr(scan, "api_key_for", lambda _user: "key")
+    monkeypatch.setattr(nse_daily, "fetch_file", no_nse_file)
     monkeypatch.setattr(
         scan, "listed_symbols", lambda _exchange, _column: frozenset({"AAA", "BBB"})
     )
@@ -137,6 +148,8 @@ def test_chosen_stocks_are_traded_and_the_result_is_stored(broker):
     broker.rows["AAA"] = day_rows(before, [100] * 75) + day_rows(LAST, UP_DAY)
     test = run(ask())
     assert (test["status"], test["problem"]) == ("done", None)
+    # Trades are judged minute by minute, whatever candle the setup reads its signals from.
+    assert {interval for _symbol, interval, *_dates in broker.asked} == {"1m"}
     (setup,) = test["result"]["setups"]
     (trade,) = setup["trades"]
     assert trade["entry_price"] == 101
@@ -249,6 +262,12 @@ def test_the_filters_pick_the_stocks_a_scan_would_have(broker):
             ranges={"AAA": (107, 100), "BBB": (106, 100), "CCC": (104, 100)},
         )
         day = prev_trading_day(day)
+    stock_filter_db.save_day(
+        LAST,
+        [nse_share("AAA", close=110.0), nse_share("BBB", close=106.0), nse_share("CCC")],
+        STAMP,
+        ranges={"AAA": (110, 106), "BBB": (106, 100), "CCC": (104, 100)},
+    )
     broker.rows["AAA"] = day_rows(LAST, [106, 106, 106, 107, 109.5, *[110] * 70], volume=500)
     broker.rows["BBB"] = day_rows(LAST, [100] * 8 + [106] * 67, volume=200)
     test = run(ask(days=1, symbols=[]))
@@ -281,6 +300,163 @@ def test_nifty_direction_is_against_the_day_before():
     before = prev_trading_day(LAST)
     candles = past_candles.clean(day_rows(before, [100, 200]) + day_rows(LAST, [199, 201]), 5)
     assert list(past_test.nifty_up(candles).values()) == [False, True]
+
+
+# --- Prices checked against NSE -------------------------------------------------
+
+
+def nse_says(day, **changes):
+    """NSE's file for a day of UP_DAY in AAA, with what the test changes."""
+    share = {"close": 103.5, "volume": 7500, **changes}
+    high_low = (share.pop("high", 103.5), share.pop("low", 100))
+    stock_filter_db.save_day(day, [nse_share("AAA", **share)], STAMP, ranges={"AAA": high_low})
+
+
+def test_prices_that_agree_with_nse_are_counted_as_checked(broker):
+    broker.rows["AAA"] = day_rows(LAST, UP_DAY)
+    nse_says(LAST, volume=5000)
+    checks = run(ask(days=1))["result"]["checks"]
+    assert (checks["checked"], checks["unchecked"], checks["left_out"]) == (1, 0, [])
+    # The volume is far off, which matters only to a setup that decides by it.
+    assert checks["volume_off"] == 1
+
+
+def test_a_day_nse_has_no_file_for_is_counted_as_not_checked(broker):
+    broker.rows["AAA"] = day_rows(LAST, UP_DAY)
+    checks = run(ask(days=1))["result"]["checks"]
+    assert (checks["checked"], checks["unchecked"]) == (0, 1)
+
+
+def test_no_result_when_prices_differ_from_nse(broker):
+    broker.rows["AAA"] = day_rows(LAST, UP_DAY)
+    nse_says(LAST, high=110)
+    test = run(ask(days=1))
+    assert (test["status"], test["result"]) == ("failed", None)
+    assert "1 of 1 stock days, first AAA on 2026-12-24" in test["problem"]
+
+
+def test_one_wrong_stock_day_is_left_out_and_named():
+    checks = past_test.Checks()
+    candles = past_candles.clean(day_rows(LAST, [100, 101]), 5)
+    truth = NseDay(high=101, low=100, close=101, volume=200, traded_value=1)
+    for number in range(20):
+        nse = dataclasses.replace(truth, low=90) if number == 7 else truth
+        assert checks.passes((f"S{number}", LAST), candles, nse, 75, False) is (number != 7)
+    checks.judge()
+    assert checks.to_dict()["left_out"] == [
+        {"symbol": "S7", "date": "2026-12-24", "what": "low", "broker": 100, "nse": 90}
+    ]
+
+
+@pytest.mark.parametrize(("kind", "days_left"), [("stock", 1), ("swing", 0)])
+def test_a_wrong_day_drops_a_stock_from_a_whole_swing_test(broker, kind, days_left):
+    before = prev_trading_day(LAST)
+    names = ["AAA", *(f"S{number}" for number in range(9))]
+    for day, high in ((before, 100), (LAST, 110)):
+        shares = [nse_share(name, close=100, volume=7500) for name in names]
+        ranges = {name: (high if name == "AAA" else 100, 100) for name in names}
+        stock_filter_db.save_day(day, shares, STAMP, ranges=ranges)
+    minutes = past_candles.WHOLE_DAY if kind == "swing" else 5
+    prices = [100] if kind == "swing" else [100] * 75
+    rows = day_rows(before, prices, 7500 // len(prices)) + day_rows(LAST, prices)
+    candles = dict.fromkeys(names, past_candles.clean(rows, minutes))
+    setup = simple_setup(kind)
+    request = past_test.TestRequest({"A": setup}, 2, (), 0, kind)
+    job = past_test._Job(begin(request), "me", request)
+    listed = [simulate.Watched(name, "both", 0) for name in names]
+    good = job._checked(candles, {before: listed, LAST: listed}, past_test.Checks())
+    kept = [[stock.symbol for stock in watched].count("AAA") for watched in good.values()]
+    assert kept == [days_left, 0]
+    assert [len(watched) for watched in good.values()] == [9 + days_left, 9]
+
+
+@pytest.mark.parametrize(
+    ("change", "by_volume", "what"),
+    [
+        ({}, True, None),
+        ({"high": 100.51}, False, "high"),
+        ({"high": 100.49}, False, None),
+        ({"close": 102}, False, "close"),
+        ({"close": 101}, False, None),
+        ({"volume": 50_000}, True, "volume"),
+        ({"volume": 50_000}, False, None),
+    ],
+)
+def test_each_figure_is_held_to_its_allowance(change, by_volume, what):
+    candles = past_candles.clean(day_rows(LAST, [100] * 375, minutes=1), 1)
+    truth = NseDay(**{"high": 100, "low": 100, "close": 100, "volume": 37_500, "traded_value": 1})
+    problem = check_day(candles, dataclasses.replace(truth, **change), 375, by_volume)
+    assert (problem and problem.what) == what
+
+
+def test_missing_minutes_count_only_in_a_busy_stock():
+    candles = past_candles.clean(day_rows(LAST, [100] * 369, minutes=1), 1)
+    quiet = NseDay(high=100, low=100, close=100, volume=36_900, traded_value=1e6)
+    assert check_day(candles, quiet, 375, False) is None
+    problem = check_day(candles, dataclasses.replace(quiet, traded_value=1e9), 375, False)
+    assert problem is not None and (problem.what, problem.broker, problem.nse) == (
+        "minutes",
+        369,
+        375,
+    )
+
+
+def test_saved_prices_with_more_than_two_decimals_keep_them():
+    rows = day_rows(LAST, [100.05, 100.0525])
+    candles = past_candles.clean(rows, 5)
+    again = past_candles._unpack(past_candles._pack(candles), 5)
+    assert again.close.tolist() == [100.05, 100.0525]
+
+
+# --- The limits setups share ----------------------------------------------------
+
+
+def ask_two(symbols):
+    raw = {"days": 1, "symbols": symbols, "worse_pct": 0}
+    setup = breakout_setup()
+    setup["entry"]["first"] = "list"
+    parsed = parse_setup(setup)
+    return past_test.parse_request(raw, {"A": parsed, "B": parsed})
+
+
+def share(monkeypatch, **changes):
+    config = {**desk_settings.START, **changes}
+    monkeypatch.setattr(desk_settings, "load", lambda _user: config)
+
+
+def test_one_setup_keeps_to_the_sections_open_trades(broker, monkeypatch):
+    share(monkeypatch, stock_open=1)
+    broker.rows = {"AAA": day_rows(LAST, UP_DAY), "BBB": day_rows(LAST, UP_DAY)}
+    result = run(ask(days=1, symbols=["AAA", "BBB"]))["result"]
+    (setup,) = result["setups"]
+    assert [trade["symbol"] for trade in setup["trades"]] == ["AAA"]
+    assert setup["missed"] == [{"reason": "section_open", "count": 1}]
+    assert result["together"] is None
+
+
+def test_several_setups_are_also_tested_together(broker, monkeypatch):
+    share(monkeypatch, stock_open=1)
+    broker.rows["AAA"] = day_rows(LAST, UP_DAY)
+    result = run(ask_two(["AAA"]))["result"]
+    # Alone each has the one trade to itself; together they share it.
+    assert [setup["all"]["trades"] for setup in result["setups"]] == [1, 1]
+    (trade,) = result["together"]["trades"]
+    assert trade["setup"] == "A"
+    assert result["together"]["missed"] == [{"reason": "section_open", "count": 1}]
+
+
+def test_filters_that_cannot_know_the_past_are_said(broker, monkeypatch):
+    raw = filters.default_config().to_dict()
+    for name in ("pe", "fno_only"):
+        raw["filters"][name]["on"] = True
+    config = filters.parse_config(raw)
+    monkeypatch.setattr(scan, "settings_for", lambda _user: (config, False))
+    request = ask(days=1, symbols=[])
+    job = past_test._Job(begin(request), "me", request)
+    # NSE's file is not there to list stocks from; what the filters cannot know is noted first.
+    with pytest.raises(nse_daily.NotPublished):
+        job._filtered([LAST])
+    assert job.cautions == ["pe", "fno"]
 
 
 # --- Results -----------------------------------------------------------------
@@ -506,8 +682,6 @@ def test_stopping_a_test_ends_its_downloads(broker, monkeypatch):
 
 def walk_of(setup, prices, kind="stock", minutes=5):
     """A setup walked over candles that each open and close at one price."""
-    from services.trade_setups import simulate
-
     day = LAST
     if kind == "stock":
         rows = day_rows(day, prices)
@@ -617,6 +791,109 @@ def test_the_weeks_loss_stops_the_rest_of_the_week_in_a_test():
     limits = DayLimits(week_loss=100)
     assert judge_money(DayState(realized=-40, week_before=-60), limits, 0).ended is DayEnd.WEEK
     assert judge_money(DayState(realized=-40, week_before=-59), limits, 0).ended is None
+
+
+def minute_walk(setups, prices, shared=None, signal_at=9):
+    """Setups walked over one day of 1-minute candles in AAA and BBB, all buying at once."""
+    candles = past_candles.clean(day_rows(LAST, prices, minutes=1), 1)
+    number = int(candles.day[0])
+    walks = []
+    for setup in setups:
+        setup["times"]["first_entry"] = "09:15"
+        made = simulate.for_days(setup, candles, {number})
+        buy = np.zeros(len(candles), dtype=bool)
+        buy[signal_at] = True
+        made = dataclasses.replace(
+            made,
+            buy=buy,
+            sell=buy & False,
+            against_buy=buy & False,
+            last_close=np.full(len(buy), prices[0]),
+        )
+        stocks = {"AAA": made, "BBB": made}
+        walk = simulate.Walk(setup, stocks, lambda _action, _value: 0.0, 0, shared=shared)
+        walks.append((walk, [simulate.Watched(symbol, "both", 0) for symbol in stocks]))
+    simulate.together(walks, number)
+    return [walk for walk, _watched in walks]
+
+
+def test_the_order_of_prices_within_five_minutes_is_known():
+    """In one 5-minute candle this day would look as if the stop loss came first."""
+    setup = simple_setup()
+    setup["entry"].update(most_run_pct=0, most_late_pct=0)
+    setup["exits"]["target"].update(on=True, type="percent", value=2)
+    (walk,) = minute_walk([setup], [100] * 11 + [102.5, 101, 90, *[90] * 20])
+    assert {trade["exits"][0]["reason"] for trade in walk.trades} == {"target"}
+
+
+def test_setups_together_open_no_more_than_the_section_allows():
+    from services.trade_setups.simulate import Shared
+
+    setup = simple_setup()
+    setup["entry"].update(most_run_pct=0, most_late_pct=0)
+    shared = Shared(money=1_000_000, most_open=3, loss=None)
+    walks = minute_walk([setup, copy.deepcopy(setup)], [100] * 40, shared)
+    assert [len(walk.trades) for walk in walks] == [2, 1]
+    assert walks[1].missed == {"section_open": 1}
+    (skipped,) = walks[1].skipped
+    assert (skipped["symbol"], skipped["side"], skipped["reason"]) == ("BBB", "buy", "section_open")
+
+
+def test_setups_together_spend_no_more_than_the_section_has():
+    from services.trade_setups.simulate import Shared
+
+    setup = simple_setup()
+    setup["entry"].update(most_run_pct=0, most_late_pct=0)
+    setup["quantity"]["shares"] = 10
+    shared = Shared(money=2500, most_open=50, loss=None)
+    walks = minute_walk([setup, copy.deepcopy(setup)], [100] * 40, shared)
+    assert [[trade["quantity"] for trade in walk.trades] for walk in walks] == [[10, 10], [5]]
+
+
+def test_the_shared_loss_limit_ends_the_day_for_every_setup():
+    from services.trade_setups.simulate import Shared
+
+    setup = simple_setup()
+    setup["entry"].update(most_run_pct=0, most_late_pct=0)
+    setup["limits"]["at_limit"] = "close"
+    shared = Shared(money=1_000_000, most_open=50, loss=6)
+    walks = minute_walk([setup, copy.deepcopy(setup)], [100] * 15 + [98] * 25, shared)
+    assert [list(walk.ended.values()) for walk in walks] == [["total"], ["total"]]
+    assert {trade["exits"][0]["reason"] for walk in walks for trade in walk.trades} == {"day_limit"}
+
+
+def test_only_the_first_stocks_on_the_list_are_watched():
+    setup = simple_setup()
+    setup["entry"].update(most_run_pct=0, most_late_pct=0, most_stocks=1)
+    (walk,) = minute_walk([setup], [100] * 40)
+    assert [trade["symbol"] for trade in walk.trades] == ["AAA"]
+
+
+def test_a_swing_trade_is_judged_on_smaller_candles_while_it_is_open():
+    """The daily candle alone would take the stop loss first; the 5-minute ones show the target."""
+    setup = simple_setup("swing")
+    setup["entry"].update(most_run_pct=0)
+    setup["exits"]["target"].update(on=True, type="percent", value=4)
+    simulated, prepared, blank = walk_of(setup, [100, 100, 100], "swing", past_candles.WHOLE_DAY)
+    wide = dataclasses.replace(prepared.candles, high=np.full(3, 105.0), low=np.full(3, 90.0))
+    buy = blank.copy()
+    buy[0] = True
+    prepared = dataclasses.replace(
+        prepared, candles=wide, buy=buy, sell=blank, last_close=np.full(3, 100.0)
+    )
+    finer = past_candles.clean(day_rows(LAST - timedelta(days=1), [100, 105, 90]), 5)
+    asked = []
+
+    def inside(symbol, day):
+        asked.append((symbol, day))
+        return finer
+
+    walk = simulated.Walk(setup, {"AAA": prepared}, lambda _a, _v: 0.0, 0, inside=inside)
+    for number in wide.day.tolist():
+        walk.day(number, [simulate.Watched("AAA", "both", 0)])
+    assert [trade["exits"][0]["reason"] for trade in walk.trades] == ["target"]
+    assert asked == [("AAA", int(wide.day[1]))]
+    assert walk.rough == 0
 
 
 def test_options_are_not_tested_on_past_days(client, broker):

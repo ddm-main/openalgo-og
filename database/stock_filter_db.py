@@ -281,6 +281,7 @@ def shares_on(trade_date: date) -> list[Any]:
             NseDailyShare.open,
             NseDailyShare.close,
             NseDailyShare.volume,
+            NseDailyShare.traded_value,
             NseDailyShare.high_52w,
             NseDailyShare.low_52w,
             NseDailyShare.market_cap,

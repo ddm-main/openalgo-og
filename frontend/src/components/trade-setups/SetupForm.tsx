@@ -167,7 +167,7 @@ function EntryPart({ settings, config, onChange }: PartProps) {
         {general('candle', 'direction')}
       </Row>
       {has('stocks') ? (
-        <Row title="Which stocks">{general('stocks', 'symbols', 'first')}</Row>
+        <Row title="Which stocks">{general('stocks', 'symbols', 'most_stocks', 'first')}</Row>
       ) : null}
       <Row title="Start a trade when" detail={detailOf(settings.rules, entry.trigger.rule)}>
         <RuleFields

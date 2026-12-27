@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from typing import Any
 
 import numpy as np
@@ -106,35 +106,47 @@ def usual_volume_times(candles: Candles) -> rules.Floats:
     return times
 
 
-def why(entry: Mapping[str, Any], base: Candles, index: int, side: Side) -> str:
-    """Why the setup traded at the close of one candle.
+def reasons_for(
+    entry: Mapping[str, Any], base: Candles, signals: Iterable[tuple[int, Side]]
+) -> dict[int, str]:
+    """Why the setup traded at each signal, by the index of the candle it came at.
 
     Args:
         entry: The setup's entry settings.
-        base: The candles the signal was read from; they may be smaller than the setup's own.
-        index: The candle in ``base`` that closed.
-        side: The side that was signalled.
+        base: The candles the signals were read from; they may be smaller than the setup's own.
+        signals: Each signal's candle in ``base``, and its side.
     """
+    asked = list(signals)
+    if not asked:
+        return {}
     size = CANDLE_MINUTES[entry["candle"]]
-    candles, at = base, index
+    candles, finished = base, np.arange(len(base))
     if size != base.minutes:
         candles, finished = rules.larger(base, size)
-        at = int(finished[index])
-    up = side is Side.BUY
+    votes = [(rule, rules.confirms(rule, candles)) for rule in entry["confirmations"]]
+    busy = usual_volume_times(candles)
     trigger = entry["trigger"]
-    words = _BEGAN[trigger["rule"]](trigger["values"], up)
-    agreed = [
-        _AGREES[rule["rule"]](rule["values"], up)
-        for rule in entry["confirmations"]
-        if rules.confirms(rule, candles)[0 if up else 1][at]
-    ]
-    times = float(usual_volume_times(candles)[at])
-    if not np.isnan(times):
-        agreed.append(f"volume {times:.1f} times usual")
-    if not agreed:
-        return words
-    last = agreed.pop()
-    return f"{words}, with {', '.join(agreed)}{' and ' if agreed else ''}{last}"
+    found = {}
+    for index, side in asked:
+        at, up = int(finished[index]), side is Side.BUY
+        agreed = [
+            _AGREES[rule["rule"]](rule["values"], up)
+            for rule, sides in votes
+            if sides[0 if up else 1][at]
+        ]
+        if not np.isnan(busy[at]):
+            agreed.append(f"volume {busy[at]:.1f} times usual")
+        words = _BEGAN[trigger["rule"]](trigger["values"], up)
+        if agreed:
+            last = agreed.pop()
+            words += f", with {', '.join(agreed)}{' and ' if agreed else ''}{last}"
+        found[index] = words
+    return found
 
 
-__all__ = ["usual_volume_times", "why"]
+def why(entry: Mapping[str, Any], base: Candles, index: int, side: Side) -> str:
+    """Why the setup traded at the close of one candle."""
+    return reasons_for(entry, base, [(index, side)])[index]
+
+
+__all__ = ["reasons_for", "usual_volume_times", "why"]

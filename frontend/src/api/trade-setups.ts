@@ -117,6 +117,8 @@ export interface TestTrade {
   entry_price: number
   /** Missing in tests run before reasons were kept. */
   why?: string
+  /** Which setup traded it, in the figures of all setups together. */
+  setup?: string
   quantity: number
   stop: number
   target: number | null
@@ -153,6 +155,24 @@ export interface TestResult {
   listed: number[]
   stocks: number
   setups: SetupResult[]
+  /** All setups at once, sharing the section's money and limits; null with one setup. */
+  together?: Omit<SetupResult, 'name'> | null
+  /** How the prices compared with NSE's file. Missing in tests run before they were compared. */
+  checks?: {
+    checked: number
+    unchecked: number
+    volume_off: number
+    left_out: {
+      symbol: string
+      date: string
+      what: string
+      broker: number | null
+      nse: number | null
+    }[]
+    left_out_count: number
+    rough: number
+  }
+  cautions?: string[]
 }
 
 export interface PastTest {

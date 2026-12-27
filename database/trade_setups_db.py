@@ -31,7 +31,7 @@ db_session = scoped_session(sessionmaker(autocommit=False, autoflush=False, bind
 
 #: Finished tests kept for each trader, and stocks whose candles are kept.
 KEEP_TESTS = 50
-KEEP_CANDLES = 1500
+KEEP_CANDLES = 1000
 
 
 class Base(DeclarativeBase):

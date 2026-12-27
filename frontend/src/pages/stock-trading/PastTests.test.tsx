@@ -114,6 +114,47 @@ beforeEach(() => {
 })
 
 describe('PastTests', () => {
+  it('shows all setups together after each one alone', async () => {
+    const { name: _name, ...both } = setupResult('Both')
+    const trade = { ...traded.trades[0], setup: 'Second' }
+    api.test.mockResolvedValue({
+      ...past(),
+      result: { ...result, together: { ...both, trades: [trade] } },
+    })
+    serve([past()])
+    renderWithQuery(<PastTests />)
+    const table = await screen.findByRole('table', { name: 'Setups compared' })
+    expect(within(table).getByRole('columnheader', { name: 'All together' })).toBeVisible()
+    await userEvent.click(screen.getByRole('radio', { name: 'All together' }))
+    const trades = await screen.findByRole('table', { name: 'Every trade' })
+    expect(within(trades).getByText('Second')).toBeVisible()
+  })
+
+  it('names the stock days left out with both figures', async () => {
+    api.test.mockResolvedValue({
+      ...past(),
+      result: {
+        ...result,
+        cautions: ['pe'],
+        checks: {
+          checked: 20,
+          unchecked: 3,
+          volume_off: 0,
+          left_out: [{ symbol: 'TCS', date: '2026-12-24', what: 'high', broker: 105.5, nse: 110 }],
+          left_out_count: 1,
+          rough: 0,
+        },
+      },
+    })
+    serve([past()])
+    renderWithQuery(<PastTests />)
+    const table = await screen.findByRole('table', { name: 'Stock days left out' })
+    expect(within(table).getByRole('row', { name: /TCS.*Highest price.*105.5.*110/ })).toBeVisible()
+    expect(screen.getByText(/19 of 20 stock days agreed/)).toBeVisible()
+    expect(screen.getByText(/3 stock days could not be compared/)).toBeVisible()
+    expect(screen.getByText(/latest company file for every past day/)).toBeVisible()
+  })
+
   it("asks for the chosen setups on each day's list", async () => {
     api.startTest.mockResolvedValue(5)
     renderWithQuery(<PastTests />)

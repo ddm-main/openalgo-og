@@ -16,6 +16,10 @@ from utils.logging import get_logger
 logger = get_logger(__name__)
 
 _FIELDS = ("time", "open", "high", "low", "close", "volume")
+_PRICES = ("open", "high", "low", "close")
+#: A price this near a whole paisa is one.
+_EXACT = 1e-6
+_MOST_PAISE = 2**31
 _MARKET_CLOSE = 15 * 60 + 30
 #: The minutes of a daily candle.
 WHOLE_DAY = 375
@@ -26,14 +30,28 @@ class CandlesUnavailable(Exception):
 
 
 def _pack(candles: Candles) -> bytes:
+    """Candles as bytes; prices in whole paise when they are, which takes half the room."""
+    table = {name: getattr(candles, name) for name in _FIELDS}
+    for name in _PRICES:
+        paise = np.round(table[name] * 100)
+        if (
+            len(paise)
+            and (np.abs(paise / 100 - table[name]) < _EXACT).all()
+            and paise.max() < _MOST_PAISE
+        ):
+            table[name] = paise.astype(np.int32)
     buffer = io.BytesIO()
-    np.savez_compressed(buffer, **{name: getattr(candles, name) for name in _FIELDS})
+    np.savez_compressed(buffer, **table)
     return buffer.getvalue()
 
 
 def _unpack(packed: bytes, minutes: int) -> Candles:
     with np.load(io.BytesIO(packed), allow_pickle=False) as arrays:
-        return Candles(minutes=minutes, **{name: arrays[name] for name in _FIELDS})
+        table = {name: arrays[name] for name in _FIELDS}
+    for name in _PRICES:
+        if table[name].dtype == np.int32:
+            table[name] = table[name] / 100
+    return Candles(minutes=minutes, **table)
 
 
 def _take(candles: Candles, wanted: Any) -> Candles:
@@ -102,7 +120,8 @@ def _download(stock: tuple[str, str, int], first: date, last: date, api_key: str
     return clean(response.get("data") or [], minutes)
 
 
-def _between(candles: Candles, first: date, last: date) -> Candles:
+def between(candles: Candles, first: date, last: date) -> Candles:
+    """The candles of the days from one date to another."""
     epoch = date(1970, 1, 1)
     day = candles.day
     return _take(candles, (day >= (first - epoch).days) & (day <= (last - epoch).days))
@@ -153,12 +172,12 @@ def load(stock: tuple[str, str, int], first: date, last: date, api_key: str) -> 
                 return None
             found = _join(found, more)
         if not gaps:
-            return _between(found, first, last)
+            return between(found, first, last)
         days = (min(first, saved[0]), max(last, saved[1]))
     if found is None or not len(found):
         return None
     trade_setups_db.save_candles((exchange, symbol, minutes), days, _pack(found), stored(now_ist()))
-    return _between(found, first, last)
+    return between(found, first, last)
 
 
 def with_today(

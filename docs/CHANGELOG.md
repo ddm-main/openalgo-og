@@ -69,7 +69,17 @@ below that point to them have no file here.
   charges and a slightly worse price, on each day's list from your filters or on
   stocks you name. It downloads past prices from your broker, so your broker must
   be logged in, and the first test can take many minutes.
-- **Not covered by a past test:** the order of prices inside one candle is not
+- **Past tests check their prices against NSE's daily file.** A stock whose high,
+  low, close or missing minutes do not agree is left out for that day (for the
+  whole test in a swing test) and named with both figures; the volume counts
+  only when a setup decides by it. More than 10% wrong gives no result. Days
+  NSE's file does not cover are traded and counted apart.
+- **Past tests judge trades on 1-minute prices**, swing trades on 5-minute ones,
+  and keep to the money, open trades and loss limit on Run Setups. Two or more
+  setups are also tested together. Results of older tests can differ.
+- **A setup watches the first 30 stocks on its list**, which it can now change
+  from 1 to 50. Past tests watch the same ones.
+- **Not covered by a past test:** the order of prices inside one minute is not
   known, so it is taken to go against the trade first. Orders are taken to fill
   in full. F&O only uses today's F&O list. The P/E filter uses your latest
   file for every past day. Option setups have no past test, because brokers
