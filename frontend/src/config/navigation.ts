@@ -2,9 +2,11 @@ import {
   BarChart3,
   Bell,
   BellRing,
+  BookOpen,
   Bot,
   Boxes,
   CandlestickChart,
+  ChartNoAxesCombined,
   CirclePlay,
   ClipboardList,
   Code2,
@@ -14,17 +16,22 @@ import {
   FileText,
   FlaskConical,
   Hammer,
+  HardDrive,
   History,
   Key,
   Layers,
   LayoutDashboard,
   ListFilter,
   type LucideIcon,
+  MonitorCog,
   MonitorSmartphone,
+  Repeat,
   Rewind,
   Search,
   Settings,
+  Sigma,
   SlidersHorizontal,
+  SquareTerminal,
   Table2,
   TrendingUp,
   User,
@@ -117,6 +124,8 @@ export function isActiveRoute(pathname: string, href: string): boolean {
 
 export interface NavGroup {
   label: string
+  /** Drawn beside the section's name, and alone when the rail is folded. */
+  icon: LucideIcon
   items: NavItem[]
 }
 
@@ -132,12 +141,14 @@ function entry(href: string): NavItem {
 
 /**
  * Every destination of the navbar and the profile menu, and the pages listed
- * only here, regrouped for the side rail and the phone menu.
+ * only here, regrouped for the side rail and the phone menu. A section of one
+ * page is drawn as that page; the others open on a click.
  */
 export const navGroups: NavGroup[] = [
-  { label: 'Home', items: [entry('/dashboard')] },
+  { label: 'Home', icon: LayoutDashboard, items: [entry('/dashboard')] },
   {
     label: 'Books',
+    icon: BookOpen,
     items: [
       entry('/positions'),
       entry('/orderbook'),
@@ -147,9 +158,14 @@ export const navGroups: NavGroup[] = [
       entry('/action-center'),
     ],
   },
-  { label: 'Terminals', items: [entry('/trading'), entry('/agent')] },
+  {
+    label: 'Terminals',
+    icon: SquareTerminal,
+    items: [entry('/trading'), entry('/agent')],
+  },
   {
     label: 'Stock Trading',
+    icon: ChartNoAxesCombined,
     items: [
       entry('/stock-trading'),
       entry('/stock-trading/setups'),
@@ -160,6 +176,7 @@ export const navGroups: NavGroup[] = [
   },
   {
     label: 'Option Trading',
+    icon: Sigma,
     items: [
       entry('/option-trading/setups'),
       entry('/option-trading/past-tests'),
@@ -171,17 +188,20 @@ export const navGroups: NavGroup[] = [
       entry('/strategybuilder'),
     ],
   },
-  { label: 'Tools', items: [entry('/tools')] },
+  { label: 'Tools', icon: Wrench, items: [entry('/tools')] },
   {
     label: 'Automate',
+    icon: Repeat,
     items: [entry('/python'), entry('/flow'), entry('/platforms'), entry('/alerts')],
   },
   {
     label: 'Data',
+    icon: HardDrive,
     items: [entry('/historify'), entry('/search/token'), entry('/master-contract')],
   },
   {
     label: 'System',
+    icon: MonitorCog,
     items: [
       entry('/logs'),
       entry('/sandbox'),

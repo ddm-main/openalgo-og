@@ -2,9 +2,9 @@ import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { MemoryRouter } from 'react-router'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { useNavSectionStore } from '@/stores/navSectionStore'
 import { Navbar } from './Navbar'
-
 
 vi.mock('@/hooks/useProfileMenuItems', () => ({
   useProfileMenuItems: () => [
@@ -36,6 +36,10 @@ function currentLinks(container: HTMLElement) {
     .filter((link) => link.getAttribute('aria-current') === 'page')
 }
 
+beforeEach(() => {
+  useNavSectionStore.setState({ openSection: null })
+})
+
 describe('Navbar', () => {
   it('marks only the active route as current in desktop navigation', () => {
     renderNavbar('/positions')
@@ -60,11 +64,11 @@ describe('Navbar', () => {
     await user.click(screen.getByRole('button', { name: 'Toggle menu' }))
 
     const sheet = await screen.findByRole('dialog', { name: 'Navigation Menu' })
+    await user.click(within(sheet).getByRole('button', { name: 'Terminals' }))
     const trading = within(sheet).getByRole('link', { name: 'Trading' })
-    const platforms = within(sheet).getByRole('link', { name: 'Platforms' })
 
     expect(trading).toHaveAttribute('aria-current', 'page')
-    expect(platforms).not.toHaveAttribute('aria-current')
+    expect(within(sheet).getByRole('link', { name: 'Agent' })).not.toHaveAttribute('aria-current')
     expect(currentLinks(sheet)).toEqual([trading])
   })
 
@@ -75,11 +79,11 @@ describe('Navbar', () => {
     await user.click(screen.getByRole('button', { name: 'Toggle menu' }))
 
     const sheet = await screen.findByRole('dialog', { name: 'Navigation Menu' })
+    await user.click(within(sheet).getByRole('button', { name: 'System' }))
     const profile = within(sheet).getByRole('link', { name: 'Profile' })
-    const trading = within(sheet).getByRole('link', { name: 'Trading' })
 
     expect(profile).toHaveAttribute('aria-current', 'page')
-    expect(trading).not.toHaveAttribute('aria-current')
+    expect(within(sheet).getByRole('link', { name: 'Logs' })).not.toHaveAttribute('aria-current')
     expect(currentLinks(sheet)).toEqual([profile])
   })
 })

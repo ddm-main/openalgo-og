@@ -8,6 +8,14 @@ below that point to them have no file here.
 
 ## [Unreleased]
 
+### Side menu
+
+- **The side menu lists only its main sections.** Click one to see its pages;
+  one section is open at a time, and every section is closed after a reload.
+  Folded to icons, it shows one icon for each section, whose pages open in a
+  menu beside it. The phone menu works the same way.
+- **It is narrower**: 192 pixels, from 240, so pages get the difference.
+
 ### Stock Trading and Option Trading sections
 
 - **Stock Trading, Intraday Stocks** picks the stocks to watch each trading day.

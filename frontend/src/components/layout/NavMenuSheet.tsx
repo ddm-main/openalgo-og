@@ -1,4 +1,5 @@
-import { Menu } from 'lucide-react'
+import { ChevronRight, Menu } from 'lucide-react'
+import { useId } from 'react'
 import { Link, useLocation } from 'react-router'
 import { Button } from '@/components/ui/button'
 import {
@@ -9,14 +10,85 @@ import {
   SheetTitle,
   SheetTrigger,
 } from '@/components/ui/sheet'
-import { navSection } from '@/config/navigation'
+import { type NavGroup, navSection } from '@/config/navigation'
 import { useNavGroups } from '@/hooks/useNavGroups'
 import { RULE } from '@/lib/classes'
 import { cn } from '@/lib/utils'
+import { useNavSectionStore } from '@/stores/navSectionStore'
 import { AccountModeActions } from './AccountControls'
 import { BrandMark } from './BrandMark'
 import { NavEntryLink } from './NavEntryLink'
 import { TOOL_HREFS } from './navPlace'
+
+const ROW =
+  'flex min-h-[44px] w-full items-center gap-3 rounded-md px-3 text-left text-sm transition-colors duration-120 ease-out outline-ring touch-manipulation focus-visible:outline-2 focus-visible:-outline-offset-2 motion-reduce:transition-none'
+const IDLE = 'text-text-2 hover:bg-raised hover:text-foreground active:bg-pressed'
+const CURRENT = 'bg-pressed font-medium text-foreground'
+const ACCENT = <span aria-hidden="true" className="absolute inset-y-0 left-0 z-10 w-0.5 bg-brand" />
+
+interface SheetSectionProps {
+  group: NavGroup
+  pathname: string
+  /** The entry the page belongs to, wherever it is in the menu. */
+  currentHref: string | undefined
+  onNavigate: () => void
+}
+
+/** A main section of the phone menu. A section of one page is that page's link. */
+function SheetSection({ group, pathname, currentHref, onNavigate }: SheetSectionProps) {
+  const open = useNavSectionStore((state) => state.openSection === group.label)
+  const toggleSection = useNavSectionStore((state) => state.toggleSection)
+  const listId = useId()
+  const single = group.items.length === 1
+  const holdsPage = group.items.some((item) => item.href === currentHref)
+
+  const pages = group.items.map((item) => {
+    const current = currentHref === item.href
+    return (
+      <li key={item.href} className="relative min-w-0">
+        {current && ACCENT}
+        <NavEntryLink
+          item={item}
+          pathname={pathname}
+          onClick={onNavigate}
+          className={cn(ROW, current ? CURRENT : IDLE)}
+        >
+          <item.icon aria-hidden="true" className="size-5 shrink-0" />
+          <span className="min-w-0 truncate">{item.label}</span>
+        </NavEntryLink>
+      </li>
+    )
+  })
+  if (single) return <ul>{pages}</ul>
+
+  return (
+    <div>
+      <div className="relative">
+        {/* Closed, the section stands in for the page it holds. */}
+        {holdsPage && !open && ACCENT}
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={open ? listId : undefined}
+          onClick={() => toggleSection(group.label)}
+          className={cn(ROW, holdsPage && !open ? CURRENT : IDLE)}
+        >
+          <group.icon aria-hidden="true" className="size-5 shrink-0" />
+          <span className="min-w-0 flex-1 truncate">{group.label}</span>
+          <ChevronRight
+            aria-hidden="true"
+            className={cn('size-5 shrink-0 text-text-3', open && 'rotate-90')}
+          />
+        </button>
+      </div>
+      {open && (
+        <ul id={listId} aria-label={group.label} className="grid grid-cols-2 gap-1 pb-2">
+          {pages}
+        </ul>
+      )}
+    </div>
+  )
+}
 
 interface NavMenuSheetProps {
   open: boolean
@@ -25,7 +97,7 @@ interface NavMenuSheetProps {
 
 /**
  * The phone menu: the app bar's menu button and the full-height sheet it
- * opens, holding every destination in the rail's groups plus the mode and
+ * opens, holding the rail's main sections, each opened by a tap, plus the mode and
  * theme switches the phone bar has no room for. The bottom bar's Menu button
  * opens the same sheet, which is why its state belongs to the caller.
  */
@@ -82,45 +154,15 @@ export function NavMenuSheet({ open, onOpenChange }: NavMenuSheetProps) {
 
         <AccountModeActions className={cn('border-b border-line p-1', RULE)} />
 
-        <nav aria-label="All pages" className="px-1 pb-3">
+        <nav aria-label="All pages" className="px-1 pt-1 pb-3">
           {groups.map((group) => (
-            <div key={group.label}>
-              <p
-                aria-hidden="true"
-                className="h-8 px-3 pt-3 text-xs leading-4 font-medium tracking-[0.06em] text-text-3 uppercase font-stretch-[90%]"
-              >
-                {group.label}
-              </p>
-              <ul aria-label={group.label} className="grid grid-cols-2 gap-1">
-                {group.items.map((item) => {
-                  const current = section?.href === item.href
-                  return (
-                    <li key={item.href} className="relative min-w-0">
-                      {current && (
-                        <span
-                          aria-hidden="true"
-                          className="absolute inset-y-0 left-0 z-10 w-0.5 bg-brand"
-                        />
-                      )}
-                      <NavEntryLink
-                        item={item}
-                        pathname={pathname}
-                        onClick={close}
-                        className={cn(
-                          'flex min-h-[44px] items-center gap-3 rounded-md px-3 text-sm transition-colors duration-120 ease-out outline-ring touch-manipulation focus-visible:outline-2 focus-visible:-outline-offset-2 motion-reduce:transition-none',
-                          current
-                            ? 'bg-pressed font-medium text-foreground'
-                            : 'text-text-2 hover:bg-raised hover:text-foreground active:bg-pressed'
-                        )}
-                      >
-                        <item.icon aria-hidden="true" className="size-5 shrink-0" />
-                        <span className="min-w-0 truncate">{item.label}</span>
-                      </NavEntryLink>
-                    </li>
-                  )
-                })}
-              </ul>
-            </div>
+            <SheetSection
+              key={group.label}
+              group={group}
+              pathname={pathname}
+              currentHref={section?.href}
+              onNavigate={close}
+            />
           ))}
         </nav>
       </SheetContent>

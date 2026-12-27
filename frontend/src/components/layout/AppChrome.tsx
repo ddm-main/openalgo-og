@@ -86,7 +86,7 @@ export function AppChrome({
 }: AppChromeProps) {
   const nav = useThemeStore((state) => state.nav)
   const [menuOpen, setMenuOpen] = useState(false)
-  // From Tailwind's xl the rail opens to 240; below it starts folded.
+  // From Tailwind's xl the rail opens to 192; below it starts folded.
   const wide = useMediaQuery(XL_UP_QUERY)
   // Until the trader folds or opens the rail it follows the screen width, and
   // pages that want the width start it folded; after that it stays as they left it.

@@ -4,9 +4,10 @@ import userEvent from '@testing-library/user-event'
 import type { ComponentProps } from 'react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { navItems, profileMenuItems, sectionItems } from '@/config/navigation'
+import { navGroups } from '@/config/navigation'
 import { useAuthStore } from '@/stores/authStore'
 import { useBrokerStore } from '@/stores/brokerStore'
+import { useNavSectionStore } from '@/stores/navSectionStore'
 import { useSessionStore } from '@/stores/sessionStore'
 import { useThemeStore } from '@/stores/themeStore'
 import { showToast } from '@/utils/toast'
@@ -67,6 +68,7 @@ function rail() {
 beforeEach(() => {
   stubServer()
   useThemeStore.setState({ nav: 'rail', railExpanded: null })
+  useNavSectionStore.setState({ openSection: null })
   useAuthStore.setState({
     isAuthenticated: true,
     user: { username: 'trader', broker: 'zerodha', isLoggedIn: true, loginTime: null },
@@ -117,44 +119,118 @@ describe('AppChrome navigation style', () => {
 })
 
 describe('AppChrome side rail', () => {
-  it('lists every navbar, profile menu and section entry, exactly once', () => {
-    renderChrome('/dashboard')
+  const sections = navGroups.filter((group) => group.items.length > 1)
 
-    for (const item of [...navItems, ...profileMenuItems, ...sectionItems]) {
-      const links = within(rail()).getAllByRole('link', { name: item.label })
-      expect(links, item.label).toHaveLength(1)
-      expect(links[0]).toHaveAttribute('href', item.href)
+  function openRail(pathname: string) {
+    useThemeStore.setState({ railExpanded: true })
+    renderChrome(pathname)
+  }
+
+  function section(name: string) {
+    return within(rail()).getByRole('button', { name })
+  }
+
+  function railLinks() {
+    return within(rail())
+      .getAllByRole('link')
+      .map((link) => link.getAttribute('href'))
+  }
+
+  it('starts with only the main sections, Dashboard and Tools', () => {
+    openRail('/dashboard')
+
+    expect(sections.map((group) => group.label)).toEqual([
+      'Books',
+      'Terminals',
+      'Stock Trading',
+      'Option Trading',
+      'Automate',
+      'Data',
+      'System',
+    ])
+    for (const { label } of sections) {
+      expect(section(label), label).toHaveAttribute('aria-expanded', 'false')
     }
-    // The entries plus the logo, which leads to the dashboard.
-    expect(within(rail()).getAllByRole('link')).toHaveLength(
-      navItems.length + profileMenuItems.length + sectionItems.length + 1
-    )
+    // The logo leads to the dashboard too.
+    expect(railLinks()).toEqual(['/dashboard', '/dashboard', '/tools'])
   })
 
-  it('shows Holdings and has no Leverage page', () => {
-    setBroker()
-    renderChrome('/dashboard')
+  it('lists every page of a section on a click, and closes the section open before', async () => {
+    const user = userEvent.setup()
+    openRail('/dashboard')
 
-    expect(within(rail()).queryByRole('link', { name: 'Leverage' })).not.toBeInTheDocument()
+    for (const { label, items } of sections) {
+      await user.click(section(label))
+      const pages = within(within(rail()).getByRole('list', { name: label })).getAllByRole('link')
+      expect(pages.map((link) => link.getAttribute('href'))).toEqual(items.map((i) => i.href))
+      expect(railLinks()).toHaveLength(items.length + 3)
+    }
+  })
+
+  it('closes a section on a second click', async () => {
+    const user = userEvent.setup()
+    openRail('/dashboard')
+
+    await user.click(section('Books'))
     expect(within(rail()).getByRole('link', { name: 'Holdings' })).toBeInTheDocument()
+    await user.click(section('Books'))
+    expect(within(rail()).queryByRole('link', { name: 'Holdings' })).not.toBeInTheDocument()
   })
 
-  it('marks only the current page as current', () => {
-    renderChrome('/positions')
+  it('keeps the section open on the way to its page, and closes it for the dashboard', async () => {
+    const user = userEvent.setup()
+    openRail('/dashboard')
+
+    await user.click(section('Books'))
+    await user.click(within(rail()).getByRole('link', { name: 'Positions' }))
+    expect(section('Books')).toHaveAttribute('aria-expanded', 'true')
+    await user.click(within(rail()).getByRole('link', { name: 'Dashboard' }))
+    expect(section('Books')).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  it('draws a closed section as the current place when it holds the page', () => {
+    openRail('/positions')
+
+    expect(section('Books')).toHaveClass('bg-pressed')
+    expect(section('Books')).toHaveAttribute('aria-expanded', 'false')
+    expect(section('System')).not.toHaveClass('bg-pressed')
+  })
+
+  it('marks only the current page as current', async () => {
+    const user = userEvent.setup()
+    openRail('/positions')
+    await user.click(section('Books'))
 
     const current = within(rail())
       .getAllByRole('link')
       .filter((link) => link.getAttribute('aria-current') === 'page')
     expect(current).toEqual([within(rail()).getByRole('link', { name: 'Positions' })])
+    expect(section('Books')).not.toHaveClass('bg-pressed')
   })
 
-  it('draws a sub-page under its parent without calling the parent the current page', () => {
-    renderChrome('/logs/live')
+  it('draws a sub-page under its parent without calling the parent the current page', async () => {
+    const user = userEvent.setup()
+    openRail('/logs/live')
+    await user.click(section('System'))
 
     const logs = within(rail()).getByRole('link', { name: 'Logs' })
     expect(logs).not.toHaveAttribute('aria-current')
     expect(logs).toHaveClass('bg-pressed')
     expect(screen.getByRole('banner')).toHaveTextContent('Logs/Live Trading Logs')
+  })
+
+  it('shows one icon for each section when folded, with its pages in a menu', async () => {
+    const user = userEvent.setup()
+    useThemeStore.setState({ railExpanded: false })
+    renderChrome('/dashboard')
+
+    expect(railLinks()).toEqual(['/dashboard', '/dashboard', '/tools'])
+    await user.click(section('Stock Trading'))
+    const menu = await screen.findByRole('menu', { name: 'Stock Trading' })
+    expect(within(menu).getByRole('menuitem', { name: 'Day Replay' })).toHaveAttribute(
+      'href',
+      '/stock-trading/replay'
+    )
   })
 
   it('starts folded below 1280 and opens on the toggle', async () => {
@@ -192,13 +268,15 @@ describe('AppChrome side rail', () => {
 })
 
 describe('AppChrome on phones', () => {
-  it('opens the grouped menu sheet from the bottom bar Menu button', async () => {
+  it('opens the menu sheet, and a section in it, from the bottom bar Menu button', async () => {
     const user = userEvent.setup()
     renderChrome('/orderbook')
 
     await user.click(screen.getByRole('button', { name: 'Menu' }))
 
     const sheet = await screen.findByRole('dialog', { name: 'Navigation Menu' })
+    expect(within(sheet).queryByRole('link', { name: 'Tradebook' })).not.toBeInTheDocument()
+    await user.click(within(sheet).getByRole('button', { name: 'Books' }))
     // Tradebook is not in the bottom bar, so it is reached from here.
     expect(within(sheet).getByRole('link', { name: 'Tradebook' })).toHaveAttribute(
       'href',
