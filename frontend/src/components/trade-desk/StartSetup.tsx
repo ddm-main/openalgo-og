@@ -57,6 +57,7 @@ export function StartSetup({ desk }: { desk: Desk }) {
   const [confirming, setConfirming] = useState(false)
   const setup = desk.setups.find((item) => item.id === chosenId) ?? desk.setups[0]
 
+  // react-doctor-disable-next-line react-doctor/query-mutation-missing-invalidation -- the check only reads, so nothing on the page goes out of date
   const check = useMutation({
     mutationFn: () => tradeDeskApi.check(setup.id, mode),
     onError: (error) =>

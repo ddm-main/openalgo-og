@@ -18,6 +18,7 @@ const SWITCHES: { id: 'review_on' | 'review_exit' | 'live_on'; label: string }[]
 
 /** What holds for every setup together. */
 export function DeskSettingsForm({ saved }: { saved: DeskSettings }) {
+  // react-doctor-disable-next-line react-doctor/no-derived-useState -- RunSetups keys this form by the saved settings, so new ones start a new form
   const [draft, setDraft] = useState(saved)
   const [loss, setLoss] = useState(String(saved.total_loss))
   const next = { ...draft, total_loss: Number(loss) }

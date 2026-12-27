@@ -177,6 +177,7 @@ function EntryPart({ settings, config, onChange }: PartProps) {
       </Row>
       {entry.confirmations.map((used, index) => (
         <Row
+          // react-doctor-disable-next-line react-doctor/no-array-index-as-key -- a row is its place in the list, and NumberInput shows the setup's own number whenever its text differs
           key={index}
           title={`Confirmation ${index + 1}`}
           detail={detailOf(settings.rules, used.rule)}
@@ -288,6 +289,7 @@ function ExitPart({ settings, config, onChange }: PartProps) {
           toggle={{ on: partial.on, onChange: (on) => setExits({ partial: { ...partial, on } }) }}
         >
           {partial.parts.map((part, index) => (
+            // react-doctor-disable-next-line react-doctor/no-array-index-as-key -- a row is its place in the list, and NumberInput shows the setup's own number whenever its text differs
             <span key={index} className="flex w-full flex-wrap items-center gap-x-5 gap-y-2">
               <SettingFields
                 fields={settings.partial}
