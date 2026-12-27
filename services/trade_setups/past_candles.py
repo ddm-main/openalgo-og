@@ -89,7 +89,7 @@ def clean(rows: list[dict[str, Any]], minutes: int) -> Candles:
     return _take(candles, (minute >= MARKET_OPEN) & (minute < _MARKET_CLOSE))
 
 
-def _join(before: Candles, after: Candles) -> Candles:
+def join(before: Candles, after: Candles) -> Candles:
     both = Candles(
         minutes=before.minutes,
         **{name: np.concatenate([getattr(before, name), getattr(after, name)]) for name in _FIELDS},
@@ -170,7 +170,7 @@ def load(stock: tuple[str, str, int], first: date, last: date, api_key: str) -> 
             more = _download(stock, *gap, api_key)
             if more is None:
                 return None
-            found = _join(found, more)
+            found = join(found, more)
         if not gaps:
             return between(found, first, last)
         days = (min(first, saved[0]), max(last, saved[1]))
@@ -203,5 +203,5 @@ def with_today(
     fresh = _download(stock, today, today, api_key)
     if fresh is None:
         return None
-    joined = _join(past, fresh)
+    joined = join(past, fresh)
     return _take(joined, joined.time + joined.minutes * 60 <= closed_by)

@@ -21,6 +21,7 @@ START: dict[str, Any] = {
     "option_money": 100_000,
     "option_open": 5,
     "save_options": True,
+    "live_candles": True,
 }
 _MOST = 100_000_000
 _LEAST_MONEY = 1_000
@@ -55,7 +56,7 @@ def parse(raw: Any) -> dict[str, Any]:
     """Check the settings the page sent."""
     if not isinstance(raw, Mapping) or set(raw) != set(START):
         raise SetupError("The settings could not be read. Reload the page.")
-    for name in ("total_on", "review_on", "review_exit", "live_on", "save_options"):
+    for name in ("total_on", "review_on", "review_exit", "live_on", "save_options", "live_candles"):
         if not isinstance(raw[name], bool):
             raise SetupError("Each switch must be on or off. Reload the page.")
     loss = raw["total_loss"]

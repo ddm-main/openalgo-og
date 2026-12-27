@@ -7,10 +7,10 @@ from typing import Any
 
 import numpy as np
 import pytest
-from desk_world import USER, World, plain, start, trades
+from desk_world import USER, Feed, World, plain, start, trades
 
 from services.stock_filter.clock import IST
-from services.trade_desk import carrying, signals
+from services.trade_desk import carrying, live_candles, signals
 from services.trade_desk.market import Instrument, Price
 from services.trade_setups import past_candles, rules, simulate
 from services.trade_setups.rules import Candles
@@ -62,6 +62,33 @@ def setup_for(name: str) -> dict[str, Any]:
     return parse_setup(setup, "stock")
 
 
+def run_day(world: World, feed: Feed, small: dict[str, Candles], *, every_minute: bool) -> None:
+    """Show the engine two prices a minute through the last day, on its feed too."""
+    opens = world.now
+    places = {
+        symbol: list(candles.time).index(int(opens.timestamp()))
+        for symbol, candles in small.items()
+    }
+    for minute in range(375):
+        for second, field in ((4, "open"), (50, "close")):
+            world.now = opens + timedelta(minutes=minute, seconds=second)
+            if minute or field == "close":
+                # The feed repeats its last price until the next one.
+                for back in range(40 if field == "close" else 8, 0, -8):
+                    world.now = opens + timedelta(minutes=minute, seconds=second - back)
+                    for symbol in SYMBOLS:
+                        feed.say(symbol, world.prices[symbol, "NSE"].last, None)
+                world.now = opens + timedelta(minutes=minute, seconds=second)
+            for symbol, candles in small.items():
+                price = float(getattr(candles, field)[places[symbol] + minute])
+                world.prices[symbol, "NSE"] = Price(price, price, price, price)
+                feed.say(symbol, price, 1000.0 * minute + (1000 if field == "close" else 1))
+            if second == 4 and (minute % 5 == 0 or every_minute):
+                signals.look(USER, world.now)
+            world.step(0)
+            world.step(0)
+
+
 @pytest.mark.parametrize(
     ("name", "extra", "first_seed", "keep_at"),
     [
@@ -72,6 +99,9 @@ def setup_for(name: str) -> dict[str, Any]:
         # Prices in which a trade has earned it when it is decided.
         ("average_cross", "keep", 12, "14:00"),
         ("opening_range", "keep", 7, "12:00"),
+        # Candles built from live prices, after the first reading.
+        ("average_cross", "live", SEED, "15:00"),
+        ("opening_range", "live", SEED, "15:00"),
     ],
 )
 def test_a_running_setup_makes_the_trades_of_its_past_test(
@@ -104,25 +134,27 @@ def test_a_running_setup_makes_the_trades_of_its_past_test(
         return past_candles._take(candles, candles.time + 300 <= self.closed_by)
 
     monkeypatch.setattr(signals.scan, "api_key_for", lambda _user: "key")
-    monkeypatch.setattr(signals._Candles, "_load", closed_by_now)
+    asked: list[int] = []
+
+    def ask(self: Any, instrument: Instrument, minutes: int) -> Candles:
+        asked.append(self.closed_by)
+        return closed_by_now(self, instrument, minutes)
+
+    monkeypatch.setattr(signals._Candles, "ask", ask)
+    feed = Feed(world)
+    if extra == "live":
+        monkeypatch.setattr(live_candles, "newest", feed.newest)
     opens = datetime(LAST.year, LAST.month, LAST.day, 9, 15, tzinfo=IST)
     world.now = opens
     start(world, setup)
-    places = {
-        symbol: list(candles.time).index(int(opens.timestamp()))
-        for symbol, candles in small.items()
-    }
-    for minute in range(375):
-        for second, field in ((4, "open"), (50, "close")):
-            world.now = opens + timedelta(minutes=minute, seconds=second)
-            for symbol, candles in small.items():
-                price = float(getattr(candles, field)[places[symbol] + minute])
-                world.prices[symbol, "NSE"] = Price(price, price, price, price)
-            if second == 4 and minute % 5 == 0:
-                signals.look(USER, world.now)
-            world.step(0)
-            world.step(0)
+    run_day(world, feed, small, every_minute=extra == "live")
 
+    if extra == "live":
+        # The first candle comes from the broker. After that it is only asked to check.
+        first = int(opens.timestamp()) + 304
+        assert [at for at in asked if at % 300 == 4] == [first] * len(SYMBOLS)
+        assert len(asked) > len(SYMBOLS)
+        assert not feed.newest._distrusted
     tested = {(t["symbol"], t["side"], t["entry_time"] // 300): t for t in walk.trades}
     ran = {
         (

@@ -11,7 +11,7 @@ from database import trade_setups_db
 from services.risk import Side
 from services.stock_filter.clock import IST
 from services.strategy_module.order_dispatch import DispatchResult, OrderStatusResult
-from services.trade_desk import desk, signals
+from services.trade_desk import desk, live_candles, signals
 from services.trade_desk.context import Context
 from services.trade_desk.market import Price
 from services.trade_desk.signals import Reading
@@ -178,3 +178,49 @@ def trades() -> list[dict[str, Any]]:
 
 def words() -> list[str]:
     return [event["text"] for event in reversed(store.list_events(USER))]
+
+
+class Feed:
+    """A price feed that says what it is told, on the world's clock."""
+
+    def __init__(self, world: World) -> None:
+        self.world = world
+        self.callbacks: dict[str, list[Any]] = {"market_data": [], "auth": []}
+        self.refuse: set[str] = set()
+        self.heard: set[tuple[str, str]] = set()
+        self.live = live_candles.LiveCandles(lambda _key: self, lambda: world.now.timestamp())
+        self.newest = live_candles.Newest(self.live)
+
+    def register_callback(self, event_type: str, callback: Any) -> None:
+        self.callbacks[event_type].append(callback)
+
+    def subscribe(self, symbols: list[dict[str, str]], mode: str) -> dict[str, Any]:
+        assert mode == "Quote"
+        rows = []
+        for row in symbols:
+            taken = row["symbol"] not in self.refuse
+            if taken:
+                self.heard.add((row["symbol"], row["exchange"]))
+            rows.append({**row, "status": "success" if taken else "error"})
+        return {"subscriptions": rows}
+
+    def unsubscribe(self, symbols: list[dict[str, str]], mode: str) -> dict[str, Any]:
+        assert mode == "Quote"
+        self.heard -= {(row["symbol"], row["exchange"]) for row in symbols}
+        return {}
+
+    def say(
+        self, symbol: str, price: float, volume: float | None, exchange: str = "NSE", **extra: Any
+    ) -> None:
+        """One price, sent only to a feed that was asked for it."""
+        if (symbol, exchange) not in self.heard:
+            return
+        data = {"ltp": price, **extra} | ({} if volume is None else {"volume": volume})
+        for callback in self.callbacks["market_data"]:
+            callback({"symbol": symbol, "exchange": exchange, "data": data})
+
+    def sign_in(self) -> None:
+        """A new connection, which carries no subscriptions."""
+        self.heard.clear()
+        for callback in self.callbacks["auth"]:
+            callback({"status": "success"})

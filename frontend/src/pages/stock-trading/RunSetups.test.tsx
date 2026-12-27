@@ -86,6 +86,7 @@ const base: Desk = {
     option_money: 100_000,
     option_open: 5,
     save_options: true,
+    live_candles: true,
   },
   overrides: [],
 }

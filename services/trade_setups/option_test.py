@@ -54,9 +54,7 @@ class Contracts:
         self.option = option
 
     def _strikes(self, day: OptionDay, kind: str, moment: datetime) -> Sequence[Listed]:
-        expiry = contracts.choose_expiry(
-            self.option["expiry"], day.expiries()
-        )
+        expiry = contracts.choose_expiry(self.option["expiry"], day.expiries())
         if contracts.entry_is_over(self.option, expiry, moment):
             raise NoContract("It is past your last entry time for expiry day.")
         return day.contracts.get((expiry, kind), ())

@@ -86,6 +86,8 @@ export interface DeskSettings {
   option_open: number
   /** Keep option prices each evening, because brokers drop them at expiry. */
   save_options: boolean
+  /** Build candles from live prices, so every stock is read as its candle closes. */
+  live_candles: boolean
 }
 
 export interface StockValues {

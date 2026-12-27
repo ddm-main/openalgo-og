@@ -17,7 +17,7 @@ from database import trade_desk_db as store
 from services.risk import Side
 from services.stock_filter import scan
 from services.stock_filter.clock import now_ist, stored
-from services.trade_desk import market
+from services.trade_desk import live_candles, market, settings
 from services.trade_desk.contracts import INDEXES
 from services.trade_desk.market import Instrument
 from services.trade_setups import past_candles, reasons, simulate
@@ -44,6 +44,8 @@ _WARM_UP_DAYS = 50
 _SWING_WARM_UP_DAYS = 300
 #: Minutes a swing setup may still be read after its time.
 _SWING_LATE = 30
+#: Stocks checked against the broker in a pass with nothing to read, about a second each.
+_CHECKS = 4
 MARKET_CLOSE = 15 * 60 + 30
 
 
@@ -117,8 +119,10 @@ def candle_due(setup: Mapping[str, Any], minute: int) -> bool:
 class _Candles:
     """The candles of one pass, each stock read from the broker once however many setups watch it."""
 
-    def __init__(self, api_key: str, now: datetime) -> None:
+    def __init__(self, api_key: str, now: datetime, *, live: bool) -> None:
         self.api_key = api_key
+        #: Whether candles may be built from live prices.
+        self.live = live
         self.today = now.date()
         self.closed_by = int(now.timestamp())
         self.read: dict[tuple[Instrument, int], Candles | None] = {}
@@ -130,6 +134,18 @@ class _Candles:
         return self.read[key]
 
     def _load(self, instrument: Instrument, minutes: int) -> Candles | None:
+        if not self.live or minutes == past_candles.WHOLE_DAY:
+            return self.ask(instrument, minutes)
+        ready = live_candles.newest.read(instrument, minutes, self.closed_by)
+        if ready is not None:
+            return ready
+        candles = self.ask(instrument, minutes)
+        if candles is not None and len(candles):
+            live_candles.newest.keep(instrument, minutes, candles)
+        return candles
+
+    def ask(self, instrument: Instrument, minutes: int) -> Candles | None:
+        """The broker's own candles."""
         symbol, exchange = instrument
         daily = minutes == past_candles.WHOLE_DAY
         before = prev_trading_day(self.today)
@@ -160,10 +176,10 @@ def _entry_side(
 class _Pass:
     """One look at the candles that have just closed."""
 
-    def __init__(self, user_id: str, now: datetime) -> None:
+    def __init__(self, user_id: str, now: datetime, *, live: bool) -> None:
         self.now = now
         self.api_key = scan.api_key_for(user_id)
-        self.candles = _Candles(self.api_key, now)
+        self.candles = _Candles(self.api_key, now, live=live)
         self._nifty: list[bool | None] = []
 
     def nifty_up(self) -> bool | None:
@@ -280,7 +296,7 @@ def _due(run: Mapping[str, Any], setup: Mapping[str, Any], now: datetime) -> boo
 
 def look(user_id: str, now: datetime) -> None:
     """Read the candles of every running setup that has one closing now."""
-    due = []
+    running, due = [], []
     for run in store.list_runs(user_id):
         if run["status"] != "on":
             continue
@@ -289,23 +305,54 @@ def look(user_id: str, now: datetime) -> None:
         except SetupError as error:
             store.change_run(run["id"], note=f"Not trading: {error}"[:500])
             continue
+        running.append((run, setup))
         if _due(run, setup, now):
             due.append((run, setup))
-    if not due:
+    intraday = [(run, setup) for run, setup in running if run["kind"] != "swing"]
+    live = bool(intraday) and settings.load(user_id)["live_candles"]
+    if not due and not live:
         return
+    holding: dict[int, list[Instrument]] = {}
+    for trade in store.active_trades(user_id):
+        holding.setdefault(trade["run_id"], []).append(
+            (trade["signal_symbol"], trade["signal_exchange"])
+        )
     try:
-        reading = _Pass(user_id, now)
-        holding: dict[int, list[Instrument]] = {}
-        for trade in store.active_trades(user_id):
-            holding.setdefault(trade["run_id"], []).append(
-                (trade["signal_symbol"], trade["signal_exchange"])
-            )
+        reading = _Pass(user_id, now, live=live)
         for run, setup in due:
             words = reading.look(run, setup, holding.get(run["id"], []))
             store.change_run(run["id"], note=words[:500])
     except (scan.ScanError, past_candles.CandlesUnavailable) as error:
         for run, _setup in due:
             store.change_run(run["id"], note=f"Not trading: {error}"[:500])
+        return
+    if live:
+        _keep_live(reading.candles, intraday, holding)
+
+
+def _keep_live(
+    candles: _Candles,
+    running: list[tuple[dict[str, Any], dict[str, Any]]],
+    holding: Mapping[int, list[Instrument]],
+) -> None:
+    """Hear every stock being watched, and check built candles while nothing else is read."""
+    wanted: set[Instrument] = set()
+    for run, setup in running:
+        most = setup["entry"].get("most_stocks", MOST_WATCHED)
+        wanted.update(list(watched(run, setup, candles.today))[:most], holding.get(run["id"], []))
+    newest = live_candles.newest
+    newest.feed.follow(wanted, candles.api_key)
+    newest.forget_before(live_candles.day_of(candles.closed_by))
+    if candles.read:
+        return
+    for instrument, minutes in newest.unchecked(_CHECKS):
+        try:
+            broker = candles.ask(instrument, minutes)
+        except past_candles.CandlesUnavailable as error:
+            logger.info("Live candles could not be checked: %s", error)
+            return
+        if broker is not None:
+            newest.check(instrument, minutes, broker)
 
 
 def _forget_old(now: datetime) -> None:

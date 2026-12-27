@@ -47,9 +47,14 @@ below that point to them have no file here.
   them too, so a setup allowed more now stops at the section's limit.
 - **When several stocks signal together**, the one trading the most above its
   usual volume is bought first; a setup can choose the biggest move or the
-  list's order. To compare them, an entry can wait up to about 30 seconds while
-  the other stocks are read. Past tests choose the same way, so an older test
-  can give other trades when run again.
+  list's order. Past tests choose the same way, so an older test can give other
+  trades when run again.
+- **Candles are built from live prices**, so every stock an intraday or option
+  setup watches is read within seconds of its candle closing. Before, 30 stocks
+  took about 30 seconds. The first candle of the day and any time the prices
+  stopped still come from your broker. Built candles are checked against your
+  broker's, and a stock that differs uses your broker's for the rest of the day.
+  It can be switched off on Run Setups.
 - **Starting asks first**, in Sandbox too, with the money, trade limit and loss
   limit. All setups of a section can be checked and started at once.
 - **Every trade says why it was opened**, its amount and the money at risk, on

@@ -146,6 +146,7 @@ jobs:
             test/trade_desk/test_kept_for_swing.py \
             test/trade_desk/test_desk.py \
             test/trade_desk/test_kinds.py \
+            test/trade_desk/test_live_candles.py \
             test/trade_desk/test_routes.py \
             test/trade_desk/test_same_as_past_test.py \
             test/trade_desk/test_sections.py \

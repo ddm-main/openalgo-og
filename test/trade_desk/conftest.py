@@ -10,7 +10,11 @@ from database import trade_setups_db
 from events.agent_events import NeedsYouEvent
 from events.desk_events import SetupTradeEvent
 from services.strategy_module import order_dispatch
-from services.trade_desk import desk, market, signals
+from services.trade_desk import desk, live_candles, market, signals
+
+
+def no_feed(_api_key: str) -> live_candles.Client:
+    raise ConnectionError("No feed in this test.")
 
 
 @pytest.fixture
@@ -22,6 +26,10 @@ def world(monkeypatch: pytest.MonkeyPatch) -> World:
         module.db_session.commit()
     signals.found.clear()
     signals._read.clear()
+    # Tests have no price feed; the ones about live candles give their own.
+    monkeypatch.setattr(
+        live_candles, "newest", live_candles.Newest(live_candles.LiveCandles(no_feed))
+    )
     desk._flips.clear()
     made = World()
     made.price(100)
