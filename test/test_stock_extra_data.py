@@ -123,14 +123,14 @@ def test_only_missing_days_are_downloaded(monkeypatch):
     assert store.deliveries_on(DAY)["S0"] == 50.25
 
 
-def test_a_failed_delivery_file_keeps_the_days_already_loaded(monkeypatch):
+def test_a_failed_delivery_file_keeps_the_days_already_loaded(monkeypatch, module_sleep):
     def download(_url: str, day: date) -> bytes:
         if day == DAY:
             return delivery_file()
         raise nse_daily.NotPublished("none")
 
     monkeypatch.setattr(delivery, "download", download)
-    monkeypatch.setattr(delivery.time, "sleep", lambda _seconds: None)
+    module_sleep(delivery, lambda _seconds: None)
     with pytest.raises(nse_daily.NotPublished, match="delivery file for 23 December 2026"):
         delivery.load([DAY, BEFORE])
     assert store.delivery_dates() == {DAY}
