@@ -1,0 +1,1 @@
+import{m as e}from"./react-vendor-DswVLT3R.js";import{t}from"./badge-0YOthW5p.js";var n=e();function r({mode:e}){return(0,n.jsx)(t,{variant:e===`live`?`warning`:`secondary`,children:e===`live`?`Live`:`Sandbox`})}export{r as t};
