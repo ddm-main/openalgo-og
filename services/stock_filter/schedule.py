@@ -55,7 +55,9 @@ def _at(day: date, hhmm: str) -> datetime:
 
 def scan_due(config: FilterConfig, today: dict[str, Any] | None, now: datetime) -> Job | None:
     """The scan step due now, if any. ``now`` and the list's times are IST wall times."""
-    if not _at(now.date(), config.scan_time) <= now <= _at(now.date(), config.last_entry_time):
+    start = _at(now.date(), config.scan_time)
+    # The clock ticks a few seconds into each minute, and the last minute counts.
+    if not start <= now < _at(now.date(), config.last_entry_time) + timedelta(minutes=1):
         return None
     if today is None:
         return "scan"
@@ -65,8 +67,10 @@ def scan_due(config: FilterConfig, today: dict[str, Any] | None, now: datetime) 
         return None
     if today["scanned_at"] is None:
         return "scan"
-    due = now - today["checked_at"] >= timedelta(minutes=config.recheck_minutes)
-    return "recheck" if due else None
+    # Counted from the scan time, so updates keep to 10:30, 11:30 however long each one takes.
+    every = timedelta(minutes=config.recheck_minutes)
+    latest = start + (now - start) // every * every
+    return "recheck" if today["checked_at"] < latest else None
 
 
 def swing_due(today: dict[str, Any] | None, now: datetime) -> bool:

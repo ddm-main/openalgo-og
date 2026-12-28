@@ -259,6 +259,7 @@ ENTRY: dict[str, Setting] = {
     "again": _count(
         "Enter the same stock again after a stop loss, at most (0 means never)", 0, 0, 10, "times"
     ),
+    "late": _switch("Also enter a stock whose signal came before it was listed"),
     "needed": _count("Confirmations needed (0 means all)", 0, 0, MOST_CONFIRMATIONS),
     "most_run_pct": _number(
         "Skip a stock already up or down more than (0 means no limit)", 0, 0, 100, "%"
@@ -664,7 +665,7 @@ def _without(fields: Mapping[str, Any], *names: str) -> dict[str, Any]:
 
 
 #: Entry settings only an intraday stock setup has.
-_WITHIN_THE_DAY = ("when", "again", "near_limit_pct")
+_WITHIN_THE_DAY = ("when", "again", "late", "near_limit_pct")
 
 
 def _option_form() -> Form:

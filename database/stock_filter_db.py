@@ -6,7 +6,7 @@ transaction, so a day is either complete or absent.
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Any
@@ -23,7 +23,12 @@ from sqlalchemy import (
     String,
     UniqueConstraint,
     func,
+    inspect,
+    select,
+    text,
+    update,
 )
+from sqlalchemy.engine import Engine
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, scoped_session, sessionmaker
 
 from database.engine_factory import create_db_engine
@@ -201,6 +206,9 @@ class StockDayItem(_DayItem, Base):
     list_id: Mapped[int] = mapped_column(
         Integer, ForeignKey("stock_day_lists.id", ondelete="CASCADE"), nullable=False, index=True
     )
+    #: When an update of the list took it off because it no longer passed the filters, or null.
+    #: It stays set when the trader puts the stock back, so the next update leaves it there.
+    removed_at: Mapped[datetime | None] = mapped_column(DateTime)
 
 
 class SwingDayItem(_DayItem, Base):
@@ -235,6 +243,47 @@ def init_db() -> None:
     from database.db_init_helper import init_db_with_logging
 
     init_db_with_logging(Base, engine, "Stock Filter DB", logger)
+    ensure_hourly_updates()
+
+
+#: How often the list was updated before it was every hour, in minutes.
+_OLD_UPDATE_MINUTES = 15
+_UPDATE_MINUTES = 60
+
+
+def needs_hourly_updates(target_engine: Engine | None = None) -> bool:
+    """Whether the lists were made before an update could take a stock off."""
+    inspector = inspect(target_engine or engine)
+    table = StockDayItem.__tablename__
+    return table in inspector.get_table_names() and "removed_at" not in {
+        column["name"] for column in inspector.get_columns(table)
+    }
+
+
+def ensure_hourly_updates(target_engine: Engine | None = None) -> bool:
+    """Add ``removed_at``, and update the list every hour where it still was every 15 minutes.
+
+    Run at startup and by upgrade/migrate_stock_filter.py. The saved filters are
+    changed only together with the column, so a trader who chooses 15 minutes
+    later keeps them.
+
+    Returns:
+        Whether anything was changed.
+    """
+    target_engine = target_engine or engine
+    if not needs_hourly_updates(target_engine):
+        return False
+    settings = StockFilterSettings.__table__
+    with target_engine.begin() as conn:
+        for user_id, config in conn.execute(select(settings.c.user_id, settings.c.config)).all():
+            if config.get("recheck_minutes") == _OLD_UPDATE_MINUTES:
+                conn.execute(
+                    update(settings)
+                    .where(settings.c.user_id == user_id)
+                    .values(config={**config, "recheck_minutes": _UPDATE_MINUTES})
+                )
+        conn.execute(text("ALTER TABLE stock_day_items ADD COLUMN removed_at DATETIME"))
+    return True
 
 
 # --- NSE's daily figures ---------------------------------------------------
@@ -533,19 +582,39 @@ def save_list(  # noqa: PLR0913 - a day's list is these values
     counts: tuple[int, int],
     now: datetime,
     kind: str = "stock",
+    keep: Collection[str] = (),
 ) -> None:
-    """Replace the day's list in one transaction, keeping what the trader removed removed."""
+    """Replace the day's list in one transaction, keeping what the trader removed removed.
+
+    The stocks in ``keep`` stay as they are, whether or not they are in ``items``.
+    One that was on the list keeps the time it joined.
+    """
     table = _TABLES[kind].items
     try:
         row = _day_row(user_id, trade_date, now, kind)
-        old = db_session.query(table).filter_by(list_id=row.id)
-        removed = {item.symbol for item in old if item.removed}
-        old.delete()
+        old = db_session.query(table).filter_by(list_id=row.id).all()
+        kept = {item.symbol for item in old if item.symbol in keep}
+        # One an update took off is judged afresh, because the trader asked for a new list.
+        removed = {
+            item.symbol
+            for item in old
+            if item.removed and getattr(item, "removed_at", None) is None
+        }
+        joined = {item.symbol: item.joined_at for item in old if not item.removed}
+        db_session.query(table).filter(table.list_id == row.id, table.symbol.not_in(kept)).delete(
+            synchronize_session=False
+        )
         db_session.bulk_insert_mappings(
             table,
             [
-                {**item, "list_id": row.id, "joined_at": now, "removed": item["symbol"] in removed}
+                {
+                    **item,
+                    "list_id": row.id,
+                    "joined_at": joined.get(item["symbol"], now),
+                    "removed": item["symbol"] in removed,
+                }
                 for item in items
+                if item["symbol"] not in kept
             ],
         )
         row.scanned_at = row.checked_at = row.attempted_at = now
@@ -557,20 +626,46 @@ def save_list(  # noqa: PLR0913 - a day's list is these values
         raise
 
 
-def add_to_list(
+def update_list(  # noqa: PLR0913 - a day's list is these values
     user_id: str,
     trade_date: date,
     items: list[dict[str, Any]],
+    failed: Collection[str],
+    traded: Collection[str],
     counts: tuple[int, int],
     now: datetime,
-) -> int:
-    """Add stocks that qualified later in the day. Returns how many were new."""
+) -> tuple[int, int]:
+    """Add the stocks that qualify now and take off those that no longer do.
+
+    One that was taken off, by the trader or by an update, does not come back
+    that day. One with a trade today stays, and so does one the trader put back.
+
+    Args:
+        user_id: The trader.
+        trade_date: The day.
+        items: The stocks that qualify.
+        failed: Listed stocks that were checked and no longer qualify.
+        traded: Stocks with a trade today, open or closed.
+        counts: How many stocks were checked, and how many could not be.
+        now: When.
+
+    Returns:
+        How many were added and how many were taken off.
+    """
     try:
         row = _day_row(user_id, trade_date, now, "stock")
-        have = {
-            symbol for (symbol,) in db_session.query(StockDayItem.symbol).filter_by(list_id=row.id)
-        }
+        listed = db_session.query(StockDayItem).filter_by(list_id=row.id).all()
+        dropped = 0
+        for item in listed:
+            if item.symbol in traded:
+                # A trade can open while the stocks are being checked.
+                item.removed = item.removed and item.removed_at is None
+            elif item.symbol in failed and not item.removed and item.removed_at is None:
+                item.removed, item.removed_at = True, now
+                dropped += 1
+        have = {item.symbol for item in listed}
         new = [item for item in items if item["symbol"] not in have]
+        db_session.flush()
         db_session.bulk_insert_mappings(
             StockDayItem,
             [{**item, "list_id": row.id, "joined_at": now, "removed": False} for item in new],
@@ -579,20 +674,24 @@ def add_to_list(
         row.problem = None
         row.checked, row.not_checked = counts
         db_session.commit()
-        return len(new)
+        return len(new), dropped
     except Exception:
         db_session.rollback()
         raise
 
 
 def get_list(user_id: str, trade_date: date, kind: str = "stock") -> dict[str, Any] | None:
-    """A day's list. A swing list, made in one go, keeps its order: the strongest trend first."""
+    """A day's list, in the order its stocks are watched.
+
+    A swing list, made in one go, keeps its order: the strongest trend first. An
+    intraday one goes by scan, and within a scan the largest move first.
+    """
     lists, table = _TABLES[kind].lists, _TABLES[kind].items
     row = db_session.query(lists).filter_by(user_id=user_id, trade_date=trade_date).first()
     if row is None:
         return None
-    last = table.id if kind == "swing" else table.symbol
-    items = db_session.query(table).filter_by(list_id=row.id).order_by(table.joined_at, last)
+    last = (table.id,) if kind == "swing" else (func.abs(table.change_pct).desc(), table.symbol)
+    items = db_session.query(table).filter_by(list_id=row.id).order_by(table.joined_at, *last)
     return {
         "trade_date": row.trade_date,
         "scanned_at": row.scanned_at,
@@ -615,6 +714,7 @@ def get_list(user_id: str, trade_date: date, kind: str = "stock") -> dict[str, A
                 "market_cap": item.market_cap,
                 "joined_at": item.joined_at,
                 "removed": item.removed,
+                "removed_at": item.removed_at if isinstance(item, StockDayItem) else None,
                 "trend_pct": item.trend_pct if isinstance(item, SwingDayItem) else None,
             }
             for item in items
@@ -632,7 +732,7 @@ def save_past_list(  # noqa: PLR0913 - a day's list is these values
 ) -> bool:
     """Store the list worked out afterwards for a day that is over.
 
-    ``items`` say when each stock would have joined. A list made on the day
+    ``items`` say when each stock would have joined and been taken off. A list made on the day
     itself is what really happened, so it is kept and False comes back.
     """
     table = _TABLES[kind].items
@@ -643,7 +743,7 @@ def save_past_list(  # noqa: PLR0913 - a day's list is these values
             return False
         db_session.query(table).filter_by(list_id=row.id).delete()
         db_session.bulk_insert_mappings(
-            table, [{**item, "list_id": row.id, "removed": False} for item in items]
+            table, [{"removed": False, **item, "list_id": row.id} for item in items]
         )
         row.scanned_at = row.checked_at = row.attempted_at = now
         row.problem = None
@@ -687,6 +787,9 @@ def set_removed(user_id: str, item_id: int, removed: bool, kind: str = "stock") 
         if item is None:
             return False
         item.removed = removed
+        if removed and isinstance(item, StockDayItem):
+            # Off because the trader said so, whatever an update had said before.
+            item.removed_at = None
         db_session.commit()
         return True
     except Exception:

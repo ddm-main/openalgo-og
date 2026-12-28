@@ -63,6 +63,7 @@ const stock: DayStock = {
   market_cap: 20_000_000_000,
   joined_at: '2026-12-24T09:30:40+05:30',
   removed: false,
+  removed_at: null,
   day_close: null,
 }
 
@@ -76,7 +77,7 @@ function state(changes: Partial<StockTradingState> = {}): StockTradingState {
       direction: 'both',
       scan_time: '09:30',
       last_entry_time: '14:30',
-      recheck_minutes: 15,
+      recheck_minutes: 60,
     },
     enabled: false,
     settings_problem: null,
@@ -170,7 +171,7 @@ describe('StockTrading', () => {
     const [kind, config, enabled] = api.save.mock.calls[0]
     expect(kind).toBe('stock')
     expect(config.filters.price).toEqual({ on: true, min: 75, max: 5000 })
-    expect(config.recheck_minutes).toBe(15)
+    expect(config.recheck_minutes).toBe(60)
     expect(enabled).toBe(false)
   })
 
@@ -383,6 +384,27 @@ describe('StockTrading', () => {
     expect(screen.queryByRole('button', { name: 'Scan now' })).toBeNull()
   })
 
+  it('keeps the stocks an update removed apart, with when, and puts one back', async () => {
+    const gone = { ...stock, id: 8, symbol: 'XYZ', name: 'Other', removed: true }
+    const at = { ...gone, removed_at: '2026-12-24T10:30:20+05:30' }
+    const own = { ...gone, id: 9, symbol: 'OWN' }
+    api.day.mockResolvedValue({
+      date: '2026-12-24',
+      list: { ...list, stocks: [stock, at, own] },
+      making: null,
+    })
+    api.setRemoved.mockResolvedValue(undefined)
+    renderWithQuery(<StockTrading kind="stock" />)
+    const table = await screen.findByRole('table', { name: 'Stocks' })
+    expect(within(table).queryByRole('row', { name: /XYZ/ })).toBeNull()
+    await userEvent.click(screen.getByRole('radio', { name: 'Removed 2' }))
+    expect(within(table).queryByRole('row', { name: /ABC/ })).toBeNull()
+    expect(within(table).getByRole('row', { name: /XYZ/ })).toHaveTextContent('10:30')
+    expect(within(table).getByRole('row', { name: /OWN/ })).toHaveTextContent('By you')
+    await userEvent.click(within(table).getByRole('button', { name: 'Put back XYZ' }))
+    await waitFor(() => expect(api.setRemoved).toHaveBeenCalledWith('stock', 8, false))
+  })
+
   it('shows a past day: its stocks, which were traded, and what each made', async () => {
     const xyz = {
       ...stock,
@@ -471,7 +493,17 @@ describe('StockTrading', () => {
       list: {
         ...list,
         trade_date: '2026-12-23',
-        stocks: [stock, { ...stock, id: 8, symbol: 'XYZ', name: '=XYZ', removed: true }],
+        stocks: [
+          stock,
+          {
+            ...stock,
+            id: 8,
+            symbol: 'XYZ',
+            name: '=XYZ',
+            removed: true,
+            removed_at: '2026-12-24T10:30:20+05:30',
+          },
+        ],
       },
       making: null,
     })
@@ -486,10 +518,10 @@ describe('StockTrading', () => {
       'intraday-trades-2026-12-23.csv',
     ])
     const [stocks, trades] = await Promise.all(files.map((file) => file.lines()))
-    expect(stocks[1]).toBe('ABC,ABC LTD,Sell,2026-12-24 09:30,94,-6,150000,120000,2000,,No,0,')
+    expect(stocks[1]).toBe('ABC,ABC LTD,Sell,2026-12-24 09:30,94,-6,150000,120000,2000,,No,,0,')
     // A name a spreadsheet would run is made plain text.
     expect(stocks[2]).toContain("'=XYZ")
-    expect(stocks[2]).toMatch(/,Yes,1,-25$/)
+    expect(stocks[2]).toMatch(/,Yes,2026-12-24 10:30,1,-25$/)
     expect(trades[1]).toBe(
       'Opening range,Past test,XYZ,Buy,10,2026-12-23 09:30,100,2026-12-23 09:35,98,Stop loss,99,,5,-25,the price broke out'
     )

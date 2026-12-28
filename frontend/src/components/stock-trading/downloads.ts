@@ -107,7 +107,8 @@ export function saveStocks(name: string, list: DayList, trades: Counted[]): void
       'Volume compared with',
       'Market cap in crore',
       'Price at the close',
-      'Removed by you',
+      'Removed',
+      'Removed at',
       'Trades',
       'Profit after charges',
     ],
@@ -126,6 +127,7 @@ export function saveStocks(name: string, list: DayList, trades: Counted[]): void
         stock.market_cap === null ? null : Number((stock.market_cap / CRORE).toFixed(2)),
         stock.day_close,
         stock.removed ? 'Yes' : 'No',
+        stock.removed ? stamp(stock.removed_at) : '',
         own.length,
         own.length > 0 ? Number(own.reduce((sum, trade) => sum + trade.net, 0).toFixed(2)) : null,
       ]

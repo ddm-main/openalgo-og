@@ -129,13 +129,11 @@ async function openPanel(name: 'Start a strategy' | 'Settings', changes: Partial
 const button = (name: string) => screen.getByRole('button', { name })
 
 describe('RunStrategies', () => {
-  it('starts a strategy only after its check passes', async () => {
+  it('checks a strategy and asks before it starts, from one button', async () => {
     api.check.mockResolvedValue({ ready: true, checks: [good] })
     await openPanel('Start a strategy')
-    expect(button('Start in Sandbox')).toBeDisabled()
-    await userEvent.click(button('Check'))
-    await waitFor(() => expect(button('Start in Sandbox')).toBeEnabled())
     await userEvent.click(button('Start in Sandbox'))
+    expect(api.check).toHaveBeenCalledWith(1, 'sandbox')
     const dialog = await screen.findByRole('dialog', {
       name: 'Start Opening range in Sandbox?',
     })
@@ -181,7 +179,6 @@ describe('RunStrategies', () => {
     await userEvent.click(button('Check'))
     const list = await screen.findByRole('list', { name: 'Ready check' })
     expect(list).toHaveTextContent('BrokerNot readyDaily trend: Log in first.')
-    expect(button('Start in Sandbox')).toBeDisabled()
   })
 
   it('says once what every strategy needs when all are checked', async () => {
@@ -225,7 +222,7 @@ describe('RunStrategies', () => {
     )
   })
 
-  it('keeps Start off and says what is missing', async () => {
+  it('does not start and says what is missing', async () => {
     api.check.mockResolvedValue({
       ready: false,
       checks: [
@@ -235,7 +232,7 @@ describe('RunStrategies', () => {
       ],
     })
     await openPanel('Start a strategy')
-    await userEvent.click(button('Check'))
+    await userEvent.click(button('Start in Sandbox'))
     const list = await screen.findByRole('list', { name: 'Ready check' })
     const rows = within(list).getAllByRole('listitem')
     expect(rows.map((row) => row.textContent)).toEqual([
@@ -243,20 +240,32 @@ describe('RunStrategies', () => {
       'MoneyNot readyAdd money first.',
       'AlertsLook at thisNo alerts set up.',
     ])
+    expect(screen.queryByRole('dialog', { name: /in Sandbox\?/ })).toBeNull()
+    expect(api.start).not.toHaveBeenCalled()
+  })
+
+  it('says that a running strategy uses its saved changes without a restart', async () => {
+    await openPanel('Start a strategy', { runs: [run] })
+    expect(screen.getByText(/already running in Sandbox\. Changes you save/)).toBeVisible()
     expect(button('Start in Sandbox')).toBeDisabled()
+    await userEvent.click(screen.getByRole('radio', { name: 'Live' }))
+    expect(button('Start in Live')).toBeEnabled()
   })
 
   it('asks for a new check when the strategy or the mode changes', async () => {
     api.check.mockResolvedValue({ ready: true, checks: [good] })
     await openPanel('Start a strategy')
     await userEvent.click(button('Check'))
-    await waitFor(() => expect(button('Start in Sandbox')).toBeEnabled())
+    await screen.findByRole('list', { name: 'Ready check' })
     await userEvent.click(screen.getByRole('radio', { name: 'Live' }))
-    expect(button('Start in Live')).toBeDisabled()
-    await userEvent.click(button('Check'))
-    await waitFor(() => expect(button('Start in Live')).toBeEnabled())
-    fireEvent.change(screen.getByLabelText('Strategy'), { target: { value: '2' } })
-    expect(button('Start in Live')).toBeDisabled()
+    expect(screen.queryByRole('list', { name: 'Ready check' })).toBeNull()
+    await userEvent.click(button('Start in Live'))
+    await screen.findByRole('heading', { name: 'Start Opening range with real money?' })
+    expect(api.check.mock.calls).toEqual([
+      [1, 'sandbox'],
+      [1, 'live'],
+    ])
+    expect(api.start).not.toHaveBeenCalled()
   })
 
   it('starts in Live only after a second yes', async () => {

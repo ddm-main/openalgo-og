@@ -14,7 +14,7 @@ from services.stock_filter import price_bands
 from services.stock_filter.clock import IST
 from services.trade_desk import checks, settings, signals
 from services.trade_desk.signals import Cross
-from services.trade_setups import past_candles
+from services.trade_setups import past_candles, reasons
 from services.trade_setups.settings import SetupError, starting_setup
 
 BUY, SELL = Side.BUY, Side.SELL
@@ -244,3 +244,40 @@ def test_the_check_names_the_next_trading_day(world, monkeypatch):
         USER, "stock", 1, plain(), "sandbox", datetime(2026, 12, 26, 11, 0, tzinfo=IST), "key"
     )
     assert "28" in checks._day(asked).words
+
+
+# --- A signal that came before the stock was watched ------------------------------------
+
+
+def test_a_running_setup_says_when_a_signal_came_earlier(world, broken_out):
+    run_id = start(world, opening_range())
+    broken_out["after"] = [102.0, 102.0]
+    assert look(40).side is None
+    run = store.get_run(run_id)
+    assert run is not None and run["note"] == (
+        "SBIN: the signal came earlier, so a trade needs a new one."
+    )
+
+
+def test_a_setup_started_after_a_breakout_can_still_take_it_once(world, broken_out):
+    world.now = datetime(2026, 12, 24, 9, 36, tzinfo=IST)
+    start(world, opening_range(late=True))
+    broken_out["after"] = [102.0, 102.0]
+    reading = look(40)
+    assert (reading.side, reading.why) == (BUY, reasons.LATE)
+    broken_out["after"] = [102.0, 102.0, 102.0]
+    assert look(45).side is None
+
+
+def test_a_stock_listed_after_its_breakout_can_still_be_taken(world, broken_out, monkeypatch):
+    world.now = datetime(2026, 12, 24, 9, 20, tzinfo=IST)
+    start(world, opening_range(late=True, stocks="filters", symbols=""))
+    joined = datetime(2026, 12, 24, 9, 36, 20)
+    row = {"symbol": "SBIN", "side": "buy", "removed": False, "joined_at": joined}
+    monkeypatch.setattr(signals.stock_filter_db, "get_list", lambda *_args: {"stocks": [row]})
+    broken_out["after"] = [102.0, 102.0]
+    reading = look(40)
+    assert (reading.side, reading.why) == (BUY, reasons.LATE)
+    row["side"] = "sell"
+    signals._read.clear()
+    assert look(40).side is None

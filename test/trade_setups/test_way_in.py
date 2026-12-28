@@ -454,3 +454,76 @@ def test_a_strong_candle_can_only_confirm():
     setup["entry"]["trigger"] = rule_with("strong_candle")
     with pytest.raises(SetupError, match="only confirm"):
         parse_setup(setup)
+
+
+# --- The day's list as it changes --------------------------------------------------
+
+
+def on_list(setup, by_symbol, *watched):
+    """A walk over stocks that join the list, and may leave it, during the day."""
+    setup = parse_setup(copy.deepcopy(setup))
+    stocks = {symbol: simulate.for_days(setup, c, {DAY}) for symbol, c in by_symbol.items()}
+    run = simulate.Walk(setup, stocks, lambda _action, _value: 0.0, 0)
+    run.day(DAY, [simulate.Watched(symbol, "both", *times) for symbol, *times in watched])
+    return run
+
+
+#: Breaks out of its range in the candle that closes at 9:50.
+LATER = [*flat(100, 6), (100, 102, 100, 102, 1), *flat(102, 3)]
+
+
+def test_a_stock_taken_off_the_list_is_not_bought():
+    c = {"ABC": candles(LATER)}
+    assert len(on_list(plain_setup(), c, ("ABC", 555, 595)).trades) == 1
+    assert on_list(plain_setup(), c, ("ABC", 555, 590)).trades == []
+
+
+def test_a_stock_already_traded_stays_on_the_list():
+    # Stopped out, back above its level, and broken out again after it was taken off.
+    rows = [*BREAKOUT, (102, 102, 100, 100, 1), *flat(100, 3), (100, 102, 100, 102, 1)]
+    setup = plain_setup()
+    setup["limits"]["per_stock"].update(on=False)
+    c = {"ABC": candles([*rows, *flat(102, 2)])}
+    assert len(on_list(setup, c, ("ABC", 555, 580)).trades) == 2
+
+
+def test_a_stock_taken_off_makes_room_for_the_next():
+    c = {"ABC": candles(flat(100, 10)), "XYZ": candles(LATER)}
+    setup = plain_setup(most_stocks=1)
+    assert on_list(setup, c, ("ABC", 555), ("XYZ", 555)).trades == []
+    (trade,) = on_list(setup, c, ("ABC", 555, 580), ("XYZ", 555)).trades
+    assert trade["symbol"] == "XYZ"
+
+
+def test_only_stocks_that_can_be_watched_are_prepared():
+    a, b, c, d = (
+        simulate.Watched("A", "buy", 570, 630),
+        simulate.Watched("B", "buy", 570),
+        simulate.Watched("C", "buy", 570, 690),
+        simulate.Watched("D", "buy", 630),
+    )
+    assert simulate.ever_watched([a, b, c, d], 1) == [a, b]
+    assert simulate.ever_watched([a, b, c, d], 2) == [a, b, c, d]
+    assert simulate.ever_watched([a, b, c, d], None) == [a, b, c, d]
+
+
+@pytest.mark.parametrize(
+    ("late", "since", "bought"), [(True, 585, 1), (False, 585, 0), (True, 555, 1)]
+)
+def test_a_signal_from_before_the_stock_was_listed(late, since, bought):
+    """It breaks out at 9:35 and joins the list at 9:45."""
+    c = {"ABC": candles([*BREAKOUT, *flat(102, 6)])}
+    run = on_list(plain_setup(late=late), c, ("ABC", since))
+    assert len(run.trades) == bought
+    if late and since == 585:
+        assert run.trades[0]["entry_time"] == MIDNIGHT + 590 * 60
+        assert "listed" in run.trades[0]["why"]
+
+
+def test_an_earlier_signal_is_taken_once_and_only_while_the_rules_agree():
+    setup = plain_setup(late=True)
+    gone = {"ABC": candles([*BREAKOUT, *flat(100, 6)])}
+    assert on_list(setup, gone, ("ABC", 585)).trades == []
+    # Stopped out at once, it is not bought again on the same old signal.
+    rows = [*BREAKOUT, *flat(102, 3), (102, 102, 100, 102, 1), *flat(102, 5)]
+    assert len(on_list(setup, {"ABC": candles(rows)}, ("ABC", 585)).trades) == 1

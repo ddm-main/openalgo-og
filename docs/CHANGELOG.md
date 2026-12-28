@@ -50,8 +50,26 @@ below that point to them have no file here.
 - **The scan runs at 9:30** once you turn on Run every trading day; it is off
   until then. If you log in to your broker later than that, it starts within a
   minute of the login. A scan that could not run is tried again after 2 minutes.
-  It keeps checking until 14:30 and adds a stock as it qualifies.
-  Both times can be changed. A live scan needs your broker to be logged in.
+  A live scan needs your broker to be logged in.
+- **The list is updated every hour**, at 10:30, 11:30 and so on until 14:30. The
+  times and the gap can be changed. Stocks that now pass are added. Stocks that no longer pass are removed and not looked
+  at again that day, unless they have a trade that day, open or closed. A stock
+  without a price is kept. Removed ones are under Removed, with the time, and one
+  you put back stays. Past tests, Day Replay and past lists follow the same rule,
+  so their results can differ from before. Settings that still had the shipped 15
+  minutes are changed to 60 once, by the upgrade or the next start; any other
+  number you saved is kept. Scan now makes the list afresh and keeps traded stocks.
+- **When a strategy watches only the first few stocks, those are now the largest
+  moves of each scan**, as in past tests. They were taken by name before.
+- **A strategy can take a signal that came before the stock was listed**: Also
+  enter a stock whose signal came before it was listed, under When to enter. It
+  counts once, at the first candle after the stock joins or the strategy starts,
+  and only while the entry rules still agree. It is off until you turn it on.
+- **Run Stock Strategies says when a signal came too early**, naming the stocks
+  that need a new one before a trade.
+- **New test offers Today, live prices**, which goes to the page that runs the
+  strategy. Start there checks and then asks, from one button, and says when the
+  strategy is already running and needs no restart for saved changes.
 - **A Mac is kept awake on trading days** from 8:45 to 15:40 while the daily list
   is on or a strategy is running. Closing the lid still puts it to sleep, and
   then nothing runs.

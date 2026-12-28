@@ -84,6 +84,9 @@ _CROSSED: dict[str, Callable[[Values, bool], str]] = {
 #: Said when a stock is traded again after its stop loss.
 AGAIN = "its entry rules agree again after the stop loss"
 
+#: Said when a stock is traded on a signal that came before it was watched.
+LATE = "its entry rules already agreed when it was listed"
+
 #: What each rule says while it agrees with a trade another rule started.
 _AGREES: dict[str, Callable[[Values, bool], str]] = {
     "opening_range": lambda v, up: (
@@ -182,4 +185,4 @@ def why(
     return reasons_for(entry, base, [(index, side)], {index} if crossed else ())[index]
 
 
-__all__ = ["AGAIN", "reasons_for", "usual_volume_times", "why"]
+__all__ = ["AGAIN", "LATE", "reasons_for", "usual_volume_times", "why"]

@@ -70,6 +70,8 @@ export interface DayStock extends ListedStock {
   id: number
   joined_at: string
   removed: boolean
+  /** When an update took it off because it no longer passed; null when the trader did. */
+  removed_at: string | null
   /** Its closing price that day, or null until NSE's file of the day is loaded. */
   day_close: number | null
 }

@@ -440,6 +440,17 @@ describe('PastTests', () => {
     )
   })
 
+  it('sends a strategy for today to the page that runs it', async () => {
+    renderWithQuery(<PastTests />, { route: '/stock-trading/past-tests?new=2&kind=stock' })
+    await userEvent.click(await screen.findByRole('radio', { name: 'Today, live prices' }))
+    expect(screen.queryByLabelText(/Trading days/)).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Start test' })).toBeNull()
+    expect(screen.getByRole('link', { name: 'Choose Sandbox or Live' })).toHaveAttribute(
+      'href',
+      '/stock-trading/run?start=2'
+    )
+  })
+
   it('asks for one strategy with every entry rule, over every day it can have', async () => {
     api.startTest.mockResolvedValue(6)
     await openForm()

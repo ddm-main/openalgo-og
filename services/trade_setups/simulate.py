@@ -36,9 +36,11 @@ from services.trade_setups.manage import ChargeFor, Exit, ExitReason, Levels, No
 from services.trade_setups.prepared import (
     Prepared,
     again_side,
+    agreed_side,
     crosses,
     first_strength,
     for_days,
+    just_listed,
     places,
     prepare,
 )
@@ -57,11 +59,27 @@ _FIRST_DAY = date(1970, 1, 1)
 
 @dataclass(frozen=True, slots=True)
 class Watched:
-    """A stock on a day's list, the side it is listed for, and when it joined."""
+    """A stock on a day's list, the side it is listed for, and when it was on it."""
 
     symbol: str
     side: str
     from_minute: int
+    #: When it was taken off the list, or None. One already traded that day stays on.
+    until: int | None = None
+
+
+def ever_watched(watched: Sequence[Watched], most: int | None) -> list[Watched]:
+    """The stocks that can come among the first ``most`` of a list during the day.
+
+    A stock taken off makes room for the next, so only those that stay count.
+    """
+    found, staying = [], 0
+    for stock in watched:
+        if most is not None and staying >= most:
+            break
+        found.append(stock)
+        staying += stock.until is None
+    return found
 
 
 @dataclass(slots=True)
@@ -698,6 +716,9 @@ class Walk:
         if side is None:
             side = again_side(entry, self.stopped.get(watched.symbol), stock, index)
             again = reasons.AGAIN
+        if side is None and just_listed(entry, watched.from_minute, end):
+            side = agreed_side(stock, index)
+            again = reasons.LATE
         if side is None:
             return None
         if watched.side not in ("both", side.value.lower()):
@@ -776,8 +797,22 @@ class Walk:
         self.unrealized = 0.0
         self.stopped.clear()
         self._start_kept(day)
-        most = self.setup["entry"].get("most_stocks", len(watched))
-        return self._moments(day, midnight, watched[:most])
+        return self._moments(day, midnight, watched)
+
+    def _on_list(self, watched: Sequence[Watched], minute: float) -> list[Watched]:
+        """The stocks watched at a minute: the first on the list as it stood then."""
+        here = [
+            stock
+            for stock in watched
+            if stock.from_minute <= minute
+            and (
+                stock.until is None
+                or minute < stock.until
+                or stock.symbol in self.open
+                or stock.symbol in self.stopped
+            )
+        ]
+        return here[: self.setup["entry"].get("most_stocks")]
 
     def _moments(self, day: int, midnight: int, watched: Sequence[Watched]) -> Iterator[int]:
         if "square_off" in self.setup["times"]:
@@ -786,7 +821,8 @@ class Walk:
             elif self.kept:
                 yield from self._only_kept(midnight, rules.MARKET_OPEN)
         else:
-            self._one_candle(midnight + rules.MARKET_OPEN * 60, day, watched)
+            most = self.setup["entry"].get("most_stocks")
+            self._one_candle(midnight + rules.MARKET_OPEN * 60, day, watched[:most])
         if self.state.ended is not None:
             self.ended[day] = self.state.ended.value
 
@@ -838,11 +874,9 @@ class Walk:
         minute = rules.MARKET_OPEN
         while minute < square_off:
             moment, end = midnight + minute * 60, minute + size
-            self._step(
-                moment, minute, end, [stock for stock in watched if stock.from_minute <= minute]
-            )
+            self._step(moment, minute, end, self._on_list(watched, minute))
             if may_enter_at(times, end):
-                self._look(moment, end, [stock for stock in watched if stock.from_minute <= end])
+                self._look(moment, end, self._on_list(watched, end))
             yield minute
             minute = end
         self._square_off(midnight + minute * 60, minute)
@@ -901,6 +935,7 @@ __all__ = [
     "Walk",
     "Watched",
     "again_side",
+    "agreed_side",
     "first_strength",
     "for_days",
     "limit_price",

@@ -36,7 +36,7 @@ function numberFrom(text: string): number | null {
 
 const RECHECK = { min: 5, max: 120, whole: true }
 
-/** What is wrong with the filters that are on and the time between checks. */
+/** What is wrong with the filters that are on and the time between updates. */
 export function wrongFilters(draft: FilterDraft, rules: FilterRule[]): Problem[] {
   const found = rules.flatMap(({ id, label, fields }): Problem[] => {
     const { on, values } = draft.filters[id]
@@ -47,7 +47,9 @@ export function wrongFilters(draft: FilterDraft, rules: FilterRule[]): Problem[]
     })
   })
   const words = numberProblem(numberFrom(draft.recheck_minutes), RECHECK)
-  return words ? [...found, { field: 'recheck_minutes', name: 'Check again every', words }] : found
+  return words
+    ? [...found, { field: 'recheck_minutes', name: 'Update the list every', words }]
+    : found
 }
 
 /** The settings to send, or null while a number is missing. */

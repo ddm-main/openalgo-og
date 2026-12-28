@@ -349,7 +349,7 @@ def nse_share(symbol, **changes):
 
 
 def test_the_filters_pick_the_stocks_a_scan_would_have(broker):
-    """AAA passes at 9:30, BBB at 10:00 only, and neither because of a later price."""
+    """AAA passes at 9:30, BBB at 10:30 only, and neither because of a later price."""
     day = LAST
     for _ in range(32):
         stock_filter_db.save_day(
@@ -385,7 +385,7 @@ def test_the_filters_pick_the_stocks_a_scan_would_have(broker):
     watched = day_lists.in_order(joined)
     assert [(w.symbol, w.side, w.from_minute) for w in watched] == [
         ("AAA", "buy", 570),
-        ("BBB", "buy", 600),
+        ("BBB", "buy", 630),
     ]
 
 

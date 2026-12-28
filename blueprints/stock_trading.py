@@ -76,6 +76,7 @@ def _list_reply(found: dict[str, Any] | None) -> dict[str, Any] | None:
             {
                 **stock,
                 "joined_at": iso(stock["joined_at"]),
+                "removed_at": iso(stock["removed_at"]),
                 "day_close": closes.get(stock["symbol"]),
             }
             for stock in found["stocks"]

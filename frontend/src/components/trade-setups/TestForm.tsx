@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
+import { Link } from 'react-router'
 import {
   type PastTest,
   type SavedSetup,
@@ -30,6 +31,8 @@ const REPLAY_DETAIL =
   'Plays a past day back on real prices, with practice money. The first replay downloads prices, about a second a stock.'
 const OPTION_DETAIL =
   'Buys the option your strategy would have chosen, minute by minute. Days before the last expiry need prices OpenAlgo saved in the evenings.'
+const TODAY_DETAIL =
+  'A test looks back at past days. To trade today, run the strategy: Sandbox uses practice money at live prices, Live uses real money.'
 const COMPARE_DETAIL =
   'Tries one strategy with each entry rule in turn, and keeps the last third of the days apart to check the winners on.'
 
@@ -70,6 +73,7 @@ export function NewTest({
   const [days, setDays] = useState(replay ? '20' : kind === 'swing' ? '250' : option ? '5' : '10')
   const [lastDay, setLastDay] = useState('')
   const [compare, setCompare] = useState(false)
+  const [today, setToday] = useState(false)
   const [span, setSpan] = useState<Span>('last')
   const [source, setSource] = useState('own')
   // A swing replay goes on a day at a time, so it takes a number of days.
@@ -112,169 +116,208 @@ export function NewTest({
       showToast.error(wordsOf(error, 'The test could not start. Try again in a minute.')),
   })
 
+  const own = chosen.find((id) => setups.some((setup) => setup.id === id))
+  const runLink = `/${option ? 'option' : 'stock'}-trading/run?start=${only ?? own ?? setups[0].id}`
+
   return (
     <SidePanel
       open
       onOpenChange={(open) => !open && onClose()}
       title={replay ? 'New replay' : 'New test'}
       detail={
-        option ? OPTION_DETAIL : replay ? REPLAY_DETAIL : compare ? COMPARE_DETAIL : TEST_DETAIL
+        today
+          ? TODAY_DETAIL
+          : option
+            ? OPTION_DETAIL
+            : replay
+              ? REPLAY_DETAIL
+              : compare
+                ? COMPARE_DETAIL
+                : TEST_DETAIL
       }
       footer={
-        <Button
-          className={BAND_BUTTON}
-          disabled={running || start.isPending || (!compare && chosen.length === 0)}
-          onClick={() => start.mutate()}
-        >
-          {replay ? 'Start replay' : 'Start test'}
-        </Button>
+        today ? (
+          <Button asChild className={BAND_BUTTON}>
+            <Link to={runLink}>Choose Sandbox or Live</Link>
+          </Button>
+        ) : (
+          <Button
+            className={BAND_BUTTON}
+            disabled={running || start.isPending || (!compare && chosen.length === 0)}
+            onClick={() => start.mutate()}
+          >
+            {replay ? 'Start replay' : 'Start test'}
+          </Button>
+        )
       }
     >
       <div className={cn('flex flex-col items-start gap-5 py-4', INSET)}>
-        {onKind ? (
-          <div className="flex flex-col gap-1">
-            <span className={MICRO}>Kind of strategy</span>
-            <KindSwitch kind={kind} onKind={onKind} />
-          </div>
-        ) : null}
-        {replay || option ? null : (
-          <div className="flex flex-col gap-1">
-            <span className={MICRO}>What to test</span>
-            <Segmented
-              aria-label="What to test"
-              value={compare ? 'rules' : 'setups'}
-              options={[
-                { value: 'setups', label: 'My strategies' },
-                { value: 'rules', label: 'Every entry rule' },
-              ]}
-              onValueChange={(value) => {
-                setCompare(value === 'rules')
-                // The last third is kept apart, so a comparison needs every day it can have.
-                if (value === 'rules') setDays(String(mostDays))
-              }}
-            />
-          </div>
-        )}
-        {compare ? (
-          <label className="flex flex-col gap-1">
-            <span className={MICRO}>Strategy</span>
-            <NativeSelect
-              className={cn(FIELD, 'w-auto max-w-full')}
-              value={compared}
-              onChange={(event) => setPicked(Number(event.target.value))}
-            >
-              {setups.map((setup) => (
-                <option key={setup.id} value={setup.id}>
-                  {setup.name}
-                </option>
-              ))}
-            </NativeSelect>
-          </label>
-        ) : (
-          <fieldset className="flex flex-col gap-2">
-            <legend className={cn(MICRO, 'mb-1')}>Strategies (up to {limits.most_setups})</legend>
-            {setups.map((setup) => {
-              const on = chosen.includes(setup.id)
-              return (
-                <label key={setup.id} className="flex items-center gap-2 text-sm">
-                  <Checkbox
-                    checked={on}
-                    disabled={!on && chosen.length >= limits.most_setups}
-                    onCheckedChange={() =>
-                      setChosen(on ? chosen.filter((id) => id !== setup.id) : [...chosen, setup.id])
-                    }
-                  />
-                  {setup.name}
-                </label>
-              )
-            })}
-          </fieldset>
-        )}
-        {oneDay ? (
-          <div className="flex flex-col gap-1">
-            <span className={MICRO}>Days</span>
-            <Segmented
-              aria-label="Days"
-              value={span}
-              options={[
-                { value: 'last', label: 'Last trading day' },
-                { value: 'five', label: `Last ${limits.most_replay_days} trading days` },
-                { value: 'chosen', label: 'A day I choose' },
-              ]}
-              onValueChange={(value) => setSpan(value as Span)}
-            />
-            {span === 'chosen' ? (
-              <Input
-                aria-label="Day to replay"
-                type="date"
-                className={cn(FIELD, 'mt-1 w-44 font-mono')}
-                value={lastDay}
-                onChange={(event) => setLastDay(event.target.value)}
-              />
-            ) : null}
-          </div>
-        ) : (
-          <label className="flex flex-col gap-1">
-            <span className={MICRO}>
-              Trading days (
-              {compare ? `${limits.fewest_compared_days} to ${mostDays}` : `up to ${mostDays}`})
-            </span>
-            <Input
-              type="number"
-              min={compare ? limits.fewest_compared_days : 1}
-              max={mostDays}
-              className={cn(FIELD, 'w-32 font-mono')}
-              value={days}
-              onChange={(event) => setDays(event.target.value)}
-            />
-          </label>
-        )}
         {replay ? null : (
-          <label className="flex flex-col gap-1">
-            <span className={MICRO}>Last day (empty for the last trading day)</span>
-            <Input
-              type="date"
-              className={cn(FIELD, 'w-44 font-mono')}
-              value={lastDay}
-              onChange={(event) => setLastDay(event.target.value)}
-            />
-          </label>
-        )}
-        {option ? null : (
           <div className="flex flex-col gap-1">
-            <span className={MICRO}>Stocks</span>
+            <span className={MICRO}>When</span>
             <Segmented
-              aria-label="Stocks"
-              value={source}
+              aria-label="When"
+              value={today ? 'today' : 'past'}
               options={[
-                { value: 'own', label: "Each strategy's own stocks" },
-                { value: 'chosen', label: 'Stocks I choose' },
+                { value: 'past', label: 'Past days' },
+                { value: 'today', label: 'Today, live prices' },
               ]}
-              onValueChange={setSource}
+              onValueChange={(value) => setToday(value === 'today')}
             />
-            {source === 'chosen' ? (
-              <Input
-                aria-label="Stocks to test"
-                placeholder="RELIANCE, SBIN"
-                className={cn(FIELD, 'mt-1 w-80 max-w-full')}
-                value={symbols}
-                onChange={(event) => setSymbols(event.target.value)}
-              />
-            ) : null}
           </div>
         )}
-        <label className="flex flex-col gap-1">
-          <span className={MICRO}>Worse price on each order (%)</span>
-          <Input
-            type="number"
-            min={0}
-            max={5}
-            step="any"
-            className={cn(FIELD, 'w-32 font-mono')}
-            value={worse}
-            onChange={(event) => setWorse(event.target.value)}
-          />
-        </label>
+        {today ? null : (
+          <>
+            {onKind ? (
+              <div className="flex flex-col gap-1">
+                <span className={MICRO}>Kind of strategy</span>
+                <KindSwitch kind={kind} onKind={onKind} />
+              </div>
+            ) : null}
+            {replay || option ? null : (
+              <div className="flex flex-col gap-1">
+                <span className={MICRO}>What to test</span>
+                <Segmented
+                  aria-label="What to test"
+                  value={compare ? 'rules' : 'setups'}
+                  options={[
+                    { value: 'setups', label: 'My strategies' },
+                    { value: 'rules', label: 'Every entry rule' },
+                  ]}
+                  onValueChange={(value) => {
+                    setCompare(value === 'rules')
+                    // The last third is kept apart, so a comparison needs every day it can have.
+                    if (value === 'rules') setDays(String(mostDays))
+                  }}
+                />
+              </div>
+            )}
+            {compare ? (
+              <label className="flex flex-col gap-1">
+                <span className={MICRO}>Strategy</span>
+                <NativeSelect
+                  className={cn(FIELD, 'w-auto max-w-full')}
+                  value={compared}
+                  onChange={(event) => setPicked(Number(event.target.value))}
+                >
+                  {setups.map((setup) => (
+                    <option key={setup.id} value={setup.id}>
+                      {setup.name}
+                    </option>
+                  ))}
+                </NativeSelect>
+              </label>
+            ) : (
+              <fieldset className="flex flex-col gap-2">
+                <legend className={cn(MICRO, 'mb-1')}>
+                  Strategies (up to {limits.most_setups})
+                </legend>
+                {setups.map((setup) => {
+                  const on = chosen.includes(setup.id)
+                  return (
+                    <label key={setup.id} className="flex items-center gap-2 text-sm">
+                      <Checkbox
+                        checked={on}
+                        disabled={!on && chosen.length >= limits.most_setups}
+                        onCheckedChange={() =>
+                          setChosen(
+                            on ? chosen.filter((id) => id !== setup.id) : [...chosen, setup.id]
+                          )
+                        }
+                      />
+                      {setup.name}
+                    </label>
+                  )
+                })}
+              </fieldset>
+            )}
+            {oneDay ? (
+              <div className="flex flex-col gap-1">
+                <span className={MICRO}>Days</span>
+                <Segmented
+                  aria-label="Days"
+                  value={span}
+                  options={[
+                    { value: 'last', label: 'Last trading day' },
+                    { value: 'five', label: `Last ${limits.most_replay_days} trading days` },
+                    { value: 'chosen', label: 'A day I choose' },
+                  ]}
+                  onValueChange={(value) => setSpan(value as Span)}
+                />
+                {span === 'chosen' ? (
+                  <Input
+                    aria-label="Day to replay"
+                    type="date"
+                    className={cn(FIELD, 'mt-1 w-44 font-mono')}
+                    value={lastDay}
+                    onChange={(event) => setLastDay(event.target.value)}
+                  />
+                ) : null}
+              </div>
+            ) : (
+              <label className="flex flex-col gap-1">
+                <span className={MICRO}>
+                  Trading days (
+                  {compare ? `${limits.fewest_compared_days} to ${mostDays}` : `up to ${mostDays}`})
+                </span>
+                <Input
+                  type="number"
+                  min={compare ? limits.fewest_compared_days : 1}
+                  max={mostDays}
+                  className={cn(FIELD, 'w-32 font-mono')}
+                  value={days}
+                  onChange={(event) => setDays(event.target.value)}
+                />
+              </label>
+            )}
+            {replay ? null : (
+              <label className="flex flex-col gap-1">
+                <span className={MICRO}>Last day (empty for the last trading day)</span>
+                <Input
+                  type="date"
+                  className={cn(FIELD, 'w-44 font-mono')}
+                  value={lastDay}
+                  onChange={(event) => setLastDay(event.target.value)}
+                />
+              </label>
+            )}
+            {option ? null : (
+              <div className="flex flex-col gap-1">
+                <span className={MICRO}>Stocks</span>
+                <Segmented
+                  aria-label="Stocks"
+                  value={source}
+                  options={[
+                    { value: 'own', label: "Each strategy's own stocks" },
+                    { value: 'chosen', label: 'Stocks I choose' },
+                  ]}
+                  onValueChange={setSource}
+                />
+                {source === 'chosen' ? (
+                  <Input
+                    aria-label="Stocks to test"
+                    placeholder="RELIANCE, SBIN"
+                    className={cn(FIELD, 'mt-1 w-80 max-w-full')}
+                    value={symbols}
+                    onChange={(event) => setSymbols(event.target.value)}
+                  />
+                ) : null}
+              </div>
+            )}
+            <label className="flex flex-col gap-1">
+              <span className={MICRO}>Worse price on each order (%)</span>
+              <Input
+                type="number"
+                min={0}
+                max={5}
+                step="any"
+                className={cn(FIELD, 'w-32 font-mono')}
+                value={worse}
+                onChange={(event) => setWorse(event.target.value)}
+              />
+            </label>
+          </>
+        )}
       </div>
     </SidePanel>
   )

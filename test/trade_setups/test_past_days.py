@@ -89,6 +89,8 @@ class Later:
 
     def __init__(self) -> None:
         self.jobs: list[tuple[Any, tuple[Any, ...]]] = []
+        #: The broker's candles by stock, for a test to change.
+        self.rows: dict[str, list[dict[str, Any]]] = {}
 
     def start(self) -> Later:
         return self
@@ -139,6 +141,7 @@ def later(monkeypatch: pytest.MonkeyPatch) -> Later:
     monkeypatch.setattr("services.trade_setups.past_test.now_ist", lambda: NOW)
     monkeypatch.setattr("blueprints.stock_trading.now_ist", lambda: NOW)
     made = Later()
+    made.rows = rows
     monkeypatch.setattr("services.strategy_module.scheduler.start", made.start)
     return made
 
@@ -175,12 +178,29 @@ def test_a_past_day_is_worked_out_from_the_prices_known_at_each_scan(client, lat
     assert found["made_later"] is True
     assert [(row["symbol"], row["joined_at"][11:16]) for row in found["stocks"]] == [
         ("AAA", "09:30"),
-        ("BBB", "10:00"),
+        ("BBB", "10:30"),
     ]
+    assert not any(row["removed"] for row in found["stocks"])
     first = found["stocks"][0]
     # The price of 9:30, not the close, which is told apart.
     assert (first["price"], first["day_close"], first["side"]) == (106, 110, "buy")
     assert first["change_pct"] == pytest.approx(6)
+
+
+def test_a_past_list_says_when_an_update_would_have_taken_a_stock_off(client, later):
+    later.rows["AAA"] = minutes([106] * 20 + [101] * 55, 500)
+    stock_filter_db.save_day(
+        LAST,
+        [share("AAA", close=101.0), share("BBB", close=106.0)],
+        STAMP,
+        ranges={"AAA": (106, 101), "BBB": (106, 100)},
+    )
+    client.post(f"{DAYS}/{LAST}/list")
+    later.run_next()
+    found = {row["symbol"]: row for row in day_of(client)["list"]["stocks"]}
+    # 11:30 is the first update after the price fell back at 10:55.
+    assert (found["AAA"]["removed"], found["AAA"]["removed_at"][11:16]) == (True, "11:30")
+    assert found["BBB"]["removed_at"] is None
 
 
 def test_the_calendar_counts_each_days_stocks_and_leaves_closed_days_out(client, later):

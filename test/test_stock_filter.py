@@ -7,6 +7,7 @@ from datetime import date, datetime, timedelta
 import pytest
 
 from database import stock_filter_db as store
+from database import trade_desk_db
 from services.stock_filter import filters, nse_daily, scan, schedule
 from services.stock_filter.clock import IST
 
@@ -19,6 +20,9 @@ NINE_THIRTY = datetime(2026, 12, 24, 9, 30, 5, tzinfo=IST)
 @pytest.fixture(autouse=True)
 def clean(monkeypatch):
     store.init_db()
+    trade_desk_db.init_db()
+    monkeypatch.setattr(trade_desk_db, "trades_between", lambda *_args: [])
+    monkeypatch.setattr(trade_desk_db, "active_trades", lambda _user: [])
 
     def wipe():
         store.db_session.rollback()
@@ -425,7 +429,151 @@ def test_a_later_check_adds_a_stock_only_past_its_full_average(broker):
     broker.prices["QUIET"] = {**broker.prices["QUIET"], "volume": 1001}
     scan.run_scan(USER, first=False)
     assert listed()["QUIET"] == ("buy", "full_day")
-    assert "FULL" in listed()
+
+
+FELL_BACK = {"ltp": 100.0, "prev_close": 100.0, "open": 101.0, "volume": 9000}
+
+
+def an_hour_later(broker, **prices):
+    broker.prices = {**broker.prices, **prices}
+    broker.now += timedelta(hours=1)
+    scan.run_scan(USER, first=False)
+
+
+def removed():
+    return {row["symbol"]: row["removed"] for row in day_list_of()["stocks"]}
+
+
+def test_an_update_takes_off_a_stock_that_no_longer_passes_for_the_rest_of_the_day(
+    broker, monkeypatch
+):
+    asked = []
+    monkeypatch.setattr(
+        scan,
+        "_live_quotes",
+        lambda symbols, key: asked.append(symbols) or broker.quotes(symbols, key),
+    )
+    scan.run_scan(USER, first=True)
+    good = broker.prices["FULL"]
+    an_hour_later(broker, FULL=FELL_BACK)
+    assert removed() == {"FULL": True, "TIME": False}
+    (full,) = [row for row in day_list_of()["stocks"] if row["symbol"] == "FULL"]
+    assert full["removed_at"].hour == 10
+
+    an_hour_later(broker, FULL=good)
+    assert removed() == {"FULL": True, "TIME": False}
+    # It is not even asked for again.
+    assert ["FULL" in symbols for symbols in asked] == [True, True, False]
+
+
+@pytest.mark.parametrize("source", ["trades_between", "active_trades"])
+def test_an_update_keeps_a_stock_with_a_trade_today(broker, monkeypatch, source):
+    scan.run_scan(USER, first=True)
+    monkeypatch.setattr(trade_desk_db, source, lambda *_args: [{"signal_symbol": "FULL"}])
+    an_hour_later(broker, FULL=FELL_BACK, TIME={**FELL_BACK, "volume": 1})
+    assert removed() == {"FULL": False, "TIME": True}
+
+
+def test_a_stock_traded_while_it_was_taken_off_comes_back(broker, monkeypatch):
+    scan.run_scan(USER, first=True)
+    an_hour_later(broker, FULL=FELL_BACK)
+    monkeypatch.setattr(trade_desk_db, "trades_between", lambda *_args: [{"signal_symbol": "FULL"}])
+    an_hour_later(broker)
+    assert removed()["FULL"] is False
+
+
+def test_an_update_keeps_a_stock_it_has_no_price_for(broker, monkeypatch):
+    monkeypatch.setattr(scan, "_MOST_UNPRICED", 0.5)
+    scan.run_scan(USER, first=True)
+    an_hour_later(broker, FULL={"ltp": 0, "prev_close": 100.0, "volume": 1})
+    assert removed() == {"FULL": False, "TIME": False}
+
+
+@pytest.mark.parametrize(("usual", "gone"), [(200.0, False), (201.0, True), (None, False)])
+def test_a_stock_listed_by_its_usual_volume_is_held_to_it_again(broker, monkeypatch, usual, gone):
+    scan.run_scan(USER, first=True)
+    monkeypatch.setattr(scan, "_usual_volume_by_now", lambda *_args: usual)
+    an_hour_later(broker)
+    assert removed()["TIME"] is gone
+
+
+def test_a_stock_that_turned_the_other_way_is_taken_off(broker):
+    scan.run_scan(USER, first=True)
+    an_hour_later(broker, FULL={**broker.prices["FULL"], "ltp": 94.0})
+    assert removed()["FULL"] is True
+    assert listed()["FULL"][0] == "buy"
+
+
+def test_a_stock_the_trader_puts_back_stays(broker):
+    scan.run_scan(USER, first=True)
+    an_hour_later(broker, FULL=FELL_BACK)
+    (full,) = [row for row in day_list_of()["stocks"] if row["symbol"] == "FULL"]
+    assert store.set_removed(USER, full["id"], False)
+    an_hour_later(broker)
+    assert removed()["FULL"] is False
+
+
+def test_scan_now_judges_afresh_and_keeps_traded_stocks_and_joining_times(broker, monkeypatch):
+    scan.run_scan(USER, first=True)
+    good = broker.prices["FULL"]
+    an_hour_later(broker, FULL=FELL_BACK)
+    broker.prices = {**broker.prices, "FULL": good, "TIME": FELL_BACK}
+    monkeypatch.setattr(trade_desk_db, "active_trades", lambda _user: [{"signal_symbol": "TIME"}])
+    scan.run_scan(USER, first=True)
+    rows = {row["symbol"]: row for row in day_list_of()["stocks"]}
+    assert removed() == {"FULL": False, "TIME": False}
+    assert (rows["FULL"]["joined_at"].hour, rows["TIME"]["joined_at"].hour) == (10, 9)
+
+
+def test_the_largest_move_of_a_scan_comes_first(broker):
+    broker.prices = {**broker.prices, "TIME": {**broker.prices["TIME"], "ltp": 90.0}}
+    scan.run_scan(USER, first=True)
+    assert [row["symbol"] for row in day_list_of()["stocks"]] == ["TIME", "FULL"]
+
+
+# --- An install made before the hourly update -------------------------------
+
+
+def test_an_older_install_gets_the_hourly_update_once(tmp_path):
+    from sqlalchemy import text
+
+    from database.engine_factory import create_db_engine
+
+    engine = create_db_engine(f"sqlite:///{tmp_path}/old.db")
+    assert store.needs_hourly_updates(engine) is False
+    store.Base.metadata.create_all(engine)
+    table = store.StockFilterSettings.__table__
+    saved = filters.default_config().to_dict()
+
+    def save(user, minutes):
+        with engine.begin() as conn:
+            conn.execute(table.delete().where(table.c.user_id == user))
+            conn.execute(
+                table.insert().values(
+                    user_id=user,
+                    config={**saved, "recheck_minutes": minutes},
+                    enabled=True,
+                    updated_at=at(9, 0),
+                )
+            )
+
+    def minutes():
+        with engine.connect() as conn:
+            rows = conn.execute(table.select()).all()
+        return {row.user_id: row.config["recheck_minutes"] for row in rows}
+
+    with engine.begin() as conn:
+        conn.execute(text("ALTER TABLE stock_day_items DROP COLUMN removed_at"))
+    save("shipped", 15)
+    save("own", 20)
+    assert store.needs_hourly_updates(engine) is True
+    assert store.ensure_hourly_updates(engine) is True
+    assert minutes() == {"shipped": 60, "own": 20}
+
+    save("shipped", 15)
+    assert store.ensure_hourly_updates(engine) is False
+    assert minutes()["shipped"] == 15
+    engine.dispose()
 
 
 def test_a_removed_stock_stays_removed_when_scanned_again(broker):
@@ -517,8 +665,14 @@ def day_list(**changes):
         (None, at(9, 30), "scan"),
         (None, at(13, 0), "scan"),
         (None, at(14, 31), None),
-        (day_list(), at(9, 44), None),
-        (day_list(), at(9, 45), "recheck"),
+        (day_list(), at(10, 29), None),
+        (day_list(), at(10, 30), "recheck"),
+        # A scan that took a while does not push the next update back.
+        (day_list(checked_at=at(9, 33)), at(10, 30), "recheck"),
+        (day_list(scanned_at=at(10, 20), checked_at=at(10, 20)), at(10, 30), "recheck"),
+        (day_list(checked_at=at(10, 31)), at(11, 29), None),
+        (day_list(checked_at=at(13, 31)), at(14, 30), "recheck"),
+        (day_list(checked_at=at(13, 31)), at(14, 31), None),
         (day_list(scanned_at=None, checked_at=None, problem="x"), at(9, 31), None),
         (day_list(scanned_at=None, checked_at=None, problem="x"), at(9, 32), "scan"),
         (day_list(scanned_at=None, checked_at=None, problem=scan.WAITING), at(9, 31), "scan"),

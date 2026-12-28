@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from typing import Any
 
@@ -40,13 +40,15 @@ class Candidate:
 
 @dataclass(frozen=True, slots=True)
 class Join:
-    """When a stock joined a day's list, where it comes among those of the same scan, and its side."""
+    """When a stock was on a day's list, where it comes among those of the same scan, and its side."""
 
     minute: int
     order: float
     side: Side
     #: The row a list shows for it.
     item: Mapping[str, Any]
+    #: When an update took it off because it no longer passed, or None.
+    until: int | None = None
 
 
 def _could_pass(previous_close: float, high: float, low: float, config: FilterConfig) -> bool:
@@ -118,28 +120,37 @@ def quote_at(
 def joins_at(
     config: FilterConfig, day: date, stock: Candidate, candles: Candles, scale: float = 1.0
 ) -> Join | None:
-    """When a stock would have joined that day's list, or None when no scan would have taken it."""
+    """When a stock would have been on that day's list, or None when no scan would have taken it."""
     number = day_number(day)
+    joined: Join | None = None
     first, last = minutes_of(config.scan_time), minutes_of(config.last_entry_time)
     for minute in range(first, last + 1, config.recheck_minutes):
         quote = quote_at(candles, number, minute, stock.previous_close, scale)
-        side = side_before_volume(stock.daily, quote, config) if quote is not None else None
-        if quote is None or side is None:
+        if quote is None:
             continue
 
         def usual(_symbol: str, at: int = minute) -> float | None:
             volume = usual_volume(candles, number, at)
             return None if volume is None else volume * scale
 
+        if joined is not None:
+            if not scan.still_passes(stock.daily, quote, config, joined.side, usual):
+                return replace(joined, until=minute)
+            continue
+        side = side_before_volume(stock.daily, quote, config)
+        if side is None:
+            continue
         # The usual volume by this time is asked only at the first scan, as the live one does.
         match = scan.match_volume(stock.daily, quote, config, usual if minute == first else None)
         if match is not None:
             item = scan.item_of(stock.daily, quote, side, match)
-            return Join(minute, -abs(day_change_pct(quote)), side, item)
-    return None
+            joined = Join(minute, -abs(day_change_pct(quote)), side, item)
+    return joined
 
 
 def in_order(joined: Mapping[str, Join]) -> list[simulate.Watched]:
     """A day's list from the first scan to the last, the largest move first in each."""
     ordered = sorted(joined.items(), key=lambda item: (item[1].minute, item[1].order))
-    return [simulate.Watched(symbol, join.side, join.minute) for symbol, join in ordered]
+    return [
+        simulate.Watched(symbol, join.side, join.minute, join.until) for symbol, join in ordered
+    ]

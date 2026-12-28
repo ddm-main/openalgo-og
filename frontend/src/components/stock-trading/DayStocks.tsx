@@ -39,7 +39,7 @@ function listDetail(kind: ListKind, list: DayList): string {
   if (!list.scanned_at || !list.checked_at) return ''
   return kind === 'swing'
     ? `Made at ${timeText(list.scanned_at)} from the last closing prices, the strongest first.${missed}`
-    : `Scanned at ${timeText(list.scanned_at)}, last checked at ${timeText(list.checked_at)}.${missed}`
+    : `Scanned at ${timeText(list.scanned_at)}, last updated at ${timeText(list.checked_at)}.${missed}`
 }
 
 /** The day's stocks: what was listed, and what trading them made. */
@@ -64,13 +64,25 @@ export function DayStocks({
       showToast.error(wordsOf(error, 'The list could not be changed. Try again.')),
   })
   const own = (stock: DayStock) => trades.filter((trade) => trade.symbol === stock.symbol)
-  const traded = list.stocks.filter((stock) => own(stock).length > 0)
-  const stocks =
-    shown === 'traded'
-      ? traded
-      : shown === 'not'
-        ? list.stocks.filter((stock) => !traded.includes(stock))
-        : list.stocks
+  const removed = list.stocks.filter((stock) => stock.removed)
+  const listed = list.stocks.filter((stock) => !stock.removed)
+  const groups = [
+    { value: 'all', label: 'On the list', stocks: listed },
+    ...(trades.length > 0
+      ? [
+          {
+            value: 'traded',
+            label: 'Traded',
+            stocks: list.stocks.filter((s) => own(s).length > 0),
+          },
+          { value: 'not', label: 'Not traded', stocks: listed.filter((s) => own(s).length === 0) },
+        ]
+      : []),
+    ...(removed.length > 0 ? [{ value: 'removed', label: 'Removed', stocks: removed }] : []),
+  ]
+  // A group can empty while it is shown, such as when its last stock is put back.
+  const group = groups.find(({ value }) => value === shown) ?? groups[0]
+  const { stocks } = group
   const columns: StockColumn<DayStock>[] = []
   // A swing list is made at one moment, which stands above it.
   if (kind === 'stock') {
@@ -78,6 +90,17 @@ export function DayStocks({
       title: 'Listed at',
       sort: 'joined_at',
       of: (stock) => <span className="font-mono">{timeText(stock.joined_at)}</span>,
+    })
+  }
+  if (stocks.some((stock) => stock.removed_at && stock.removed)) {
+    columns.push({
+      title: 'Removed at',
+      of: (stock) =>
+        stock.removed_at ? (
+          <span className="font-mono">{timeText(stock.removed_at)}</span>
+        ) : (
+          'By you'
+        ),
     })
   }
   if (list.stocks.some((stock) => stock.day_close !== null)) {
@@ -129,19 +152,18 @@ export function DayStocks({
       detail={listDetail(kind, list)}
       actions={
         <>
-          {traded.length > 0 ? (
+          {groups.length > 1 ? (
             <Segmented
               aria-label="Stocks to show"
-              value={shown}
-              options={[
-                { value: 'all', label: `All ${list.stocks.length}` },
-                { value: 'traded', label: `Traded ${traded.length}` },
-                { value: 'not', label: `Not traded ${list.stocks.length - traded.length}` },
-              ]}
+              value={group.value}
+              options={groups.map(({ value, label, stocks: { length } }) => ({
+                value,
+                label: `${label} ${length}`,
+              }))}
               onValueChange={setShown}
             />
           ) : null}
-          {list.stocks.length > 1 ? (
+          {stocks.length > 1 ? (
             <SortMenu
               sort={sort}
               without={kind === 'swing' ? 'joined_at' : 'trend'}
@@ -171,6 +193,12 @@ export function DayStocks({
           label="Stocks"
           isMuted={(stock) => stock.removed}
           columns={columns}
+        />
+      ) : list.stocks.length > 0 ? (
+        <EmptyState
+          icon={ListFilter}
+          title="No stock is here now"
+          description="The stocks that were listed earlier are under the other headings above."
         />
       ) : list.scanned_at ? (
         <EmptyState

@@ -183,7 +183,7 @@ export function FilterForm({
           </Marked>
           <Marked field="recheck_minutes" className="flex flex-col gap-1">
             <label className="flex flex-col gap-1">
-              <span className={MICRO}>Check again every (minutes)</span>
+              <span className={MICRO}>Update the list every (minutes)</span>
               <Input
                 type="number"
                 min={5}
@@ -196,7 +196,7 @@ export function FilterForm({
           </Marked>
           <Marked field="last_entry_time" className="flex flex-col gap-1">
             <label className="flex flex-col gap-1">
-              <span className={MICRO}>Stop adding stocks at</span>
+              <span className={MICRO}>Last update at</span>
               <Input
                 type="time"
                 className={cn(FIELD, 'w-32')}

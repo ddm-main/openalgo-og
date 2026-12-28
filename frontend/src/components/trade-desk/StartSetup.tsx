@@ -101,7 +101,8 @@ export function StartSetup({
   const running = new Set(
     desk.runs.flatMap((run) => (run.mode === mode && run.status !== 'off' ? [run.setup_id] : []))
   )
-  const targets = all ? desk.setups.filter((item) => !running.has(item.id)) : [setup]
+  const on = !all && running.has(setup.id)
+  const targets = all ? desk.setups.filter((item) => !running.has(item.id)) : on ? [] : [setup]
   const name = all ? `all ${section} strategies` : setup.name
   const { settings } = desk
   const money = section === 'stock' ? settings.stock_money : settings.option_money
@@ -131,14 +132,18 @@ export function StartSetup({
     }
   )
   const busy = check.isPending || start.isPending
-  const ready = check.data?.ready === true
+  /** Start checks by itself first, so one press is enough when everything is ready. */
+  const begin = () => {
+    if (check.data?.ready) setConfirming(true)
+    else check.mutate(undefined, { onSuccess: ({ ready }) => ready && setConfirming(true) })
+  }
 
   return (
     <SidePanel
       open
       onOpenChange={(open) => !open && onClose()}
       title="Start a strategy"
-      detail="Check it first. Start is offered once everything it needs is ready."
+      detail="It trades today's live prices from the next candle, and goes on every trading day until you stop it."
       footer={
         <>
           <Button
@@ -149,11 +154,7 @@ export function StartSetup({
           >
             {check.isPending ? 'Checking' : 'Check'}
           </Button>
-          <Button
-            className={BAND_BUTTON}
-            disabled={busy || !ready}
-            onClick={() => setConfirming(true)}
-          >
+          <Button className={BAND_BUTTON} disabled={busy || targets.length === 0} onClick={begin}>
             Start in {mode === 'live' ? 'Live' : 'Sandbox'}
           </Button>
         </>
@@ -171,7 +172,7 @@ export function StartSetup({
               check.reset()
             }}
           >
-            {desk.setups.length > 1 ? <option value={ALL}>All {section} setups</option> : null}
+            {desk.setups.length > 1 ? <option value={ALL}>All {section} strategies</option> : null}
             {desk.setups.map((item) => (
               <option key={item.id} value={item.id}>
                 {item.name}
@@ -196,7 +197,11 @@ export function StartSetup({
           />
         </div>
         {targets.length === 0 ? (
-          <p className="text-text-2 pb-1.5 text-sm">All of them are already running.</p>
+          <p className="text-text-2 pb-1.5 text-sm">
+            {all
+              ? 'All of them are already running.'
+              : `It is already running in ${mode === 'live' ? 'Live' : 'Sandbox'}. Changes you save are used from the next candle, so it needs no restart.`}
+          </p>
         ) : null}
         {settings[section === 'stock' ? 'live_stock' : 'live_option'] ? null : (
           <p className="text-text-2 pb-1.5 text-sm">

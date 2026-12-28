@@ -215,7 +215,7 @@ function detailOf(rules: RuleInfo[], id: string): string | undefined {
 
 /** The entry settings behind More, by row. */
 const MORE_ENTRY = [
-  { title: 'When to enter', ids: ['when', 'again', 'most_stocks', 'first'] },
+  { title: 'When to enter', ids: ['when', 'late', 'again', 'most_stocks', 'first'] },
   {
     title: 'Do not enter when',
     ids: ['most_run_pct', 'most_late_pct', 'spread_pct', 'near_limit_pct', 'with_nifty'],

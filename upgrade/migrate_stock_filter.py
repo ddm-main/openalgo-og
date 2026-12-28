@@ -16,7 +16,12 @@ database:
 - the strategies that are running: desk_runs, desk_trades, desk_orders,
   desk_events, desk_settings, desk_overrides, desk_reviews, desk_days
 
-They are new tables, so there is nothing to backfill. The app creates them at
+On an install that already has the lists, it adds stock_day_items.removed_at,
+which says when an update took a stock off, and changes saved filters that still
+update the list every 15 minutes to every hour. The filters are changed only
+together with that column, so a later choice of 15 minutes is kept.
+
+The tables are new, so there is nothing else to backfill. The app creates them at
 startup too; this script reaches installs that upgrade before restarting, and
 adds whichever tables an install that ran an earlier version of it still lacks.
 
@@ -159,23 +164,33 @@ def main() -> int:
 
     engine = create_db_engine(db_url)
     try:
+        from database import stock_filter_db
+
         missing = missing_tables(engine)
+        hourly = stock_filter_db.needs_hourly_updates(engine)
         if args.status:
             print("Stock Trading tables")
             print("-" * 62)
             for table in TABLES:
                 print(f"  {table:<24} {'missing' if table in missing else 'present'}")
-            print(f"Would create {len(missing)} table(s)." if missing else "Nothing to change.")
+            if missing:
+                print(f"Would create {len(missing)} table(s).")
+            if hourly:
+                print("Would add stock_day_items.removed_at and update lists every hour.")
+            if not missing and not hourly:
+                print("Nothing to change.")
             return 0
 
         print("=" * 62)
         print("Migration: Stock Trading")
         print("=" * 62)
+        if stock_filter_db.ensure_hourly_updates(engine):
+            print("  [OK] The intraday list is updated every hour")
         if not missing:
             print("  [SKIP] The tables already exist")
             return 0
         # The schema has one source: the models the app itself uses.
-        from database import stock_filter_db, trade_desk_db, trade_setups_db
+        from database import trade_desk_db, trade_setups_db
 
         stock_filter_db.Base.metadata.create_all(engine)
         trade_setups_db.Base.metadata.create_all(engine)

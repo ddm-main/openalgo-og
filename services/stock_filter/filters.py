@@ -150,7 +150,7 @@ def default_config(kind: Kind = "stock") -> FilterConfig:
         direction="buy" if kind == "swing" else "both",
         scan_time="09:30",
         last_entry_time="14:30",
-        recheck_minutes=15,
+        recheck_minutes=60,
     )
 
 
@@ -211,15 +211,13 @@ def parse_config(raw: Any, kind: Kind = "stock") -> FilterConfig:
     if kind == "swing" and raw["direction"] != "buy":
         raise FilterConfigError("A stock kept for days can only be bought. Choose buy.")
     scan_time = _time(raw["scan_time"], "Scan time", "scan_time")
-    last_entry_time = _time(raw["last_entry_time"], "Last time to add a stock", "last_entry_time")
+    last_entry_time = _time(raw["last_entry_time"], "Last update", "last_entry_time")
     if last_entry_time <= scan_time:
-        raise FilterConfigError(
-            "The last time to add a stock must be after the scan time.", "last_entry_time"
-        )
+        raise FilterConfigError("The last update must be after the scan time.", "last_entry_time")
     minutes = _number(
         raw["recheck_minutes"],
-        "Check again every",
-        Field(15, 5, 120, whole=True),
+        "Update the list every",
+        Field(60, 5, 120, whole=True),
         "recheck_minutes",
     )
     return FilterConfig(filters, raw["direction"], scan_time, last_entry_time, int(minutes))

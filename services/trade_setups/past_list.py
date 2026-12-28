@@ -106,7 +106,14 @@ class _DayJob(Job):
         self._filtered([self.day])
         midnight = datetime.combine(self.day, datetime.min.time())
         rows = [
-            {**join.item, "joined_at": midnight + timedelta(minutes=join.minute)}
+            {
+                **join.item,
+                "joined_at": midnight + timedelta(minutes=join.minute),
+                "removed": join.until is not None,
+                "removed_at": None
+                if join.until is None
+                else midnight + timedelta(minutes=join.until),
+            }
             for join in self.joined.values()
         ]
         missing = len(self.checks.no_prices)

@@ -392,7 +392,7 @@ class Job:
         most = setup["entry"].get("most_stocks")
         watched_on: dict[str, set[int]] = {}
         for day, watched in lists.items():
-            for stock in watched[:most]:
+            for stock in simulate.ever_watched(watched, most):
                 watched_on.setdefault(stock.symbol, set()).add(day_number(day))
         stocks = {}
         for symbol, days in watched_on.items():
@@ -482,7 +482,7 @@ class Job:
             most = each.setup["entry"].get("most_stocks")
             for day, watched in each.lists.items():
                 seen = lists.setdefault(day_number(day), {})
-                for stock in watched[:most]:
+                for stock in simulate.ever_watched(watched, most):
                     seen.setdefault(stock.symbol, stock)
         listed = {day: list(stocks.values()) for day, stocks in lists.items()}
         return {"replay": story(walks, listed, days)}

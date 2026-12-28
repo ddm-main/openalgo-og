@@ -28,7 +28,7 @@ export const LIST_WORDS: Record<
     page: 'Intraday Stocks',
     configure: 'Configure intraday stocks',
     daily:
-      'Makes the list by itself at the scan time, then keeps adding stocks. Keep this computer on with its lid open, and log in to your broker first.',
+      'Makes the list by itself at the scan time, then updates it: new stocks are added, and those that no longer pass are removed for the day unless you have traded them. Keep this computer on with its lid open, and log in to your broker first.',
     trial: ' A live scan uses the prices of its own time.',
     make: 'Scan now',
     makeFailed: 'The scan could not start. Try again.',

@@ -48,6 +48,8 @@ _SWING_LATE = 30
 #: Stocks checked against the broker in a pass with nothing to read, about a second each.
 _CHECKS = 4
 MARKET_CLOSE = 15 * 60 + 30
+#: Stocks named in a note before the rest are only counted.
+_MOST_NAMED = 5
 
 
 @dataclass(frozen=True, slots=True)
@@ -131,6 +133,25 @@ def watched(run: Mapping[str, Any], setup: Mapping[str, Any], day: date) -> dict
     return {(row["symbol"], "NSE"): row["side"] for row in stocks if not row["removed"]}
 
 
+def _listed_since(run: Mapping[str, Any], setup: Mapping[str, Any], day: date) -> dict[str, int]:
+    """The minute each stock joined today's list, for a setup that asks. Read only for those."""
+    if not setup["entry"].get("late") or setup["entry"]["stocks"] == "chosen":
+        return {}
+    listed = stock_filter_db.get_list(run["user_id"], day)
+    stocks = [] if listed is None else listed["stocks"]
+    return {row["symbol"]: _minute_of(row["joined_at"]) for row in stocks}
+
+
+def _minute_of(when: datetime) -> int:
+    return when.hour * 60 + when.minute
+
+
+def _since_start(run: Mapping[str, Any], day: date) -> int:
+    """The minute a setup was started, when that was today; else the opening."""
+    started = run["started_at"]
+    return _minute_of(started) if started.date() == day else MARKET_OPEN
+
+
 def candle_due(setup: Mapping[str, Any], minute: int) -> bool:
     """Whether one of a setup's candles closed at a minute of the day."""
     size = CANDLE_MINUTES[setup["entry"]["candle"]]
@@ -202,16 +223,25 @@ def stopped_today(user_id: str, today: date) -> dict[tuple[int, Instrument], Sto
 
 
 def _entry(
-    prepared: simulate.Prepared, setup: Mapping[str, Any], allowed: str, stopped: Stopped | None
-) -> tuple[Side | None, bool]:
-    """The side a candle's close opens, and whether it is one more try after a stop loss."""
+    prepared: simulate.Prepared,
+    setup: Mapping[str, Any],
+    allowed: str,
+    stopped: Stopped | None,
+    late: bool,
+) -> tuple[Side | None, str]:
+    """The side a candle's close opens, and why when no candle says so.
+
+    That is one more try after a stop loss, or a signal that came before the stock was watched.
+    """
     side = Side.BUY if prepared.buy[-1] else Side.SELL if prepared.sell[-1] else None
-    again = side is None
-    if again:
-        side = simulate.again_side(setup["entry"], stopped, prepared, -1)
+    why = ""
+    if side is None:
+        side, why = simulate.again_side(setup["entry"], stopped, prepared, -1), reasons.AGAIN
+    if side is None and late and stopped is None:
+        side, why = simulate.agreed_side(prepared, -1), reasons.LATE
     if side is None or allowed not in ("both", side.value.lower()):
-        return None, False
-    return side, again
+        return None, ""
+    return side, why
 
 
 def _crosses(
@@ -230,6 +260,13 @@ def _crosses(
     return tuple(found)
 
 
+def _some(symbols: list[str]) -> str:
+    """The first few names, and how many more there are."""
+    rest = len(symbols) - _MOST_NAMED
+    names = ", ".join(symbols[:_MOST_NAMED])
+    return f"{names} and {rest} more" if rest > 0 else names
+
+
 class _Pass:
     """One look at the candles that have just closed."""
 
@@ -242,6 +279,8 @@ class _Pass:
         self.stopped = stopped_today(user_id, now.date())
         #: Signals the day keeps the setup being read out of, by why.
         self.refused: defaultdict[str, list[str]] = defaultdict(list)
+        #: Stocks whose signal came before this candle and still holds.
+        self.passed: list[str] = []
 
     def nifty_up(self) -> bool | None:
         if not self._nifty:
@@ -283,6 +322,10 @@ class _Pass:
         instruments = dict.fromkeys([*holding, *listed])
         missing = 0
         self.refused.clear()
+        self.passed.clear()
+        since = _listed_since(run, setup, self.now.date())
+        started = _since_start(run, self.now.date())
+        minute = _minute_of(self.now)
         asking: list[Reading] = []
         for instrument in instruments:
             if _read.get((run["id"], instrument)) == expected:
@@ -293,7 +336,9 @@ class _Pass:
                 missing += 1
                 continue
             may = allowed.get(instrument, "") if entries and instrument in listed else ""
-            reading = self._read(run, setup, instrument, may, candles)
+            watched_from = max(since.get(instrument[0], MARKET_OPEN), started)
+            late = simulate.just_listed(setup["entry"], watched_from, minute)
+            reading = self._read(run, setup, instrument, may, candles, late)
             _read[run["id"], instrument] = expected
             if reading.side is None or instrument in holding or not ranked:
                 found.append((reading,))
@@ -311,6 +356,9 @@ class _Pass:
             words.append("No stocks are on today's list yet.")
         for why, symbols in self.refused.items():
             words.append(f"Signal in {', '.join(symbols)} not traded: {_REFUSED[why]}")
+        waiting = [symbol for symbol in self.passed if (symbol, "NSE") not in holding]
+        if waiting:
+            words.append(f"{_some(waiting)}: the signal came earlier, so a trade needs a new one.")
         return " ".join(words)
 
     def _newest(self, minutes: int) -> int:
@@ -328,17 +376,21 @@ class _Pass:
         instrument: Instrument,
         allowed: str,
         candles: Candles,
+        late: bool,
     ) -> Reading:
         prepared = simulate.prepare(setup, candles)
         entry = setup["entry"]
         wait = 30 if run["kind"] == "swing" else CANDLE_MINUTES[entry["candle"]]
         at = stored(self.now)
-        side, again, refused = None, False, ""
+        side, own_why, refused = None, "", ""
         crosses: tuple[Cross, ...] = ()
         if allowed:
-            side, again = _entry(
-                prepared, setup, allowed, self.stopped.get((run["id"], instrument))
-            )
+            stopped = self.stopped.get((run["id"], instrument))
+            side, own_why = _entry(prepared, setup, allowed, stopped, late)
+            agreed = simulate.agreed_side(prepared, -1)
+            if side is None and stopped is None and agreed is not None:
+                if allowed in ("both", agreed.value.lower()):
+                    self.passed.append(instrument[0])
             wants_level = entry.get("when") == "cross"
             if side is not None or wants_level:
                 today = self.today(entry, prepared, instrument[0])
@@ -352,7 +404,7 @@ class _Pass:
             side = None
         why = ""
         if side is not None:
-            why = reasons.AGAIN if again else reasons.why(entry, candles, len(candles) - 1, side)
+            why = own_why or reasons.why(entry, candles, len(candles) - 1, side)
         return Reading(
             run_id=run["id"],
             instrument=instrument,

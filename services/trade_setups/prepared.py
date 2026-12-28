@@ -201,6 +201,24 @@ def for_days(setup: Mapping[str, Any], base: Candles, days: Collection[int] | No
     )
 
 
+def just_listed(entry: Mapping[str, Any], since: int, minute: float) -> bool:
+    """Whether a candle is the first to close after a stock joined the list, when the setup asks.
+
+    ``since`` is the minute it joined. A stock watched from the opening has
+    missed no signal, so nothing about it is late.
+    """
+    if not entry.get("late") or since <= rules.MARKET_OPEN:
+        return False
+    return minute - CANDLE_MINUTES[entry["candle"]] <= since < minute
+
+
+def agreed_side(stock: Prepared, index: int) -> Side | None:
+    """The side the entry rules agree with at a candle's close, whenever that began."""
+    if stock.still_buy[index]:
+        return Side.BUY
+    return Side.SELL if stock.still_sell[index] else None
+
+
 def again_side(
     entry: Mapping[str, Any], stopped: tuple[Side | None, int] | None, stock: Prepared, index: int
 ) -> Side | None:

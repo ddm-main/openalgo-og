@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import threading
-from collections.abc import Iterable, Iterator, Mapping
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import Any
 
 from database import stock_filter_db as store
+from database import trade_desk_db
 from services.stock_filter import delivery, nse_daily
 from services.stock_filter.clock import IST, now_ist, stored
 from services.stock_filter.filters import (
@@ -281,18 +282,72 @@ def back_of(config: FilterConfig, delivered: date | None = None) -> nse_daily.Ba
     return nse_daily.Back(int(config.number("moving_average", "days")), trend, delivered)
 
 
+def still_passes(
+    daily: DailyFigures,
+    quote: Quote,
+    config: FilterConfig,
+    side: str,
+    usual_by_now: Callable[[str], float | None],
+) -> bool:
+    """Whether a listed stock still passes on the side it is listed for.
+
+    One listed for trading more than usual by its time is held to the same
+    rule. When its usual volume cannot be had, it is given the benefit of the doubt.
+    """
+    if side_before_volume(daily, quote, config) != side:
+        return False
+    if match_volume(daily, quote, config, None) is not None:
+        return True
+    usual = usual_by_now(daily.symbol)
+    return usual is None or volume_passes(quote.volume, usual, config)
+
+
+@dataclass(frozen=True, slots=True)
+class _Found:
+    """What a scan found."""
+
+    items: list[dict[str, Any]]
+    #: Listed stocks that were checked and no longer pass. One without a price is not among them.
+    failed: set[str]
+    #: How many were checked, and how many could not be.
+    counts: tuple[int, int]
+
+
 def _build(
-    config: FilterConfig, now: datetime, api_key: str, *, first: bool
-) -> tuple[list[dict[str, Any]], tuple[int, int]]:
-    """The stocks that qualify now, and how many were checked and could not be."""
+    config: FilterConfig,
+    now: datetime,
+    api_key: str,
+    listed_now: Mapping[str, str] | None,
+    skip: Collection[str] = (),
+) -> _Found:
+    """The stocks that qualify now, and the listed ones that no longer do.
+
+    Args:
+        config: The filters.
+        now: When.
+        api_key: The trader's key.
+        listed_now: The stocks on the list with their sides, or None to make the list.
+        skip: Stocks taken off the list today, which are not looked at again.
+    """
     newest = prev_trading_day(now.date())
     sessions = nse_daily.sessions_back_from(newest, days_back(config), store.loaded_dates())
     need_extras(config, sessions[:1])
     fno = listed_symbols("NFO", "name") if config.on("fno_only") else frozenset()
     basis = nse_daily.basis(sessions[0], sessions, back_of(config), fno, now.date())
-    wanted = [daily for daily in basis.figures.values() if passes_daily(daily, config)]
+    here = listed_now or {}
+    wanted = [
+        daily
+        for daily in basis.figures.values()
+        if daily.symbol not in skip and passes_daily(daily, config)
+    ]
+    # The filters can be changed during the day.
+    failed = {
+        symbol
+        for symbol in here
+        if symbol in basis.figures and not passes_daily(basis.figures[symbol], config)
+    }
     if not wanted:
-        return [], (0, 0)
+        return _Found([], failed, (0, 0))
     listed = broker_stocks()
     quotes = _live_quotes([daily.symbol for daily in wanted if daily.symbol in listed], api_key)
     unpriced = len(wanted) - len(quotes)
@@ -308,13 +363,26 @@ def _build(
     items = []
     for daily in wanted:
         quote = quotes.get(daily.symbol)
-        side = side_before_volume(daily, quote, config) if quote is not None else None
-        if quote is None or side is None:
+        if quote is None:
             continue
-        match = match_volume(daily, quote, config, usual if first else None)
+        if daily.symbol in here:
+            if not still_passes(daily, quote, config, here[daily.symbol], usual):
+                failed.add(daily.symbol)
+            continue
+        side = side_before_volume(daily, quote, config)
+        if side is None:
+            continue
+        match = match_volume(daily, quote, config, usual if listed_now is None else None)
         if match is not None:
             items.append(item_of(daily, quote, side, match))
-    return items, (len(wanted) - unpriced, unpriced)
+    return _Found(items, failed, (len(wanted) - unpriced, unpriced))
+
+
+def _traded_on(user_id: str, day: date) -> set[str]:
+    """The stocks with a trade on a day, open or closed, or with one being opened now."""
+    midnight = datetime.combine(day, datetime.min.time())
+    rows = trade_desk_db.trades_between(user_id, midnight, midnight + timedelta(days=1))
+    return {row["signal_symbol"] for row in (*rows, *trade_desk_db.active_trades(user_id))}
 
 
 def _refuse_outside_market(now: datetime) -> None:
@@ -326,7 +394,11 @@ def _refuse_outside_market(now: datetime) -> None:
 
 
 def run_scan(user_id: str, *, first: bool) -> None:
-    """Make the day's list (``first``), or add stocks that qualify later in the day.
+    """Make the day's list (``first``), or update it later in the day.
+
+    An update adds the stocks that qualify by then and takes off those that no
+    longer do. A stock taken off is not looked at again that day, and one with a
+    trade today stays on.
 
     The outcome, good or bad, is stored on the day's list for the page to show.
     """
@@ -335,7 +407,16 @@ def run_scan(user_id: str, *, first: bool) -> None:
     try:
         _refuse_outside_market(now)
         config, _enabled = settings_for(user_id)
-        items, counts = _build(config, now, api_key_for(user_id), first=first)
+        listed = None if first else store.get_list(user_id, today)
+        rows = [] if listed is None else listed["stocks"]
+        found = _build(
+            config,
+            now,
+            api_key_for(user_id),
+            None if first else {row["symbol"]: row["side"] for row in rows if not row["removed"]},
+            {row["symbol"] for row in rows if row["removed"]},
+        )
+        traded = _traded_on(user_id, today)
     except (ScanError, FilterConfigError, nse_daily.NseDataError) as error:
         store.record_failure(user_id, today, str(error), stored(now_ist()))
         return
@@ -343,9 +424,15 @@ def run_scan(user_id: str, *, first: bool) -> None:
         logger.exception("Stock scan failed")
         store.record_failure(user_id, today, FAULT, stored(now_ist()))
         return
-    save = store.save_list if first else store.add_to_list
-    save(user_id, today, items, counts, stored(now_ist()))
-    logger.info("Stock scan (%s): %d stock(s)", "first" if first else "later", len(items))
+    at = stored(now_ist())
+    if first:
+        store.save_list(user_id, today, found.items, found.counts, at, keep=traded)
+        logger.info("Stock scan: %d stock(s)", len(found.items))
+        return
+    added, dropped = store.update_list(
+        user_id, today, found.items, found.failed, traded, found.counts, at
+    )
+    logger.info("Stock list updated: %d added, %d taken off", added, dropped)
 
 
 def need_extras(config: FilterConfig, days: Iterable[date]) -> None:
