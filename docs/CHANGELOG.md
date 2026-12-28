@@ -44,6 +44,11 @@ below that point to them have no file here.
   was not traded. Charts of today follow the market.
 - **Intraday Stocks shows each stock's change over 7 days**, on the page, in the
   sort menu and in the Excel file. It is left out after a split or bonus.
+- **Run says when your computer slept in market hours**, from when to when,
+  because nothing is traded and no stop loss is watched meanwhile. A closed lid
+  sleeps a Mac even while OpenAlgo keeps it awake.
+- OpenAlgo stops at once while a past test is running, and goes on with the
+  test when it starts again. It used to wait for the test to end.
 - **Pages open on today.** The list of strategies shows today's result, and past
   days, past tests and replays open only when you choose one.
 - **Past prices are downloaded once and saved in the database.** Charts, option

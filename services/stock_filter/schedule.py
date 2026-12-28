@@ -23,6 +23,7 @@ from services.stock_filter.filters import (
     Kind,
     days_back,
 )
+from services.trade_desk import absences
 from utils import keep_awake
 from utils.db_sessions import remove_all_scoped_sessions
 from utils.logging import get_logger
@@ -47,6 +48,9 @@ AWAKE_UNTIL = "15:40"
 #: When NSE's file was last asked for and what went wrong, for the retry gap
 #: and the page. Written only by the job that holds the slot in ``scan.claim``.
 _last_load: tuple[datetime, str | None] | None = None
+
+#: Read and written only by the recurring job, which never runs twice at once.
+_clock = absences.Clock()
 
 
 def _at(day: date, hhmm: str) -> datetime:
@@ -184,6 +188,12 @@ def _keep_awake(now: datetime, daily: bool) -> None:
         logger.exception("This computer could not be kept awake")
 
 
+def _tell_absence(now: datetime) -> None:
+    ended = _clock.tick(stored(now))
+    if ended is not None:
+        absences.tell(*ended, stored(now))
+
+
 def tick() -> None:
     """The recurring job: the steps due for each trader who turned a daily list on."""
     try:
@@ -193,6 +203,7 @@ def tick() -> None:
             for user_id in store.users_with_daily_scan(kind):
                 wants.setdefault(user_id, set()).add(kind)
         _keep_awake(now, bool(wants))
+        _tell_absence(now)
         for user_id, kinds in wants.items():
             _step_for(user_id, now, kinds)
     except Exception:

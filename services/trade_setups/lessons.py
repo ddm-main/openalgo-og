@@ -380,6 +380,16 @@ _LARGER = "15m"
 _ENOUGH_FOR_CANDLE = 5
 
 
+def _on_larger_candles(setup: Config) -> Config:
+    """The setup on larger candles, with the rules that confirm it on none that do not fit them."""
+    entry, size = setup["entry"], CANDLE_MINUTES[_LARGER]
+    fitting = [
+        rule if CANDLE_MINUTES[rule["candle"]] % size == 0 else {**rule, "candle": _LARGER}
+        for rule in entry["confirmations"]
+    ]
+    return {**setup, "entry": {**entry, "candle": _LARGER, "confirmations": fitting}}
+
+
 def _candle(setup: Config, kind: str, trades: Sequence[Trade]) -> list[Suggestion]:
     now = setup["entry"]["candle"]
     if kind == "swing" or CANDLE_MINUTES[now] >= CANDLE_MINUTES[_LARGER]:
@@ -393,7 +403,7 @@ def _candle(setup: Config, kind: str, trades: Sequence[Trade]) -> list[Suggestio
             "larger_candle",
             "Read signals from 15-minute candles, for fewer and larger moves",
             f"Charges were {charges:,.0f} rupees, more than the {abs(gross):,.0f} the trades moved.",
-            _set("entry", candle=_LARGER),
+            _on_larger_candles,
         )
     ]
 

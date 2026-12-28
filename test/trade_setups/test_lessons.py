@@ -211,6 +211,21 @@ def test_a_first_hour_that_loses_the_most_suggests_a_later_start():
     assert "first_hour" not in keys(setup(), rows[1:])
 
 
+def test_charges_larger_than_the_moves_suggest_larger_candles_for_every_rule():
+    config = setup()
+    assert (config["entry"]["candle"], config["entry"]["confirmations"][0]["candle"]) == (
+        "5m",
+        "5m",
+    )
+    costly = studied("charges", 5, trade={"net": -4, "charges": 5})
+    (larger,) = [
+        each for each in lessons.suggest(config, "stock", costly) if each.key == "larger_candle"
+    ]
+    entry = lessons.changed(config, "stock", larger)["entry"]
+    assert (entry["candle"], entry["confirmations"][0]["candle"]) == ("15m", "15m")
+    assert "larger_candle" not in keys(config, costly[:4])
+
+
 def test_signals_missed_before_the_list_are_offered_only_where_there_is_a_list():
     config = setup()
     config["entry"]["late"] = False

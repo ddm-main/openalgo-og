@@ -42,6 +42,7 @@ from services.trade_setups.replay import story
 from services.trade_setups.request import MOST_DAYS, TestRequest, day_number, trading_days
 from services.trade_setups.rules import MARKET_OPEN, Candles, larger
 from services.trade_setups.settings import SetupError, split_symbols
+from utils import stream_registry
 from utils.db_sessions import remove_all_scoped_sessions
 from utils.logging import get_logger
 from utils.trading_calendar import prev_trading_day
@@ -76,7 +77,7 @@ _BY_VOLUME = frozenset({"volume", "vwap"})
 
 
 class _Stopped(Exception):
-    """The trader stopped the test."""
+    """The trader stopped the test, or OpenAlgo is stopping and will go on with it later."""
 
 
 # --- The job -----------------------------------------------------------------
@@ -133,6 +134,9 @@ class Job:
         self._market: dict[int, bool] = {}
 
     def progress(self, stage: str, done: int = 0, total: int = 0) -> None:
+        # OpenAlgo waits for its jobs to end, and a test may have an hour of prices to download.
+        if stream_registry.should_stop():
+            raise _Stopped
         if not trade_setups_db.note_progress(self.test_id, stage, done, total):
             raise _Stopped
 

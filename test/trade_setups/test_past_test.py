@@ -321,6 +321,16 @@ def test_a_stopped_test_stores_no_result(broker):
     assert (test["status"], test["result"]) == ("stopped", None)
 
 
+def test_a_test_ends_at_once_when_openalgo_stops_and_is_kept_for_its_next_start(
+    broker, monkeypatch
+):
+    broker.rows["AAA"] = day_rows(LAST, UP_DAY)
+    monkeypatch.setattr(past_test.stream_registry, "should_stop", lambda: True)
+    test = run(ask())
+    assert (test["status"], test["result"]) == ("running", None)
+    assert broker.asked == []
+
+
 def test_only_one_test_runs_at_a_time():
     first = begin()
     assert trade_setups_db.begin_test("me", {}, STAMP) is None

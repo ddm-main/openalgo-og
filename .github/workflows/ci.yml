@@ -165,6 +165,7 @@ jobs:
             test/trade_desk/test_same_as_past_test.py \
             test/trade_desk/test_sections.py \
             test/trade_desk/test_watching.py \
+            test/trade_desk/test_absences.py \
             test/test_core_credential_logging.py \
             test/test_multi_option_greeks_regression.py \
             test/test_history_format.py \
