@@ -37,9 +37,9 @@ export function TestTable({
       <TableHeader>
         <TableRow>
           <TableHead>Strategies</TableHead>
-          <TableHead>Days tested</TableHead>
+          <TableHead className="text-right">Profit</TableHead>
           <TableHead className="text-right">Trades won</TableHead>
-          <TableHead className="text-right">Profit after charges</TableHead>
+          <TableHead>Days tested</TableHead>
           <TableHead>Run on</TableHead>
         </TableRow>
       </TableHeader>
@@ -49,7 +49,7 @@ export function TestTable({
           const all = summary?.all
           return (
             <TableRow key={test.id}>
-              <TableCell className="min-w-56 whitespace-normal">
+              <TableCell className="min-w-40 whitespace-normal sm:min-w-56">
                 <button
                   type="button"
                   className="focus-visible:outline-ring rounded-sm text-left font-medium underline-offset-2 hover:underline focus-visible:outline-2"
@@ -61,16 +61,16 @@ export function TestTable({
                   <span className="text-text-2 block text-xs">{ENDED[test.status]}</span>
                 ) : null}
               </TableCell>
-              <TableCell className="whitespace-nowrap">
-                {summary
-                  ? `${spanText(summary.from, summary.to)} (${summary.days})`
-                  : `Asked for ${test.request.days}`}
+              <TableCell className="text-right font-mono">
+                <Money value={all?.net} />
               </TableCell>
               <TableCell className="text-right font-mono whitespace-nowrap">
                 {all ? <Won wins={all.wins} trades={all.trades} /> : MISSING}
               </TableCell>
-              <TableCell className="text-right font-mono">
-                <Money value={all?.net} />
+              <TableCell className="whitespace-nowrap">
+                {summary
+                  ? `${spanText(summary.from, summary.to)} (${summary.days})`
+                  : `Asked for ${test.request.days}`}
               </TableCell>
               <TableCell className="whitespace-nowrap">{dayTimeText(test.started_at)}</TableCell>
             </TableRow>

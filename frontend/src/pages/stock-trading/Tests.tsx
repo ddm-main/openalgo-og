@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { type SetupKind, setupsKey, TESTS_KEY, tradeSetupsApi } from '@/api/trade-setups'
 import { BAND_BUTTON } from '@/components/books-a/bookStyles'
+import { spanText } from '@/components/stock-trading/dates'
 import { STOCK_KINDS } from '@/components/stock-trading/holds'
 import { Loading, Problem } from '@/components/stock-trading/Section'
 import { StockSettings } from '@/components/stock-trading/StockSettings'
@@ -11,7 +12,7 @@ import { FinishedTest } from '@/components/trade-setups/FinishedTest'
 import { PlayedDay } from '@/components/trade-setups/PlayedDay'
 import { groupOf, type Shown, TestFilter } from '@/components/trade-setups/TestFilter'
 import { NewTest, RunningTest } from '@/components/trade-setups/TestForm'
-import { TestTable } from '@/components/trade-setups/TestTable'
+import { namesOf, TestTable } from '@/components/trade-setups/TestTable'
 import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/empty-state'
 import { INSET, RULE_LINE } from '@/lib/classes'
@@ -105,6 +106,10 @@ export default function Tests({ section }: { section: 'stock' | 'option' }) {
         ) : opened.request.replay ? (
           <PlayedDay key={opened.id} test={opened}>
             {back}
+            <h1 className="text-sm font-semibold">
+              {opened.summary ? `${spanText(opened.summary.from, opened.summary.to)}: ` : null}
+              {namesOf(opened)}
+            </h1>
           </PlayedDay>
         ) : (
           <FinishedTest

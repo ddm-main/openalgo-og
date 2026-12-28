@@ -28,6 +28,8 @@ _WARM_UP_DAYS = 50
 _SWING_WARM_UP_DAYS = 300
 #: Daily candles shown for a setup that holds for days.
 _SWING_SHOWN = 90
+#: From this hour the day's candles no longer change, so they are saved like any past day's.
+_DAY_IS_OVER = 16
 #: How long after its candle a trade may still be that signal's.
 _SAME_SIGNAL = timedelta(minutes=10)
 
@@ -54,6 +56,9 @@ def today_candles(
         return seen
     symbol, exchange = instrument
     stock = (exchange, symbol, minutes)
+    if now.hour >= _DAY_IS_OVER:
+        first = prev_trading_day(now.date()) - timedelta(days=_WARM_UP_DAYS)
+        return past_candles.load(stock, first, now.date(), api_key)
 
     def ask() -> Candles | None:
         before = prev_trading_day(now.date())

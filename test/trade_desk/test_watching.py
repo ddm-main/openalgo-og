@@ -2,15 +2,18 @@
 
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import date, timedelta
 
 import pytest
 from desk_world import SBIN, World, plain, start, trades
 from test_routes import client, opened, saved  # noqa: F401 - `client` is a fixture
 
+from database import stock_filter_db
 from database import trade_desk_db as store
+from services import history_service
 from services.risk import Side
-from services.trade_desk import watching
+from services.stock_filter import scan
+from services.trade_desk import schedule, watching
 from services.trade_setups import past_candles
 
 CHARTS, STUDIES = "/trade-desk/api/charts", "/trade-desk/api/studies"
@@ -157,3 +160,65 @@ def test_the_newest_candles_are_looked_at_without_asking_for_them(world):
     assert feed.newest.look(SBIN, 5, int(world.now.timestamp())) is None
     # Looking alone never subscribes a stock.
     assert feed.heard == set()
+
+
+@pytest.fixture
+def asked(world: World, monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, str]]:
+    """The evening of the day, with a strategy running and a broker that notes what it is asked."""
+    found: list[tuple[str, str]] = []
+    stock_filter_db.Base.metadata.create_all(stock_filter_db.engine)
+
+    def get_history(symbol, _exchange, _interval, first, last, **_more):
+        found.append((symbol, last))
+        days = [date.fromisoformat(first), date.fromisoformat(last)]
+        size = 86_400
+        data = [
+            {**row, "timestamp": row["timestamp"] - size * back}
+            for back in range((world.now.date() - days[0]).days + 1)
+            for row in rows(world, [100.0] * 6)
+            if days[0] <= world.now.date() - timedelta(days=back) <= days[1]
+        ]
+        return True, {"data": data}, 200
+
+    monkeypatch.setattr(history_service, "get_history", get_history)
+    monkeypatch.setattr(scan, "api_key_for", lambda _user: "key")
+    monkeypatch.setattr(schedule, "_prepared", {})
+    start(world, {**plain(), "entry": {**plain()["entry"], "stocks": "chosen", "symbols": "SBIN"}})
+    return found
+
+
+def _evening(world: World, monkeypatch: pytest.MonkeyPatch, minute: int) -> None:
+    now = world.now.replace(hour=16, minute=minute)
+    monkeypatch.setattr(schedule, "now_ist", lambda: now)
+
+
+def test_the_days_prices_are_asked_for_once_after_the_close(world, asked, monkeypatch):
+    _evening(world, monkeypatch, 5)
+    schedule.prepare_results_tick()
+    assert ("SBIN", world.now.date().isoformat()) in asked
+    assert schedule._prepared == {"me": world.now.date()}
+    count = len(asked)
+    # A later look, after a restart too, reads what was saved.
+    monkeypatch.setattr(schedule, "_prepared", {})
+    monkeypatch.setattr(watching, "_today", type(watching._today)(maxsize=64, ttl=90))
+    _evening(world, monkeypatch, 50)
+    schedule.prepare_results_tick()
+    assert schedule._prepared == {"me": world.now.date()}
+    assert len(asked) == count
+
+
+def test_results_are_not_got_ready_before_the_day_is_over(world, asked, monkeypatch):
+    _evening(world, monkeypatch, 4)
+    schedule.prepare_results_tick()
+    assert asked == []
+
+
+def test_results_wait_for_a_broker_that_is_logged_out(world, asked, monkeypatch):
+    _evening(world, monkeypatch, 5)
+    with monkeypatch.context() as away:
+        away.setattr(
+            history_service, "get_history", lambda *_a, **_k: (False, {"message": "log in"}, 403)
+        )
+        schedule.prepare_results_tick()
+    schedule.prepare_results_tick()
+    assert asked != []

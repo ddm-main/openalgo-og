@@ -10,7 +10,8 @@ from apscheduler.triggers.interval import IntervalTrigger
 from database import trade_desk_db as store
 from database import trade_setups_db
 from services.stock_filter.clock import IST, now_ist, stored
-from services.trade_desk import day_message, desk, review, settings, signals
+from services.stock_filter.scan import ScanError
+from services.trade_desk import day_message, desk, review, settings, signals, studies
 from services.trade_setups import option_saving
 from services.trade_setups.past_candles import CandlesUnavailable
 from services.trade_setups.settings import minutes_of
@@ -28,8 +29,11 @@ _REVIEW_UNTIL = "11:00"
 _LOOK_AGAIN_AFTER = timedelta(minutes=5)
 SAVE_OPTIONS_AT = "16:15"
 DAY_MESSAGE_AT = "15:35"
+PREPARE_AT = "16:05"
 #: The last day saved for each trader. Losing it in a restart costs one quick look.
 _options_saved: dict[str, date] = {}
+#: The last day whose results were got ready for each trader. Kept and lost in the same way.
+_prepared: dict[str, date] = {}
 
 
 def review_tick() -> None:
@@ -122,6 +126,37 @@ def _save_options(user_id: str, now: datetime) -> None:
     _options_saved[user_id] = now.date()
 
 
+def prepare_results_tick() -> None:
+    """Each trading evening, look at the running strategies' day once, so that its prices are saved.
+
+    The first look at a strategy's results would otherwise wait while the broker is asked for every
+    stock of the day. A broker that was logged out is tried again every quarter of an hour.
+    """
+    now = now_ist()
+    if not is_trading_day(now.date()) or now.hour * 60 + now.minute < minutes_of(PREPARE_AT):
+        return
+    try:
+        for user_id in store.users_with_runs():
+            _prepare_results(user_id, now)
+    finally:
+        remove_all_scoped_sessions()
+
+
+def _prepare_results(user_id: str, now: datetime) -> None:
+    if _prepared.get(user_id) == now.date():
+        return
+    try:
+        for setup_id in {run["setup_id"] for run in store.list_runs(user_id)}:
+            studies.study(user_id, setup_id, "sandbox", now.date(), now)
+    except (CandlesUnavailable, ScanError):
+        logger.info("The day's results wait for the broker login")
+        return
+    except Exception:
+        logger.exception("The day's results could not be got ready")
+        return
+    _prepared[user_id] = now.date()
+
+
 def start() -> None:
     from services.strategy_module import scheduler
 
@@ -167,6 +202,15 @@ def start() -> None:
         CronTrigger(hour="16-23", minute="*/15", second=30, timezone=IST),
         id="trade-desk:save-options",
         name="Saving option prices",
+        replace_existing=True,
+        max_instances=1,
+        coalesce=True,
+    )
+    jobs.add_job(
+        prepare_results_tick,
+        CronTrigger(hour="16-23", minute="5-59/15", second=30, timezone=IST),
+        id="trade-desk:prepare-results",
+        name="Getting the day's results ready",
         replace_existing=True,
         max_instances=1,
         coalesce=True,

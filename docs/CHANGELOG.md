@@ -30,6 +30,10 @@ below that point to them have no file here.
 
 ### Stock Trading and Option Trading sections
 
+- **A strategy's results open at once.** After 4 pm the day's prices are saved once, and at 4:05 pm
+  OpenAlgo gets the running strategies' day ready. Before, every look asked the broker for each
+  stock of the day again, about 20 seconds. If the broker is logged out it tries again every quarter
+  of an hour.
 - **Past Tests and Day Replay are one page, Tests.** Every finished test is in one table, newest
   first. Opening one shows its result, a calendar and its trades, and **Play this day** plays any of
   its days on the chart with the test's own settings and saved prices. A swing test is played from
