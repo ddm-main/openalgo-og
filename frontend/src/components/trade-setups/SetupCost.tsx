@@ -134,19 +134,16 @@ export function SetupCostBand({ trial }: { trial: ReturnType<typeof useSetupCost
           value={price}
           onChange={(event) => setPrice(event.target.value)}
         />
-        rupees
+        {option ? 'rupees, with a lot of' : 'rupees'}
         {option ? (
-          <>
-            with a lot of
-            <Input
-              type="number"
-              min={1}
-              aria-label="Example lot size"
-              className={cn(FIELD, 'w-24 font-mono')}
-              value={lot}
-              onChange={(event) => setLot(event.target.value)}
-            />
-          </>
+          <Input
+            type="number"
+            min={1}
+            aria-label="Example lot size"
+            className={cn(FIELD, 'w-24 font-mono')}
+            value={lot}
+            onChange={(event) => setLot(event.target.value)}
+          />
         ) : null}
       </div>
       <dl className="flex flex-wrap gap-x-8 gap-y-3">
