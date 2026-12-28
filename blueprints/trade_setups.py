@@ -145,6 +145,21 @@ def change_setup(setup_id: int) -> ResponseReturnValue:
     return _save(setup_id)
 
 
+@trade_setups_bp.route("/api/setups/<int:setup_id>", methods=["PATCH"])
+@check_session_validity
+@_api_limit
+def hide_setup(setup_id: int) -> ResponseReturnValue:
+    """Hide a setup from the lists, or show it again. Body: ``{"hidden": true}``."""
+    user, hidden = session["user"], _body().get("hidden")
+    if not isinstance(hidden, bool):
+        raise SetupError("The request could not be read. Reload the page and try again.")
+    if hidden and any(run["setup_id"] == setup_id for run in trade_desk_db.list_runs(user)):
+        return _error("This strategy is running. Stop it first, then hide it.", 409)
+    if not store.set_hidden(user, setup_id, hidden=hidden):
+        return _error("That strategy is no longer saved. Reload the page.", 404)
+    return jsonify({"status": "success"})
+
+
 @trade_setups_bp.route("/api/setups/<int:setup_id>", methods=["DELETE"])
 @check_session_validity
 @_api_limit

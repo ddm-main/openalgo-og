@@ -11,6 +11,7 @@ import type {
 import { renderWithQuery } from '@/test/queryRender'
 import { refusal } from '@/test/refusal'
 import { fireEvent, screen, userEvent, waitFor, within } from '@/test/test-utils'
+import { base, run } from './deskFixture'
 import Strategies from './Strategies'
 import { savedSetup, settings } from './setupFixture'
 
@@ -23,11 +24,19 @@ const api = vi.hoisted(() => ({
   add: vi.fn(),
   change: vi.fn(),
   remove: vi.fn(),
+  hide: vi.fn(),
   cost: vi.fn(),
   records: vi.fn(),
   versions: vi.fn(),
 }))
-const desk = vi.hoisted(() => ({ study: vi.fn(), watch: vi.fn() }))
+const desk = vi.hoisted(() => ({
+  desk: vi.fn(),
+  study: vi.fn(),
+  watch: vi.fn(),
+  check: vi.fn(),
+  start: vi.fn(),
+  stop: vi.fn(),
+}))
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }))
 
 vi.mock('@/api/trade-setups', async (original) => ({
@@ -55,11 +64,15 @@ let stored: SavedSetup[]
 
 beforeEach(() => {
   vi.clearAllMocks()
-  window.history.replaceState(null, '', '/stock-trading/setups')
+  window.history.replaceState(null, '', '/stock-trading/strategies')
   stored = [savedSetup(1, 'First'), savedSetup(2, 'Second')]
   api.records.mockResolvedValue({})
   api.cost.mockReturnValue(new Promise(() => {}))
-  api.setups.mockImplementation(async () => ({ setups: structuredClone(stored), settings }))
+  desk.desk.mockResolvedValue(base)
+  api.setups.mockImplementation(async (kind: string) => ({
+    setups: kind === 'swing' ? [savedSetup(5, 'Daily trend')] : structuredClone(stored),
+    settings,
+  }))
   api.change.mockImplementation(async (id: number, name: string, config: SetupConfig) => {
     stored = stored.map((setup) => (setup.id === id ? { ...setup, name, config } : setup))
   })
@@ -78,7 +91,13 @@ const press = (name: string) => userEvent.click(button(name))
 /** The page with the first strategy's settings open. */
 async function open(section: 'stock' | 'option' = 'stock') {
   renderWithQuery(<Strategies section={section} />)
-  await userEvent.click(await screen.findByRole('button', { name: 'Configure First' }))
+  await settingsOf('First')
+}
+
+/** Go from the list to a strategy's settings. */
+async function settingsOf(name: string) {
+  await userEvent.click(await screen.findByRole('button', { name }))
+  await userEvent.click(screen.getByRole('tab', { name: 'Settings' }))
 }
 
 describe('Strategies', () => {
@@ -94,12 +113,10 @@ describe('Strategies', () => {
   })
 
   it.each([
-    [['sandbox'], 'Strategy saved. New trades use it from the next candle.'],
-    [[], 'Strategy saved. It is not running. Press Run on this page to start it.'],
-  ])('says after a save whether the strategy is running: %j', async (running, said) => {
-    api.records.mockResolvedValue({
-      1: { test: null, sandbox: null, live: null, today: quietDay, running },
-    })
+    [[run], 'Strategy saved. New trades use it from the next candle.'],
+    [[], 'Strategy saved. It is not running. Press Start to run it.'],
+  ])('says after a save whether the strategy is running: %#', async (runs, said) => {
+    desk.desk.mockResolvedValue({ ...base, runs })
     await open()
     type('Start a trade when, Crossover: Fast length', '12')
     await press('Save')
@@ -229,12 +246,12 @@ describe('Strategies', () => {
   it('keeps unsaved changes while another strategy is looked at', async () => {
     await open()
     type('Start a trade when, Crossover: Fast length', '7')
-    await press('Close')
+    await press('All strategies')
     expect(screen.getByRole('row', { name: /First.*Changes not saved/ })).toBeVisible()
-    await press('Configure Second')
+    await settingsOf('Second')
     expect(screen.getByLabelText('Start a trade when, Crossover: Fast length')).toHaveValue(10)
-    await press('Close')
-    await press('Configure First')
+    await press('All strategies')
+    await settingsOf('First')
     expect(screen.getByLabelText('Start a trade when, Crossover: Fast length')).toHaveValue(7)
   })
 
@@ -254,10 +271,8 @@ describe('Strategies', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Delete' }))
     expect(api.remove).not.toHaveBeenCalled()
     await userEvent.click(await screen.findByRole('button', { name: 'Delete' }))
-    await waitFor(() =>
-      expect(screen.queryByRole('button', { name: 'Configure First' })).toBeNull()
-    )
-    expect(screen.getByRole('button', { name: 'Configure Second' })).toBeVisible()
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Start First' })).toBeNull())
+    expect(screen.getByRole('button', { name: 'Start Second' })).toBeVisible()
     expect(api.remove).toHaveBeenCalledWith(1)
   })
 
@@ -300,22 +315,6 @@ describe('Strategies', () => {
     })
   })
 
-  it('keeps an unsaved change while the swing strategies are looked at', async () => {
-    await open()
-    type('Start a trade when, Crossover: Fast length', '7')
-    api.setups.mockImplementation(async (kind: string) => ({
-      setups: kind === 'swing' ? [savedSetup(5, 'Daily trend')] : structuredClone(stored),
-      settings,
-    }))
-    await press('Close')
-    await userEvent.click(screen.getByRole('radio', { name: 'Swing' }))
-    await screen.findByRole('button', { name: 'Configure Daily trend' })
-    expect(api.setups).toHaveBeenCalledWith('swing')
-    await userEvent.click(screen.getByRole('radio', { name: 'Intraday' }))
-    await userEvent.click(await screen.findByRole('button', { name: 'Configure First' }))
-    expect(screen.getByLabelText('Start a trade when, Crossover: Fast length')).toHaveValue(7)
-  })
-
   it('shows which option to buy for option strategies, and tests them in their own section', async () => {
     const setup = savedSetup(1, 'First')
     setup.config.option = { steps: 0 }
@@ -331,37 +330,104 @@ describe('Strategies', () => {
     await waitFor(() => expect(api.change.mock.calls[0]?.[2].option).toEqual({ steps: 2 }))
   })
 
-  it('shows what each strategy made today, and leaves earlier days to its own page', async () => {
+  it('lists every strategy with how long it holds, whether it runs and what it made', async () => {
+    stored[1].config.exits.keep = { on: true }
+    const made = { trades: 9, wins: 4, net: 7777, charges: 40, days: 5 }
     const record: SetupRecord = {
       test: null,
-      sandbox: { trades: 9, wins: 4, net: 7777, charges: 40, days: 5 },
+      sandbox: made,
       live: null,
       today: {
-        sandbox: { trades: 2, wins: 2, net: 500, charges: 40, days: 1 },
-        live: { trades: 1, wins: 0, net: -60, charges: 10, days: 1 },
+        sandbox: { ...made, trades: 2, wins: 2, net: 500 },
+        live: { ...made, trades: 1, wins: 0, net: -60 },
       },
-      running: ['sandbox'],
     }
-    api.records.mockResolvedValue({ 1: record, 2: { ...record, today: quietDay, running: [] } })
-    renderWithQuery(<Strategies section="option" />)
+    const quiet = { ...record, sandbox: null, today: quietDay }
+    api.records.mockImplementation(async (kind: string) =>
+      kind === 'swing' ? { 5: quiet } : { 1: record, 2: quiet }
+    )
+    const note = 'Not trading: Log in to your broker first.'
+    desk.desk.mockResolvedValue({ ...base, runs: [{ ...run, name: 'First', note }] })
+    renderWithQuery(<Strategies section="stock" />)
     const first = within(await screen.findByRole('row', { name: /First.*2 of 2 won/ }))
     expect(first.getByText('₹500')).toHaveClass('text-profit')
     expect(first.getByText('-₹60')).toHaveClass('text-loss')
     expect(first.getByText('0 of 1 won, Live')).toBeVisible()
+    expect(first.getByText('₹7,777')).toBeVisible()
     expect(first.getByText('Crossover + Trend')).toBeVisible()
     expect(first.getByText('Sandbox')).toBeVisible()
-    expect(first.getByRole('link', { name: 'Test First' })).toHaveAttribute(
-      'href',
-      '/option-trading/past-tests?new=1&kind=option'
-    )
-    expect(first.getByRole('link', { name: 'Run First' })).toHaveAttribute(
-      'href',
-      '/option-trading/run?start=1'
-    )
+    expect(first.getByText(note)).toBeVisible()
+    expect(first.getByRole('cell', { name: 'Same day' })).toBeVisible()
+    expect(first.queryByRole('button', { name: 'Start First' })).toBeNull()
     const second = screen.getByRole('row', { name: /Second/ })
-    expect(second).toHaveTextContent('No trades')
-    expect(second).toHaveTextContent('Not running')
-    expect(screen.queryByText('₹7,777')).toBeNull()
+    expect(second).toHaveTextContent(/Off.*No trades.*No trades.*Same day, keep winners/)
+    expect(screen.getByRole('row', { name: /Daily trend/ })).toHaveTextContent('For some days')
+  })
+
+  it('stops a running strategy from its row once it is confirmed', async () => {
+    desk.stop.mockResolvedValue(undefined)
+    const live = { ...run, id: 6, name: 'First', mode: 'live' as const }
+    desk.desk.mockResolvedValue({ ...base, runs: [{ ...run, name: 'First' }, live] })
+    renderWithQuery(<Strategies section="stock" />)
+    await userEvent.click(await screen.findByRole('button', { name: 'Stop First in Live' }))
+    expect(desk.stop).not.toHaveBeenCalled()
+    await userEvent.click(await screen.findByRole('button', { name: 'Stop and close trades' }))
+    await waitFor(() => expect(desk.stop.mock.calls).toEqual([[6]]))
+  })
+
+  it('starts the strategy whose Start was pressed, hidden or not', async () => {
+    const setups = [
+      { id: 1, name: 'First', kind: 'stock' as const, hidden: false },
+      { id: 5, name: 'Daily trend', kind: 'swing' as const, hidden: true },
+    ]
+    desk.desk.mockResolvedValue({ ...base, setups })
+    desk.check.mockResolvedValue({ ready: true, checks: [] })
+    renderWithQuery(<Strategies section="stock" />)
+    await userEvent.click(await screen.findByRole('button', { name: 'Start Daily trend' }))
+    await press('Start in Sandbox')
+    expect(await screen.findByText('Start Daily trend in Sandbox?')).toBeVisible()
+    expect(desk.check.mock.calls).toEqual([[5, 'sandbox']])
+    expect(desk.start).not.toHaveBeenCalled()
+  })
+
+  it('offers the other mode on the page of a strategy that runs in one', async () => {
+    desk.desk.mockResolvedValue({ ...base, runs: [run] })
+    await open()
+    await press('Start in Live')
+    expect(screen.getByRole('radio', { name: 'Live' })).toBeChecked()
+    expect(desk.start).not.toHaveBeenCalled()
+  })
+
+  it('hides a strategy from the list and shows it again', async () => {
+    api.hide.mockImplementation(async (id: number, hidden: boolean) => {
+      stored = stored.map((setup) => (setup.id === id ? { ...setup, hidden } : setup))
+    })
+    await open()
+    await press('Hide')
+    await waitFor(() => expect(api.hide).toHaveBeenCalledWith(1, true))
+    await press('All strategies')
+    expect(screen.queryByRole('row', { name: /First/ })).toBeNull()
+    expect(screen.getByRole('row', { name: /Second/ })).toBeVisible()
+    await press('Show hidden (1)')
+    await settingsOf('First')
+    await press('Show in the list')
+    await waitFor(() => expect(api.hide).toHaveBeenLastCalledWith(1, false))
+  })
+
+  it('does not hide a strategy that runs', async () => {
+    stored[0].hidden = true
+    desk.desk.mockResolvedValue({ ...base, runs: [run] })
+    await open()
+    expect(button('Show in the list')).toBeDisabled()
+  })
+
+  it('keeps winners for swing when Hold says so', async () => {
+    stored[0].config.exits.keep = { on: false, at: '15:10' }
+    await open()
+    await userEvent.click(screen.getByRole('radio', { name: 'Same day, keep winners' }))
+    await press('Save')
+    await waitFor(() => expect(api.change).toHaveBeenCalled())
+    expect(api.change.mock.calls[0][2].exits.keep).toEqual({ on: true, at: '15:10' })
   })
 
   it('shows what each version changed and made, and puts an older one back', async () => {
@@ -435,10 +501,47 @@ describe('Strategies', () => {
     fireEvent.change(screen.getByLabelText('Start a trade when'), { target: { value: 'trend' } })
     await press('Create')
     const expected = savedSetup(2, 'Second').config
+    expected.exits.keep = { on: false }
     expected.entry.trigger = { rule: 'trend', values: { length: 10 } }
     await waitFor(() => expect(api.add).toHaveBeenCalledWith('stock', 'Mine', expected))
     // Its settings open at once, to change the rest.
     expect(await screen.findByLabelText('Name')).toHaveValue('Mine')
+  })
+
+  it('starts a new strategy that holds for days from a swing one', async () => {
+    renderWithQuery(<Strategies section="stock" />)
+    await userEvent.click(await screen.findByRole('button', { name: 'New strategy' }))
+    type('Name', 'Slow')
+    fireEvent.change(screen.getByLabelText('Hold'), { target: { value: 'swing' } })
+    const from = screen.getByLabelText('Start from') as HTMLSelectElement
+    expect(Array.from(from.options, (option) => option.text)).toEqual(['Daily trend'])
+    await press('Create')
+    await waitFor(() =>
+      expect(api.add).toHaveBeenCalledWith('swing', 'Slow', savedSetup(5, 'Daily trend').config)
+    )
+  })
+
+  it('lists the finished tests of the strategy and links to a new one', async () => {
+    const past = (id: number, name: string, changes = {}) => ({
+      id,
+      status: 'done',
+      problem: null,
+      started_at: '2026-12-26T10:00:00+05:30',
+      request: { kind: 'stock', days: 10, setups: [{ name }] },
+      summary: null,
+      ...changes,
+    })
+    api.tests.mockResolvedValue({
+      tests: [past(1, 'First'), past(2, 'Second'), past(3, 'First', { status: 'failed' })],
+    })
+    await open()
+    await userEvent.click(screen.getByRole('tab', { name: 'Tests' }))
+    const table = await screen.findByRole('table', { name: 'Past tests' })
+    expect(within(table).getAllByRole('row')).toHaveLength(2)
+    expect(screen.getByRole('link', { name: 'Test it' })).toHaveAttribute(
+      'href',
+      '/stock-trading/past-tests?new=1&kind=stock'
+    )
   })
 
   describe('Improve', () => {
@@ -544,12 +647,16 @@ describe('Strategies', () => {
     })
 
     const openImprove = async () => {
+      await open()
+      await userEvent.click(screen.getByRole('tab', { name: 'Improve' }))
+    }
+    const openResults = async () => {
       renderWithQuery(<Strategies section="stock" />)
-      await userEvent.click(await screen.findByRole('button', { name: 'Improve First' }))
+      await userEvent.click(await screen.findByRole('button', { name: 'First' }))
     }
 
     it('explains the trades of today first, and of other days when they are chosen', async () => {
-      await openImprove()
+      await openResults()
       const each = await screen.findByRole('table', { name: 'Each trade' })
       expect(desk.study.mock.calls).toEqual([[1, 'sandbox', '2026-12-28']])
       expect(each).toHaveTextContent('Stopped, then the price came back')
@@ -569,7 +676,7 @@ describe('Strategies', () => {
 
     it('says why the trades could not be read', async () => {
       desk.study.mockRejectedValue(refusal('Log in to your broker.'))
-      await openImprove()
+      await openResults()
       expect(await screen.findByText('Log in to your broker.')).toBeVisible()
     })
 

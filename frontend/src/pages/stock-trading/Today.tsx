@@ -141,7 +141,7 @@ function Now({ state, day, desk }: { state: StockTradingState; day: StockDay; de
           detail="Start one in Sandbox to trade these stocks with practice money."
           actions={
             <Button variant="outline" className={BAND_BUTTON} asChild>
-              <Link to="/stock-trading/run">
+              <Link to="/stock-trading/strategies">
                 <CirclePlay aria-hidden />
                 Open Strategies
               </Link>

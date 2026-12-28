@@ -117,7 +117,7 @@ export function NewTest({
   })
 
   const own = chosen.find((id) => setups.some((setup) => setup.id === id))
-  const runLink = `/${option ? 'option' : 'stock'}-trading/run?start=${only ?? own ?? setups[0].id}`
+  const runLink = `${option ? '/option-trading/run' : '/stock-trading/strategies'}?start=${only ?? own ?? setups[0].id}`
 
   return (
     <SidePanel

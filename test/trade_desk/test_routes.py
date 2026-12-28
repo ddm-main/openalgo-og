@@ -34,9 +34,9 @@ def client(world: World, monkeypatch: pytest.MonkeyPatch) -> FlaskClient:
     return made
 
 
-def saved(world: World, setup: dict[str, Any] | None = None) -> int:
+def saved(world: World, setup: dict[str, Any] | None = None, name: str = "Mine") -> int:
     at = world.now.replace(tzinfo=None)
-    setup_id = trade_setups_db.save_setup(USER, "stock", "Mine", parse_setup(setup or plain()), at)
+    setup_id = trade_setups_db.save_setup(USER, "stock", name, parse_setup(setup or plain()), at)
     assert setup_id is not None
     return setup_id
 
@@ -59,6 +59,13 @@ def test_a_setup_starts_once_and_is_shown(client, world):
         ("Mine", "sandbox", "on")
     ]
     assert client.get("/trade-desk/api/desk?kinds=option").json["data"]["runs"] == []
+
+
+def test_a_hidden_setup_is_marked(client, world):
+    kept, hidden = saved(world), saved(world, name="Hidden")
+    trade_setups_db.set_hidden(USER, hidden, hidden=True)
+    setups = client.get("/trade-desk/api/desk?kinds=stock").json["data"]["setups"]
+    assert [(each["id"], each["hidden"]) for each in setups] == [(kept, False), (hidden, True)]
 
 
 @pytest.mark.parametrize(

@@ -12,7 +12,6 @@ import {
 import { BAND_BUTTON } from '@/components/books-a/bookStyles'
 import { Marked, ProblemLine } from '@/components/stock-trading/FormParts'
 import { goToField, type Problem, Problems } from '@/components/stock-trading/problems'
-import { SidePanel } from '@/components/stock-trading/SidePanel'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -26,7 +25,8 @@ import {
 } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { INSET, MICRO } from '@/lib/classes'
+import { Segmented } from '@/components/ui/segmented'
+import { INSET, MICRO, RULE_LINE } from '@/lib/classes'
 import { fieldOf, wordsOf } from '@/lib/errorWords'
 import { cn } from '@/lib/utils'
 import { showToast } from '@/utils/toast'
@@ -35,17 +35,18 @@ import { SetupCostBand, useSetupCost } from './SetupCost'
 import { SetupForm } from './SetupForm'
 import { StrategyHistory } from './StrategyHistory'
 import { copyName, isChanged, NAME_LENGTH, type StrategyDraft, wrongNumbers } from './setupDraft'
+import { HOLDS, holdOf, withKeep } from './strategyHold'
 
 /** A saved strategy trades only once it is started, which is easy to miss after a change. */
 function savedWords(running: boolean | undefined): string {
   if (running === undefined) return 'Strategy saved.'
   return running
     ? 'Strategy saved. New trades use it from the next candle.'
-    : 'Strategy saved. It is not running. Press Run on this page to start it.'
+    : 'Strategy saved. It is not running. Press Start to run it.'
 }
 
-/** Every setting of one strategy. The page holds the draft, so closing the panel keeps it. */
-export function StrategyPanel({
+/** Every setting of one strategy. The page holds the draft, so leaving the tab keeps it. */
+export function StrategySettings({
   kind,
   setup,
   setups,
@@ -63,7 +64,7 @@ export function StrategyPanel({
   onDraft: (draft: StrategyDraft | null) => void
   /** Whether it is trading now; undefined until that is read. */
   running: boolean | undefined
-  /** Another strategy to change, or null to close the panel. */
+  /** Another strategy to change, or null for the list of them. */
   onChosen: (id: number | null) => void
 }) {
   const queryClient = useQueryClient()
@@ -140,69 +141,22 @@ export function StrategyPanel({
     },
     onError: failed('The strategy could not be deleted. Try again.'),
   })
-  const busy = save.isPending || copy.isPending || remove.isPending
+  const hide = useMutation({
+    mutationFn: (hidden: boolean) => tradeSetupsApi.hide(setup.id, hidden),
+    onSuccess: async (_done, hidden) => {
+      await refresh()
+      showToast.success(
+        hidden
+          ? 'Strategy hidden. Show hidden brings it back.'
+          : 'Strategy shown in the list again.'
+      )
+    },
+    onError: failed('The strategy could not be hidden. Try again.'),
+  })
+  const busy = save.isPending || copy.isPending || remove.isPending || hide.isPending
 
   return (
-    <SidePanel
-      open
-      onOpenChange={(open) => !open && onChosen(null)}
-      title={setup.name}
-      detail={
-        unsaved
-          ? 'You have changes that are not saved.'
-          : 'A change applies to new trades and new tests.'
-      }
-      footer={
-        <>
-          <ProblemLine problems={problems} onShow={show} />
-          <AlertDialog>
-            <AlertDialogTrigger asChild>
-              <Button
-                variant="outline"
-                className={cn(BAND_BUTTON, 'mr-auto')}
-                disabled={busy || setups.length < 2}
-              >
-                Delete
-              </Button>
-            </AlertDialogTrigger>
-            <AlertDialogContent>
-              <AlertDialogHeader>
-                <AlertDialogTitle>Delete {setup.name}?</AlertDialogTitle>
-                <AlertDialogDescription>
-                  This cannot be undone. Past tests of it stay.
-                </AlertDialogDescription>
-              </AlertDialogHeader>
-              <AlertDialogFooter>
-                <AlertDialogCancel>Keep it</AlertDialogCancel>
-                <AlertDialogAction onClick={() => remove.mutate()}>Delete</AlertDialogAction>
-              </AlertDialogFooter>
-            </AlertDialogContent>
-          </AlertDialog>
-          <Button
-            variant="outline"
-            className={BAND_BUTTON}
-            onClick={() => setShowHistory(!showHistory)}
-          >
-            {showHistory ? 'Back to settings' : 'History'}
-          </Button>
-          <Button
-            variant="outline"
-            className={BAND_BUTTON}
-            disabled={busy}
-            onClick={() => isReady() && copy.mutate()}
-          >
-            Save as a copy
-          </Button>
-          <Button
-            className={BAND_BUTTON}
-            disabled={!unsaved || busy}
-            onClick={() => isReady() && save.mutate()}
-          >
-            Save
-          </Button>
-        </>
-      }
-    >
+    <>
       {showHistory ? (
         <StrategyHistory
           kind={kind}
@@ -230,6 +184,22 @@ export function StrategyPanel({
               </label>
             </Marked>
           </div>
+          {kind === 'stock' ? (
+            <div className={cn('flex flex-col items-start gap-1 pb-3', INSET)}>
+              <span className={MICRO}>Hold</span>
+              <Segmented
+                aria-label="Hold"
+                value={holdOf(kind, config)}
+                options={[
+                  { value: 'day', label: HOLDS.day },
+                  { value: 'keep', label: HOLDS.keep },
+                ]}
+                onValueChange={(value) =>
+                  change({ name, config: withKeep(config, value === 'keep') })
+                }
+              />
+            </div>
+          ) : null}
           <SetupForm
             settings={settings}
             saved={setup.config}
@@ -241,6 +211,68 @@ export function StrategyPanel({
           <SetupCostBand trial={trial} />
         </Problems.Provider>
       )}
-    </SidePanel>
+      <div
+        className={cn(
+          'bg-surface sticky bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-10 flex flex-wrap items-center justify-end gap-2 border-t py-3 md:bottom-7',
+          RULE_LINE,
+          INSET
+        )}
+      >
+        <ProblemLine problems={problems} onShow={show} />
+        <AlertDialog>
+          <AlertDialogTrigger asChild>
+            <Button
+              variant="outline"
+              className={cn(BAND_BUTTON, 'mr-auto')}
+              disabled={busy || setups.length < 2}
+            >
+              Delete
+            </Button>
+          </AlertDialogTrigger>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Delete {setup.name}?</AlertDialogTitle>
+              <AlertDialogDescription>
+                This cannot be undone. Past tests of it stay.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Keep it</AlertDialogCancel>
+              <AlertDialogAction onClick={() => remove.mutate()}>Delete</AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+        <Button
+          variant="outline"
+          className={BAND_BUTTON}
+          disabled={busy || running !== false}
+          onClick={() => hide.mutate(!setup.hidden)}
+        >
+          {setup.hidden ? 'Show in the list' : 'Hide'}
+        </Button>
+        <Button
+          variant="outline"
+          className={BAND_BUTTON}
+          onClick={() => setShowHistory(!showHistory)}
+        >
+          {showHistory ? 'Back to settings' : 'History'}
+        </Button>
+        <Button
+          variant="outline"
+          className={BAND_BUTTON}
+          disabled={busy}
+          onClick={() => isReady() && copy.mutate()}
+        >
+          Save as a copy
+        </Button>
+        <Button
+          className={BAND_BUTTON}
+          disabled={!unsaved || busy}
+          onClick={() => isReady() && save.mutate()}
+        >
+          Save
+        </Button>
+      </div>
+    </>
   )
 }

@@ -113,6 +113,7 @@ export function savedSetup(id: number, name: string): SavedSetup {
   return {
     id,
     name,
+    hidden: false,
     updated_at: '2026-12-26T10:00:00+05:30',
     config: {
       entry: {

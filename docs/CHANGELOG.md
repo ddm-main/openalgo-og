@@ -30,6 +30,16 @@ below that point to them have no file here.
 
 ### Stock Trading and Option Trading sections
 
+- **Stock Strategies and Run Stock Strategies are one page, Strategies.** One table lists intraday
+  and swing strategies together, with how long each holds a trade (Same day; Same day, keep winners;
+  For some days), whether it runs, what it made today and on all days, and one Start or Stop button.
+  A strategy's name opens its own page with Results, Settings, Improve and Tests. Option strategies
+  have the same page; their open trades stay on Run Option Strategies. The old addresses open the
+  new page.
+- **A strategy can be hidden** from the list, and shown again. Nothing of it is deleted, and one
+  that runs cannot be hidden.
+- A new swing strategy trades the day's swing stocks instead of five fixed names. Strategies already
+  saved keep the stocks they had.
 - **Intraday Stocks and Swing Stocks are one page, Today.** One table shows every stock with what
   it can be traded for: Same day, Swing, or both. The page also shows what each stock is doing now
   (waiting, traded, closed, or why a signal was not traded), the open and closed trades, and

@@ -508,9 +508,8 @@ def starting_setup(trigger: str = "opening_range", kind: str = "stock") -> dict[
 def starting_setups(kind: str) -> dict[str, dict[str, Any]]:
     """The setups a trader starts with."""
     if kind == "swing":
-        # A setup must name its stocks; NIFTY 50's largest are there to be changed.
         swing = starting_setup("average_cross", kind)
-        swing["entry"]["symbols"] = "HDFCBANK, ICICIBANK, INFY, RELIANCE, TCS"
+        swing["entry"]["stocks"] = "filters"
         return {"EMA 10/50 with Supertrend, daily": swing}
     opening, averages = starting_setup("opening_range", kind), starting_setup("average_cross", kind)
     if kind == "stock":

@@ -85,24 +85,28 @@ export function StartSetup({
   desk,
   section,
   first = null,
+  firstMode = 'sandbox',
   onClose,
 }: {
   desk: Desk
   section: 'stock' | 'option'
   /** The strategy to have chosen at first. */
   first?: number | null
+  firstMode?: TradeMode
   onClose: () => void
 }) {
   const [chosenId, setChosenId] = useState<number | typeof ALL | null>(first)
-  const [mode, setMode] = useState<TradeMode>('sandbox')
+  const [mode, setMode] = useState<TradeMode>(firstMode)
   const [confirming, setConfirming] = useState(false)
-  const setup = desk.setups.find((item) => item.id === chosenId) ?? desk.setups[0]
+  // A hidden strategy is started only when it is the one asked for.
+  const setups = desk.setups.filter((item) => !item.hidden || item.id === first)
+  const setup = setups.find((item) => item.id === chosenId) ?? setups[0]
   const all = chosenId === ALL
   const running = new Set(
     desk.runs.flatMap((run) => (run.mode === mode && run.status !== 'off' ? [run.setup_id] : []))
   )
   const on = !all && running.has(setup.id)
-  const targets = all ? desk.setups.filter((item) => !running.has(item.id)) : on ? [] : [setup]
+  const targets = all ? setups.filter((item) => !running.has(item.id)) : on ? [] : [setup]
   const name = all ? `all ${section} strategies` : setup.name
   const { settings } = desk
   const money = section === 'stock' ? settings.stock_money : settings.option_money
@@ -172,8 +176,8 @@ export function StartSetup({
               check.reset()
             }}
           >
-            {desk.setups.length > 1 ? <option value={ALL}>All {section} strategies</option> : null}
-            {desk.setups.map((item) => (
+            {setups.length > 1 ? <option value={ALL}>All {section} strategies</option> : null}
+            {setups.map((item) => (
               <option key={item.id} value={item.id}>
                 {item.name}
                 {item.kind === 'swing' ? ' (swing)' : ''}

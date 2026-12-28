@@ -248,6 +248,11 @@ def react_swing_stocks() -> ResponseReturnValue:
     return serve_react_app()
 
 
+@react_bp.route("/stock-trading/strategies", strict_slashes=False)
+def react_stock_strategies() -> ResponseReturnValue:
+    return serve_react_app()
+
+
 @react_bp.route("/stock-trading/setups", strict_slashes=False)
 def react_stock_setups() -> ResponseReturnValue:
     return serve_react_app()

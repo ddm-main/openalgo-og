@@ -139,7 +139,7 @@ def missing_tables(engine: "Engine") -> list[str]:
     return [table for table in TABLES if table not in present]
 
 
-def show_status(missing: list[str], hourly: bool, checks: bool) -> None:
+def show_status(missing: list[str], *, hourly: bool, checks: bool, hiding: bool) -> None:
     """Print what the migration would change, changing nothing."""
     print("Stock Trading tables")
     print("-" * 62)
@@ -151,7 +151,9 @@ def show_status(missing: list[str], hourly: bool, checks: bool) -> None:
         print("Would add stock_day_items.removed_at and update lists every hour.")
     if checks:
         print("Would add swing_day_items.removed_at.")
-    if not missing and not hourly and not checks:
+    if hiding:
+        print("Would add trade_setups.hidden.")
+    if not (missing or hourly or checks or hiding):
         print("Nothing to change.")
 
 
@@ -181,13 +183,14 @@ def main() -> int:
 
     engine = create_db_engine(db_url)
     try:
-        from database import stock_filter_db
+        from database import stock_filter_db, trade_desk_db, trade_setups_db
 
         missing = missing_tables(engine)
         hourly = stock_filter_db.needs_hourly_updates(engine)
         checks = stock_filter_db.needs_swing_checks(engine)
+        hiding = trade_setups_db.needs_hiding(engine)
         if args.status:
-            show_status(missing, hourly, checks)
+            show_status(missing, hourly=hourly, checks=checks, hiding=hiding)
             return 0
 
         print("=" * 62)
@@ -197,12 +200,12 @@ def main() -> int:
             print("  [OK] The intraday list is updated every hour")
         if stock_filter_db.ensure_swing_checks(engine):
             print("  [OK] Swing stocks are held to the day's prices")
+        if trade_setups_db.ensure_hiding(engine):
+            print("  [OK] A strategy can be hidden")
         if not missing:
             print("  [SKIP] The tables already exist")
             return 0
         # The schema has one source: the models the app itself uses.
-        from database import trade_desk_db, trade_setups_db
-
         stock_filter_db.Base.metadata.create_all(engine)
         trade_setups_db.Base.metadata.create_all(engine)
         trade_desk_db.Base.metadata.create_all(engine)

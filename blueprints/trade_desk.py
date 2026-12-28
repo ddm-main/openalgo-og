@@ -190,7 +190,7 @@ def show_desk() -> ResponseReturnValue:
         run_id: (run["setup_id"], run["name"]) for run_id, run in ended.items() if run is not None
     }
     setups = [
-        {"id": setup["id"], "name": setup["name"], "kind": kind}
+        {"id": setup["id"], "name": setup["name"], "kind": kind, "hidden": setup["hidden"]}
         for kind in kinds
         for setup in setups_of(user, kind, now)
     ]

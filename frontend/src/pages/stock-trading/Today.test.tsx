@@ -22,7 +22,12 @@ const api = vi.hoisted(() => ({
   day: vi.fn(),
   makeList: vi.fn(),
 }))
-const desk = vi.hoisted(() => ({ day: vi.fn(), desk: vi.fn(), review: vi.fn() }))
+const desk = vi.hoisted(() => ({
+  day: vi.fn(),
+  desk: vi.fn(),
+  review: vi.fn(),
+  saveStock: vi.fn(),
+}))
 const setups = vi.hoisted(() => ({
   setups: vi.fn(),
   tests: vi.fn(),
@@ -684,6 +689,27 @@ describe('Today', () => {
     const table = within(await screen.findByRole('table', { name: 'Stocks' }))
     expect(table.getAllByText('No signal today')).toHaveLength(1)
     expect(table.queryByText('Waiting for a signal')).toBeNull()
+  })
+
+  it("saves and removes one stock's own values", async () => {
+    desk.saveStock.mockResolvedValue(undefined)
+    desk.desk.mockResolvedValue({
+      ...base,
+      overrides: [{ symbol: 'INFY', stop_pct: 2, target_pct: null, quantity: 10 }],
+    })
+    renderWithQuery(<Today />)
+    await userEvent.click(await screen.findByRole('button', { name: 'Settings' }))
+    await userEvent.click(screen.getByRole('radio', { name: 'Money and limits' }))
+    expect(await screen.findByText('stop loss 2%, 10 shares')).toBeInTheDocument()
+    await userEvent.click(button('Remove INFY'))
+    const none = { stop_pct: null, target_pct: null, quantity: null }
+    await waitFor(() => expect(desk.saveStock).toHaveBeenCalledWith({ symbol: 'INFY', ...none }))
+    fireEvent.change(screen.getByLabelText('Stock'), { target: { value: 'SBIN' } })
+    fireEvent.change(screen.getByLabelText('Stop loss (%)'), { target: { value: '1.5' } })
+    await userEvent.click(button('Save for today'))
+    await waitFor(() =>
+      expect(desk.saveStock).toHaveBeenCalledWith({ symbol: 'SBIN', ...none, stop_pct: 1.5 })
+    )
   })
 
   it('keeps what happened closed until it is asked for', async () => {

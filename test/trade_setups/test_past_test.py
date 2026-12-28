@@ -967,6 +967,53 @@ def test_a_setup_is_added_changed_and_deleted(client):
     assert client.delete(f"{BASE}/setups/{setup_id}").status_code == 404
 
 
+def test_a_setup_is_hidden_and_shown_again(client):
+    first, second = client.get(f"{BASE}/setups").get_json()["data"]["setups"]
+    assert (first["hidden"], second["hidden"]) == (False, False)
+    path = f"{BASE}/setups/{first['id']}"
+    for wrong in ({}, {"hidden": "false"}, {"hidden": 1}):
+        assert client.patch(path, json=wrong).status_code == 400
+    for hidden in (True, False):
+        assert client.patch(path, json={"hidden": hidden}).status_code == 200
+        # Saving it again keeps it where it is.
+        body = {"name": first["name"], "config": first["config"]}
+        assert client.put(path, json=body).status_code == 200
+        shown = client.get(f"{BASE}/setups").get_json()["data"]["setups"]
+        assert [each["hidden"] for each in shown] == [hidden, False]
+    assert client.patch(f"{BASE}/setups/9999", json={"hidden": True}).status_code == 404
+
+
+def test_a_running_setup_is_not_hidden(client, monkeypatch):
+    first, second = client.get(f"{BASE}/setups").get_json()["data"]["setups"]
+    runs = [{"setup_id": first["id"], "mode": "sandbox"}]
+    monkeypatch.setattr("blueprints.trade_setups.trade_desk_db.list_runs", lambda _user: runs)
+    reply = client.patch(f"{BASE}/setups/{first['id']}", json={"hidden": True})
+    assert (reply.status_code, "Stop it first" in reply.get_json()["message"]) == (409, True)
+    other = client.patch(f"{BASE}/setups/{second['id']}", json={"hidden": True})
+    assert other.status_code == 200
+
+
+def test_an_older_install_can_hide_a_setup(tmp_path):
+    from sqlalchemy import text
+
+    from database.engine_factory import create_db_engine
+
+    engine = create_db_engine(f"sqlite:///{tmp_path}/old.db")
+    assert trade_setups_db.needs_hiding(engine) is False
+    trade_setups_db.Base.metadata.create_all(engine)
+    with engine.begin() as conn:
+        conn.execute(text("ALTER TABLE trade_setups DROP COLUMN hidden"))
+    assert trade_setups_db.ensure_hiding(engine) is True
+    assert trade_setups_db.ensure_hiding(engine) is False
+    engine.dispose()
+
+
+def test_the_first_swing_setup_trades_the_swing_list():
+    (swing,) = starting_setups("swing").values()
+    assert swing["entry"]["stocks"] == "filters"
+    assert parse_setup(swing, "swing") == swing
+
+
 def test_another_users_setup_is_out_of_reach(client):
     other = trade_setups_db.save_setup("you", "stock", "Yours", starting_setup(), STAMP)
     assert other is not None

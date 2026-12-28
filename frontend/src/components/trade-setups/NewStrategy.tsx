@@ -1,13 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Plus } from 'lucide-react'
 import { useState } from 'react'
-import {
-  type SavedSetup,
-  SETUPS_KEY,
-  type SetupKind,
-  type SetupSettings,
-  tradeSetupsApi,
-} from '@/api/trade-setups'
+import { SETUPS_KEY, type SetupConfig, type SetupKind, tradeSetupsApi } from '@/api/trade-setups'
 import { BAND_BUTTON } from '@/components/books-a/bookStyles'
 import { Button } from '@/components/ui/button'
 import {
@@ -26,18 +20,18 @@ import { wordsOf } from '@/lib/errorWords'
 import { cn } from '@/lib/utils'
 import { showToast } from '@/utils/toast'
 import { FIELD } from './SettingField'
+import type { Strategy } from './StrategyTable'
 import { NAME_LENGTH, startingRule } from './setupDraft'
+import { HOLDS, type StrategyHold, withKeep } from './strategyHold'
+
+const isFor = (kind: SetupKind, hold: StrategyHold) => (kind === 'swing') === (hold === 'swing')
 
 /** Asks for a name and an entry signal, and starts the rest from a strategy already saved. */
 export function NewStrategy({
-  kind,
-  setups,
-  settings,
+  strategies,
   onAdded,
 }: {
-  kind: SetupKind
-  setups: SavedSetup[]
-  settings: SetupSettings
+  strategies: Strategy[]
   onAdded: (id: number) => void
 }) {
   const queryClient = useQueryClient()
@@ -45,11 +39,16 @@ export function NewStrategy({
   const [name, setName] = useState('')
   const [fromId, setFromId] = useState<number | null>(null)
   const [signal, setSignal] = useState('')
-  const from = setups.find((setup) => setup.id === fromId) ?? setups[0]
+  const [hold, setHold] = useState<StrategyHold>('day')
+  const kinds = new Set(strategies.map(({ kind }) => kind))
+  const ofHold = strategies.filter(({ kind }) => !kinds.has('swing') || isFor(kind, hold))
+  const chosen = ofHold.find(({ setup }) => setup.id === fromId) ?? ofHold[0]
+  const { kind, setup: from, settings } = chosen
   const add = useMutation({
     mutationFn: () => {
       const rule = settings.rules.find((each) => each.id === signal)
-      const { config } = from
+      const config: SetupConfig =
+        kind === 'stock' ? withKeep(from.config, hold === 'keep') : from.config
       return tradeSetupsApi.add(
         kind,
         name.trim(),
@@ -72,6 +71,7 @@ export function NewStrategy({
           setName('')
           setSignal('')
           setFromId(null)
+          setHold('day')
         }
         setOpen(next)
       }}
@@ -97,6 +97,26 @@ export function NewStrategy({
               onChange={(event) => setName(event.target.value)}
             />
           </label>
+          {kinds.has('swing') ? (
+            <label className="flex flex-col gap-1">
+              <span className={MICRO}>Hold</span>
+              <NativeSelect
+                className={cn(FIELD, 'w-full')}
+                value={hold}
+                onChange={(event) => {
+                  setHold(event.target.value as StrategyHold)
+                  setFromId(null)
+                  setSignal('')
+                }}
+              >
+                {Object.entries(HOLDS).map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </NativeSelect>
+            </label>
+          ) : null}
           <label className="flex flex-col gap-1">
             <span className={MICRO}>Start from</span>
             <NativeSelect
@@ -104,7 +124,7 @@ export function NewStrategy({
               value={from.id}
               onChange={(event) => setFromId(Number(event.target.value))}
             >
-              {setups.map((setup) => (
+              {ofHold.map(({ setup }) => (
                 <option key={setup.id} value={setup.id}>
                   {setup.name}
                 </option>

@@ -98,6 +98,8 @@ export interface SavedSetup {
   name: string
   config: SetupConfig
   updated_at: string
+  /** Left out of the lists until it is asked for. */
+  hidden: boolean
 }
 
 export interface Totals {
@@ -489,6 +491,11 @@ export const tradeSetupsApi = {
 
   change: async (id: number, name: string, config: SetupConfig): Promise<void> => {
     await webClient.put(`${BASE}/setups/${id}`, { name, config })
+  },
+
+  /** Leave it out of the lists, or show it in them again. */
+  hide: async (id: number, hidden: boolean): Promise<void> => {
+    await webClient.patch(`${BASE}/setups/${id}`, { hidden })
   },
 
   /** Its settings each time they were changed, the newest first. */

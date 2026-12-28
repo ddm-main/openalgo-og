@@ -18,6 +18,7 @@ import { INSET, RULE_LINE } from '@/lib/classes'
 import { wordsOf } from '@/lib/errorWords'
 import { cn } from '@/lib/utils'
 import { changesOf } from './strategyChanges'
+import { testsPath } from './strategyHold'
 
 /** What a version made in one place, or that it was not used there. */
 function Made({
@@ -62,7 +63,6 @@ function Version({
 }) {
   const changes = older ? changesOf(settings, older.config, version.config) : []
   const when = dayTimeText(version.saved_at)
-  const base = kind === 'option' ? '/option-trading' : '/stock-trading'
   return (
     <li className={cn('border-b py-3', RULE_LINE, INSET)}>
       <div className="flex min-h-8 flex-wrap items-center gap-x-3 gap-y-2">
@@ -101,7 +101,7 @@ function Version({
       </dl>
       {version.test ? (
         <Link
-          to={`${base}/past-tests?test=${version.test.id}`}
+          to={`${testsPath(kind)}?test=${version.test.id}`}
           className="text-text-2 hover:text-foreground text-xs underline-offset-2 hover:underline"
         >
           Past test of {shortDayText(version.test.from)} to {shortDayText(version.test.to)}

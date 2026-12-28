@@ -456,7 +456,7 @@ describe('PastTests', () => {
     expect(screen.queryByRole('button', { name: 'Start test' })).toBeNull()
     expect(screen.getByRole('link', { name: 'Choose Sandbox or Live' })).toHaveAttribute(
       'href',
-      '/stock-trading/run?start=2'
+      '/stock-trading/strategies?start=2'
     )
   })
 

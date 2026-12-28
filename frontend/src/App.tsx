@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react'
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router'
 import { Providers } from '@/app/providers'
 import { AuthSync } from '@/components/auth/AuthSync'
 import { FullWidthLayout } from '@/components/layout/FullWidthLayout'
@@ -154,6 +154,12 @@ function PageTitleUpdater() {
   return null
 }
 
+/** An address that moved, with what a link asked for in it. */
+function Moved({ to }: { to: string }) {
+  const { search } = useLocation()
+  return <Navigate to={`${to}${search}`} replace />
+}
+
 function App() {
   return (
     <Providers>
@@ -221,13 +227,14 @@ function App() {
                 <Route path="/analyzer" element={<Analyzer />} />
                 <Route path="/tools" element={<Tools />} />
                 <Route path="/stock-trading" element={<StocksToday />} />
+                <Route path="/stock-trading/swing" element={<Moved to="/stock-trading" />} />
                 <Route
-                  path="/stock-trading/swing"
-                  element={<Navigate to="/stock-trading" replace />}
+                  path="/stock-trading/strategies"
+                  element={<Strategies key="stock" section="stock" />}
                 />
                 <Route
                   path="/stock-trading/setups"
-                  element={<Strategies key="stock" section="stock" />}
+                  element={<Moved to="/stock-trading/strategies" />}
                 />
                 <Route
                   path="/stock-trading/past-tests"
@@ -239,7 +246,7 @@ function App() {
                 />
                 <Route
                   path="/stock-trading/run"
-                  element={<RunStrategies key="stock" section="stock" />}
+                  element={<Moved to="/stock-trading/strategies" />}
                 />
                 <Route path="/option-trading" element={<OptionDays />} />
                 <Route
@@ -254,10 +261,7 @@ function App() {
                   path="/option-trading/replay"
                   element={<DayReplay key="option" section="option" />}
                 />
-                <Route
-                  path="/option-trading/run"
-                  element={<RunStrategies key="option" section="option" />}
-                />
+                <Route path="/option-trading/run" element={<RunStrategies />} />
                 <Route path="/scalping" element={<Scalping />} />
                 <Route path="/optionchain" element={<OptionChain />} />
                 <Route path="/ivchart" element={<IVChart />} />

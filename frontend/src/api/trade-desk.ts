@@ -129,7 +129,7 @@ export interface StockValues {
 export interface Desk {
   /** Whether the market has closed for the day. */
   over: boolean
-  setups: { id: number; name: string; kind: SetupKind }[]
+  setups: { id: number; name: string; kind: SetupKind; hidden: boolean }[]
   runs: DeskRun[]
   open: DeskTrade[]
   closed: DeskTrade[]

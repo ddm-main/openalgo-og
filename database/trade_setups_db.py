@@ -4,10 +4,11 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from datetime import date, datetime
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import (
     JSON,
+    Boolean,
     Date,
     DateTime,
     Float,
@@ -16,6 +17,7 @@ from sqlalchemy import (
     LargeBinary,
     String,
     UniqueConstraint,
+    inspect,
     text,
 )
 from sqlalchemy.exc import IntegrityError
@@ -23,6 +25,9 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, scoped_sessio
 
 from database.engine_factory import create_db_engine
 from utils.logging import get_logger
+
+if TYPE_CHECKING:
+    from sqlalchemy import Engine
 
 logger = get_logger(__name__)
 
@@ -55,6 +60,8 @@ class TradeSetup(Base):
     name: Mapped[str] = mapped_column(String(60), nullable=False)
     config: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    #: Left out of the lists until the trader asks for it. Null in a row older than the column.
+    hidden: Mapped[bool | None] = mapped_column(Boolean, default=False)
 
 
 class SetupVersion(Base):
@@ -128,6 +135,30 @@ def init_db() -> None:
     from database.db_init_helper import init_db_with_logging
 
     init_db_with_logging(Base, engine, "Trade Setups DB", logger)
+    ensure_hiding()
+
+
+def needs_hiding(target_engine: Engine | None = None) -> bool:
+    """Whether the setups were saved before one could be hidden."""
+    inspector = inspect(target_engine or engine)
+    table = TradeSetup.__tablename__
+    return table in inspector.get_table_names() and "hidden" not in {
+        column["name"] for column in inspector.get_columns(table)
+    }
+
+
+def ensure_hiding(target_engine: Engine | None = None) -> bool:
+    """Add ``trade_setups.hidden``. Run at startup and by upgrade/migrate_stock_filter.py.
+
+    Returns:
+        Whether anything was changed.
+    """
+    target_engine = target_engine or engine
+    if not needs_hiding(target_engine):
+        return False
+    with target_engine.begin() as conn:
+        conn.execute(text("ALTER TABLE trade_setups ADD COLUMN hidden BOOLEAN"))
+    return True
 
 
 def _commit() -> None:
@@ -144,7 +175,13 @@ def _commit() -> None:
 def list_setups(user_id: str, kind: str) -> list[dict[str, Any]]:
     rows = db_session.query(TradeSetup).filter_by(user_id=user_id, kind=kind)
     return [
-        {"id": row.id, "name": row.name, "config": row.config, "updated_at": row.updated_at}
+        {
+            "id": row.id,
+            "name": row.name,
+            "config": row.config,
+            "updated_at": row.updated_at,
+            "hidden": bool(row.hidden),
+        }
         for row in rows.order_by(TradeSetup.id)
     ]
 
@@ -227,6 +264,17 @@ def save_setup(  # noqa: PLR0913 - a row is these six values
         logger.debug("Strategy name already used", exc_info=True)
         return None
     return row.id
+
+
+def set_hidden(user_id: str, setup_id: int, *, hidden: bool) -> bool:
+    """Hide a setup from the lists, or show it again. False when it is not there."""
+    changed = (
+        db_session.query(TradeSetup)
+        .filter_by(user_id=user_id, id=setup_id)
+        .update({"hidden": hidden})
+    )
+    _commit()
+    return changed > 0
 
 
 def delete_setup(user_id: str, setup_id: int) -> bool:

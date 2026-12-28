@@ -16,21 +16,17 @@ import { NotRunning } from '@/components/trade-desk/NotRunning'
 import { PastDays } from '@/components/trade-desk/PastDays'
 import { RunningSetups } from '@/components/trade-desk/RunningSetups'
 import { StartSetup } from '@/components/trade-desk/StartSetup'
-import { StockOverrides } from '@/components/trade-desk/StockOverrides'
 import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/empty-state'
 import { PageHeader } from '@/components/ui/page-header'
 import { wordsOf } from '@/lib/errorWords'
 
-const TITLES = { stock: 'Run stock strategies', option: 'Run option strategies' }
+const TITLE = 'Run option strategies'
 /** Prices and trades move while a strategy runs; without one the page only looks now and then. */
 const RUNNING_MS = 3_000
 const IDLE_MS = 30_000
 
-const KINDS: Record<'stock' | 'option', SetupKind[]> = {
-  stock: ['stock', 'swing'],
-  option: ['option'],
-}
+const KINDS: SetupKind[] = ['option']
 
 /** Practice money and real money are never added up together. */
 function figuresOf({ runs, open }: Desk): BandFigure[] {
@@ -50,16 +46,15 @@ function figuresOf({ runs, open }: Desk): BandFigure[] {
   return figures
 }
 
-/** Start and stop strategies, and watch their trades. */
-export default function RunStrategies({ section }: { section: 'stock' | 'option' }) {
-  const kinds = KINDS[section]
+/** Start and stop option strategies, and watch their trades. */
+export default function RunStrategies() {
   const [params] = useSearchParams()
   const first = Number(params.get('start')) || null
   /** The strategy to start, or null for the first of the list. Undefined while the panel is closed. */
   const [starting, setStarting] = useState<number | null | undefined>(first ?? undefined)
   const query = useQuery({
-    queryKey: deskKey(kinds),
-    queryFn: () => tradeDeskApi.desk(kinds),
+    queryKey: deskKey(KINDS),
+    queryFn: () => tradeDeskApi.desk(KINDS),
     refetchInterval: ({ state }) =>
       state.data?.runs.length || state.data?.open.length ? RUNNING_MS : IDLE_MS,
   })
@@ -67,7 +62,7 @@ export default function RunStrategies({ section }: { section: 'stock' | 'option'
   if (!desk) {
     return (
       <div data-page-flush>
-        <PageHeader title={TITLES[section]} />
+        <PageHeader title={TITLE} />
         {query.isError ? (
           <Problem>{wordsOf(query.error, 'The page could not be loaded. Reload it.')}</Problem>
         ) : (
@@ -77,11 +72,11 @@ export default function RunStrategies({ section }: { section: 'stock' | 'option'
     )
   }
   const running = new Set(desk.runs.map((run) => run.setup_id))
-  const idle = desk.setups.filter((setup) => !running.has(setup.id))
+  const idle = desk.setups.filter((setup) => !setup.hidden && !running.has(setup.id))
   return (
     <div data-page-flush className="flex min-w-0 flex-col">
       <PageHeader
-        title={TITLES[section]}
+        title={TITLE}
         actions={
           <>
             <SidePanel
@@ -95,11 +90,10 @@ export default function RunStrategies({ section }: { section: 'stock' | 'option'
               }
             >
               <DeskSettingsForm key={JSON.stringify(desk.settings)} saved={desk.settings} />
-              {section === 'stock' ? <StockOverrides overrides={desk.overrides} /> : null}
             </SidePanel>
             <Button
               className={BAND_BUTTON}
-              disabled={desk.setups.length === 0}
+              disabled={!desk.setups.some((setup) => !setup.hidden)}
               onClick={() => setStarting(null)}
             >
               <CirclePlay aria-hidden />
@@ -114,10 +108,10 @@ export default function RunStrategies({ section }: { section: 'stock' | 'option'
           trades while it runs.
         </Problem>
       ) : null}
-      {starting !== undefined && desk.setups.length > 0 ? (
+      {starting !== undefined && desk.setups.some((setup) => !setup.hidden) ? (
         <StartSetup
           desk={desk}
-          section={section}
+          section="option"
           first={starting}
           onClose={() => setStarting(undefined)}
         />
@@ -135,7 +129,7 @@ export default function RunStrategies({ section }: { section: 'stock' | 'option'
       {idle.length > 0 ? <NotRunning setups={idle} onStart={setStarting} /> : null}
       {desk.open.length > 0 ? <OpenTrades trades={desk.open} /> : null}
       {desk.closed.length > 0 ? <ClosedTrades trades={desk.closed} /> : null}
-      <PastDays kinds={kinds} />
+      <PastDays kinds={KINDS} />
       <MorningReview />
       {desk.events.length > 0 ? <DeskEvents events={desk.events} /> : null}
     </div>

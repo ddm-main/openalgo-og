@@ -104,10 +104,9 @@ export const profileMenuItems: NavItem[] = [
 // Pages listed in the side rail and the phone menu only.
 export const sectionItems: NavItem[] = [
   { href: '/stock-trading', label: 'Today', icon: CalendarDays },
-  { href: '/stock-trading/setups', label: 'Stock Strategies', icon: SlidersHorizontal },
+  { href: '/stock-trading/strategies', label: 'Strategies', icon: SlidersHorizontal },
   { href: '/stock-trading/past-tests', label: 'Past Tests', icon: History },
   { href: '/stock-trading/replay', label: 'Day Replay', icon: Rewind },
-  { href: '/stock-trading/run', label: 'Run Stock Strategies', icon: CirclePlay },
   { href: '/option-trading', label: 'Option Days', icon: CalendarDays },
   { href: '/option-trading/setups', label: 'Option Strategies', icon: SlidersHorizontal },
   { href: '/option-trading/past-tests', label: 'Option Past Tests', icon: History },
@@ -169,10 +168,9 @@ export const navGroups: NavGroup[] = [
     icon: ChartNoAxesCombined,
     items: [
       entry('/stock-trading'),
-      entry('/stock-trading/setups'),
+      entry('/stock-trading/strategies'),
       entry('/stock-trading/past-tests'),
       entry('/stock-trading/replay'),
-      entry('/stock-trading/run'),
     ],
   },
   {

@@ -31,7 +31,7 @@ vi.mock('@/utils/toast', () => ({ showToast: toast }))
 const good = { label: 'Broker', ok: true, words: 'Logged in.', needed: true }
 
 beforeEach(() => {
-  window.history.replaceState(null, '', '/stock-trading/run')
+  window.history.replaceState(null, '', '/option-trading/run')
   vi.clearAllMocks()
   api.review.mockResolvedValue(null)
   api.days.mockResolvedValue([])
@@ -41,9 +41,9 @@ beforeEach(() => {
   }
 })
 
-async function open(changes: Partial<Desk> = {}, section: 'stock' | 'option' = 'stock') {
+async function open(changes: Partial<Desk> = {}) {
   api.desk.mockResolvedValue({ ...base, ...changes })
-  renderWithQuery(<RunStrategies section={section} />)
+  renderWithQuery(<RunStrategies />)
   await screen.findByRole('button', { name: 'Past days' })
 }
 
@@ -76,7 +76,7 @@ describe('RunStrategies', () => {
       ready: true,
       checks: [good, { ...good, label: 'Money', words: `Enough for ${id}.` }],
     }))
-    const third = { id: 3, name: 'Third', kind: 'stock' as const }
+    const third = { id: 3, name: 'Third', kind: 'stock' as const, hidden: false }
     await openPanel('Start a strategy', { setups: [...base.setups, third], runs: [run] })
     fireEvent.change(screen.getByLabelText('Strategy'), { target: { value: 'all' } })
     await userEvent.click(button('Check'))
@@ -270,10 +270,7 @@ describe('RunStrategies', () => {
   })
 
   it('says when an option follows the levels of its index', async () => {
-    await open(
-      { open: [{ ...trade, symbol: 'NIFTY24DEC2625000CE', judged_on: 'NIFTY' }] },
-      'option'
-    )
+    await open({ open: [{ ...trade, symbol: 'NIFTY24DEC2625000CE', judged_on: 'NIFTY' }] })
     expect(screen.getByText('Stop loss and target are NIFTY levels')).toBeInTheDocument()
     expect(api.desk).toHaveBeenCalledWith(['option'])
     await userEvent.click(button('Settings'))
@@ -316,23 +313,6 @@ describe('RunStrategies', () => {
         live_days: 20,
         live_profit: false,
       })
-    )
-  })
-
-  it("saves and removes one stock's own values", async () => {
-    api.saveStock.mockResolvedValue(undefined)
-    await openPanel('Settings', {
-      overrides: [{ symbol: 'INFY', stop_pct: 2, target_pct: null, quantity: 10 }],
-    })
-    expect(screen.getByText('stop loss 2%, 10 shares')).toBeInTheDocument()
-    await userEvent.click(button('Remove INFY'))
-    const none = { stop_pct: null, target_pct: null, quantity: null }
-    await waitFor(() => expect(api.saveStock).toHaveBeenCalledWith({ symbol: 'INFY', ...none }))
-    fireEvent.change(screen.getByLabelText('Stock'), { target: { value: 'SBIN' } })
-    fireEvent.change(screen.getByLabelText('Stop loss (%)'), { target: { value: '1.5' } })
-    await userEvent.click(button('Save for today'))
-    await waitFor(() =>
-      expect(api.saveStock).toHaveBeenCalledWith({ symbol: 'SBIN', ...none, stop_pct: 1.5 })
     )
   })
 
@@ -398,9 +378,9 @@ describe('RunStrategies', () => {
     await open({
       runs: [run],
       setups: [
-        { id: 1, name: 'Opening range', kind: 'stock' },
-        { id: 2, name: 'Averages', kind: 'stock' },
-        { id: 3, name: 'Daily averages', kind: 'swing' },
+        { id: 1, name: 'Opening range', kind: 'stock', hidden: false },
+        { id: 2, name: 'Averages', kind: 'stock', hidden: false },
+        { id: 3, name: 'Daily averages', kind: 'swing', hidden: false },
       ],
     })
     const idle = within(screen.getByRole('table', { name: 'Not running' }))
@@ -413,7 +393,10 @@ describe('RunStrategies', () => {
   })
 
   it('does not list strategies as not running when all of them run', async () => {
-    await open({ runs: [run], setups: [{ id: 1, name: 'Opening range', kind: 'stock' }] })
+    await open({
+      runs: [run],
+      setups: [{ id: 1, name: 'Opening range', kind: 'stock', hidden: false }],
+    })
     expect(screen.queryByRole('table', { name: 'Not running' })).toBeNull()
   })
 
@@ -432,7 +415,7 @@ describe('RunStrategies', () => {
 
   it('opens the start panel with the strategy a link names', async () => {
     api.desk.mockResolvedValue(base)
-    renderWithQuery(<RunStrategies section="stock" />, { route: '/stock-trading/run?start=2' })
+    renderWithQuery(<RunStrategies />, { route: '/option-trading/run?start=2' })
     expect(await screen.findByLabelText('Strategy')).toHaveValue('2')
   })
 })

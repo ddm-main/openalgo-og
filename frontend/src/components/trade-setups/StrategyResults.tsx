@@ -2,22 +2,21 @@ import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router'
 import {
   type SavedSetup,
-  type SetupConfig,
   type SetupKind,
   type SetupRecord,
   TODAY_KEY,
   tradeSetupsApi,
 } from '@/api/trade-setups'
-import { shortDayText } from '@/components/stock-trading/dates'
+import { spanText } from '@/components/stock-trading/dates'
 import { FigureBand, Money, Won } from '@/components/stock-trading/FigureBand'
 import { Loading, Problem } from '@/components/stock-trading/Section'
 import { MISSING } from '@/lib/classes'
 import { wordsOf } from '@/lib/errorWords'
-import { Improvements } from './Improvements'
 import { OwnTrades } from './OwnTrades'
+import { testsPath } from './strategyHold'
 
 /** Everything one strategy has made so far, in each place. */
-function SoFar({ record, base }: { record: SetupRecord; base: string }) {
+function SoFar({ record, kind }: { record: SetupRecord; kind: SetupKind }) {
   const { test } = record
   const place = (label: string, made: SetupRecord['sandbox']) => ({
     label,
@@ -35,9 +34,9 @@ function SoFar({ record, base }: { record: SetupRecord; base: string }) {
           note: test ? (
             <Link
               className="underline underline-offset-2"
-              to={`${base}/past-tests?test=${test.id}`}
+              to={`${testsPath(kind)}?test=${test.id}`}
             >
-              {shortDayText(test.from)} to {shortDayText(test.to)}
+              {spanText(test.from, test.to)}
               {test.changed ? ', before your changes' : null}
             </Link>
           ) : (
@@ -49,36 +48,30 @@ function SoFar({ record, base }: { record: SetupRecord; base: string }) {
   )
 }
 
-/** Why one strategy makes or loses money, and tested changes to it. */
-export function ImproveStrategy({
+/** What one strategy made, and why its trades went as they did. */
+export function StrategyResults({
   setup,
   kind,
   record,
-  onUse,
 }: {
   setup: SavedSetup
   kind: SetupKind
   record: SetupRecord | undefined
-  onUse: (config: SetupConfig) => void
 }) {
-  const calendar = useQuery({
-    queryKey: TODAY_KEY,
-    queryFn: tradeSetupsApi.today,
-  })
+  const calendar = useQuery({ queryKey: TODAY_KEY, queryFn: tradeSetupsApi.today })
   if (!calendar.data) {
     return calendar.isError ? (
-      <Problem>{wordsOf(calendar.error, 'This page could not be loaded. Reload it.')}</Problem>
+      <Problem>
+        {wordsOf(calendar.error, 'The results could not be loaded. Reload the page.')}
+      </Problem>
     ) : (
-      <Loading>Loading the strategy</Loading>
+      <Loading>Loading the results</Loading>
     )
   }
   return (
     <>
-      {record ? (
-        <SoFar record={record} base={kind === 'option' ? '/option-trading' : '/stock-trading'} />
-      ) : null}
+      {record ? <SoFar record={record} kind={kind} /> : null}
       <OwnTrades setup={setup} today={calendar.data.today} />
-      <Improvements setup={setup} kind={kind} onUse={onUse} />
     </>
   )
 }
