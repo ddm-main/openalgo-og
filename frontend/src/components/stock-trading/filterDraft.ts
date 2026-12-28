@@ -1,4 +1,5 @@
-import type { FilterConfig, FilterKey } from '@/api/stock-trading'
+import type { FilterConfig, FilterKey, FilterRule } from '@/api/stock-trading'
+import { numberProblem, type Problem } from './problems'
 
 /**
  * The form's own copy of the settings. Numbers are held as typed, so a field
@@ -31,6 +32,22 @@ export function draftFrom(config: FilterConfig): FilterDraft {
 function numberFrom(text: string): number | null {
   const value = Number(text)
   return text.trim() !== '' && Number.isFinite(value) ? value : null
+}
+
+const RECHECK = { min: 5, max: 120, whole: true }
+
+/** What is wrong with the filters that are on and the time between checks. */
+export function wrongFilters(draft: FilterDraft, rules: FilterRule[]): Problem[] {
+  const found = rules.flatMap(({ id, label, fields }): Problem[] => {
+    const { on, values } = draft.filters[id]
+    if (!on) return []
+    return Object.entries(fields).flatMap(([name, limits]) => {
+      const words = numberProblem(numberFrom(values[name]), limits)
+      return words ? [{ field: `${id}.${name}`, name: label, words }] : []
+    })
+  })
+  const words = numberProblem(numberFrom(draft.recheck_minutes), RECHECK)
+  return words ? [...found, { field: 'recheck_minutes', name: 'Check again every', words }] : found
 }
 
 /** The settings to send, or null while a number is missing. */

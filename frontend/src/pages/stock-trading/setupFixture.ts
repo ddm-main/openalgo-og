@@ -94,7 +94,7 @@ export const settings: SetupSettings = {
       label: 'Loss for the day',
       detail: '',
       fields: [
-        setting('rupees', 'Stop after losing'),
+        setting('rupees', 'Stop after losing', { default: 1500, min: 1, max: 100000 }),
         choice('at_limit', 'Open trades then', ['keep', 'close']),
       ],
     },

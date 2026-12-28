@@ -389,9 +389,8 @@ EXITS: dict[str, Group] = {
     ),
     "add": Group(
         "Buy more in a winning trade",
-        "Buys more once the trade has gained and the entry rules still agree. The stop loss "
-        "moves up each time, so all of it together never risks more than the first buy did, "
-        "and all of it closes together. The money must fit the most allowed in one stock.",
+        "Buys more after a gain while the entry rules still agree. The stop loss moves up each "
+        "time, so the whole trade never risks more than the first buy did.",
         {
             "on": _switch("On"),
             "times": _count("At most", 2, 1, 10, "times"),
@@ -697,9 +696,9 @@ def _option_form() -> Form:
         "to_entry": _with(EXITS["to_entry"], after_pct=replace(to_entry["after_pct"], default=20)),
         "add": Group(
             EXITS["add"].label,
-            "Buys more of the same option once the trade has gained and the entry rules still "
-            "agree on the index. The stop loss moves up each time, so all of it together never "
-            "risks more than the first buy did, and all of it closes together.",
+            "Buys more of the same option after a gain while the entry rules still agree. The "
+            "stop loss moves up each time, so the whole trade never risks more than the first "
+            "buy did.",
             {
                 "on": EXITS["add"].fields["on"],
                 "times": EXITS["add"].fields["times"],
@@ -820,10 +819,8 @@ def _swing_form() -> Form:
 #: Only an intraday stock trade can be kept: options always close the same day.
 KEEP = Group(
     "Keep a winning trade for swing",
-    "Near the end of the day, a buy that has made at least what it first risked, in a stock "
-    "whose daily Supertrend is up, is sold and bought again for delivery. It then follows these "
-    "values and closes when the daily Supertrend turns down. A price can jump past a stop loss "
-    "overnight.",
+    "Keeps a buy that made at least what it risked while the daily Supertrend is up, by selling "
+    "it and buying it again for delivery. A price can jump past a stop loss overnight.",
     {
         "on": _switch("On"),
         "at": _time("Decide at", "15:00"),

@@ -29,6 +29,7 @@ def clean(monkeypatch):
 
     wipe()
     monkeypatch.setattr(schedule, "_last_load", None)
+    monkeypatch.setattr(schedule.keep_awake, "hold", lambda _wanted: None)
     yield
     wipe()
 
@@ -518,8 +519,9 @@ def day_list(**changes):
         (None, at(14, 31), None),
         (day_list(), at(9, 44), None),
         (day_list(), at(9, 45), "recheck"),
-        (day_list(scanned_at=None, checked_at=None, problem="x"), at(9, 34), None),
-        (day_list(scanned_at=None, checked_at=None, problem="x"), at(9, 35), "scan"),
+        (day_list(scanned_at=None, checked_at=None, problem="x"), at(9, 31), None),
+        (day_list(scanned_at=None, checked_at=None, problem="x"), at(9, 32), "scan"),
+        (day_list(scanned_at=None, checked_at=None, problem=scan.WAITING), at(9, 31), "scan"),
         (day_list(problem="x", attempted_at=at(9, 46)), at(9, 47), None),
     ],
 )
@@ -551,6 +553,64 @@ def test_nothing_runs_until_the_trader_turns_the_daily_scan_on(monkeypatch):
     store.save_settings(USER, filters.default_config().to_dict(), True, at(9, 0))
     schedule.tick()
     assert jobs == [("load", USER), ("scan", USER)]
+
+
+def test_the_scan_waits_for_the_broker_login_and_starts_with_it(monkeypatch):
+    store.save_settings(USER, filters.default_config().to_dict(), True, at(9, 0))
+    clock, logged_in, scans = [NINE_THIRTY], [False], []
+    monkeypatch.setattr(schedule, "now_ist", lambda: clock[0])
+    monkeypatch.setattr(scan, "broker_logged_in", lambda _user: logged_in[0])
+    monkeypatch.setattr(
+        schedule, "run_job", lambda job, _user: scans.append(job) if job != "load" else None
+    )
+    schedule.tick()
+    found = store.get_list(USER, SCAN_DAY)
+    assert (scans, found["problem"], found["scanned_at"]) == ([], scan.WAITING, None)
+
+    logged_in[0] = True
+    clock[0] = NINE_THIRTY + timedelta(minutes=1)
+    schedule.tick()
+    assert scans == ["scan"]
+
+
+@pytest.mark.parametrize(
+    ("key", "session", "ready"),
+    [
+        ("key", (None, None, None, "expired"), False),
+        ("key", ("token", "abc", "1", None), True),
+        # Without an API key the scan runs, to say that one is missing.
+        (None, (None, None, None, "expired"), True),
+    ],
+)
+def test_whether_a_broker_is_there_to_ask(monkeypatch, key, session, ready):
+    monkeypatch.setattr("database.auth_db.get_api_key_for_tradingview", lambda _user: key)
+    monkeypatch.setattr(
+        "services.strategy_module.order_dispatch.resolve_session", lambda _key: session
+    )
+    assert scan.broker_logged_in(USER) is ready
+
+
+@pytest.mark.parametrize(
+    ("now", "daily", "runs", "held"),
+    [
+        (NINE_THIRTY, True, [], True),
+        (NINE_THIRTY, False, [USER], True),
+        (NINE_THIRTY, False, [], False),
+        (NINE_THIRTY.replace(hour=8), True, [USER], False),
+        (NINE_THIRTY.replace(hour=16), True, [USER], False),
+        # A holiday.
+        (NINE_THIRTY.replace(day=25), True, [USER], False),
+    ],
+)
+def test_the_computer_is_kept_awake_only_in_market_hours_with_work(
+    monkeypatch, now, daily, runs, held
+):
+    asked = []
+    monkeypatch.setattr(schedule.keep_awake, "hold", asked.append)
+    monkeypatch.setattr(schedule.trade_desk_db, "users_with_runs", lambda: runs)
+    monkeypatch.setattr(schedule, "is_trading_day", lambda day: day == SCAN_DAY)
+    schedule._keep_awake(now, daily)
+    assert asked == [held]
 
 
 def test_a_filter_added_in_an_update_takes_its_starting_value():
@@ -609,6 +669,26 @@ def test_the_daily_switch_must_be_true_or_false(client, enabled):
     reply = client.put("/stock-trading/api/settings", json={"config": raw, "enabled": enabled})
     assert reply.status_code == 400
     assert store.get_settings(USER) is None
+
+
+@pytest.mark.parametrize(
+    ("changes", "field"),
+    [
+        ({"price": {"min": -1}}, "price.min"),
+        ({"price": {"min": 900, "max": 100}}, "price.min"),
+        ({"last_entry_time": "09:25"}, "last_entry_time"),
+        ({"recheck_minutes": 1}, "recheck_minutes"),
+    ],
+)
+def test_a_refused_filter_names_its_field(client, changes, field):
+    raw = filters.default_config().to_dict()
+    for key, value in changes.items():
+        if key in raw["filters"]:
+            raw["filters"][key].update(value)
+        else:
+            raw[key] = value
+    reply = client.put("/stock-trading/api/settings", json={"config": raw, "enabled": True})
+    assert (reply.status_code, reply.get_json()["field"]) == (400, field)
 
 
 def test_trying_without_nse_data_says_what_to_do(client):

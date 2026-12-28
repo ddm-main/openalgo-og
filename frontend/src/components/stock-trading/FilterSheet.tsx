@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { SlidersHorizontal } from 'lucide-react'
 import { useState } from 'react'
+import { flushSync } from 'react-dom'
 import {
   type ListKind,
   STOCK_TRADING_KEY,
@@ -12,14 +13,16 @@ import { BAND_BUTTON } from '@/components/books-a/bookStyles'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { RULE_LINE } from '@/lib/classes'
-import { wordsOf } from '@/lib/errorWords'
+import { fieldOf, wordsOf } from '@/lib/errorWords'
 import { cn } from '@/lib/utils'
 import { showToast } from '@/utils/toast'
 import { CompanyFigures } from './CompanyFigures'
 import { fullDayText } from './dates'
 import { FilterForm } from './FilterForm'
-import { configFrom, draftFrom, type FilterDraft } from './filterDraft'
+import { ProblemLine } from './FormParts'
+import { configFrom, draftFrom, type FilterDraft, wrongFilters } from './filterDraft'
 import { LIST_WORDS } from './listWords'
+import { goToField, type Problem, Problems } from './problems'
 import { Section } from './Section'
 import { SidePanel } from './SidePanel'
 import { StockTable } from './StockTable'
@@ -49,7 +52,22 @@ export function FilterSheet({
   // Kept here, so what was typed is still there when the panel is opened again.
   const [draft, setDraft] = useState<FilterDraft>(() => draftFrom(state.config))
   const [trial, setTrial] = useState<TrialResult | null>(null)
-  const failed = (fallback: string) => (error: unknown) => showToast.error(wordsOf(error, fallback))
+  /** What the server refused last. It stands until something is changed. */
+  const [refused, setRefused] = useState<Problem | null>(null)
+  const numbers = wrongFilters(draft, state.filters)
+  const problems = numbers.length > 0 ? numbers : refused ? [refused] : []
+  const failed = (fallback: string) => (error: unknown) => {
+    const field = fieldOf(error)
+    if (!field) return showToast.error(wordsOf(error, fallback))
+    flushSync(() => setRefused({ field, words: wordsOf(error, fallback) }))
+    goToField(field)
+  }
+  /** Whether every number can be sent; if not, goes to the first wrong one. */
+  const isReady = (): boolean => {
+    const [first] = numbers
+    if (first?.field) goToField(first.field)
+    return numbers.length === 0
+  }
 
   const save = useMutation({
     mutationFn: (enabled: boolean) => {
@@ -94,18 +112,19 @@ export function FilterSheet({
       onOpenChange={(open) => !open && setTrial(null)}
       footer={
         <>
+          <ProblemLine problems={problems} onShow={goToField} />
           <Button
             variant="outline"
             className={BAND_BUTTON}
             disabled={!nse.ready || tryFilters.isPending}
-            onClick={() => tryFilters.mutate()}
+            onClick={() => isReady() && tryFilters.mutate()}
           >
             Try on the last trading day
           </Button>
           <Button
             className={BAND_BUTTON}
             disabled={!unsaved || save.isPending}
-            onClick={() => save.mutate(state.enabled)}
+            onClick={() => isReady() && save.mutate(state.enabled)}
           >
             Save filters
           </Button>
@@ -120,11 +139,22 @@ export function FilterSheet({
             aria-label="Run every trading day"
             checked={state.enabled}
             disabled={save.isPending}
-            onCheckedChange={(next) => save.mutate(next)}
+            onCheckedChange={(next) => isReady() && save.mutate(next)}
           />
         }
       />
-      <FilterForm kind={kind} rules={state.filters} draft={draft} onChange={setDraft} />
+      <Problems.Provider value={problems}>
+        <FilterForm
+          kind={kind}
+          rules={state.filters}
+          saved={state.config}
+          draft={draft}
+          onChange={(next) => {
+            setRefused(null)
+            setDraft(next)
+          }}
+        />
+      </Problems.Provider>
       {trial ? (
         <Section
           title={`On ${fullDayText(trial.trade_date)}`}

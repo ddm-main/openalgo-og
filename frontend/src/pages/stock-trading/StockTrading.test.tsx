@@ -3,6 +3,7 @@ import type { DayStock, FilterRule, StockDay, StockTradingState } from '@/api/st
 import type { TestedDay } from '@/api/trade-setups'
 import { installBlobText } from '@/test/axiosAnswer'
 import { renderWithQuery } from '@/test/queryRender'
+import { refusal } from '@/test/refusal'
 import { savedFiles } from '@/test/savedFiles'
 import { fireEvent, screen, userEvent, waitFor, within } from '@/test/test-utils'
 import StockTrading from './StockTrading'
@@ -178,10 +179,77 @@ describe('StockTrading', () => {
     fireEvent.change(await lowest(), { target: { value: '' } })
     await userEvent.click(button('Save filters'))
 
-    await waitFor(() =>
-      expect(toast.error).toHaveBeenCalledWith('Fill in every number before saving.')
-    )
+    expect(screen.getByRole('alert')).toHaveTextContent('Enter a number here.')
+    expect(screen.getByText('Price: Enter a number here.')).toBeVisible()
+    expect(screen.getByRole('spinbutton', { name: 'Lowest price' })).toHaveFocus()
     expect(api.save).not.toHaveBeenCalled()
+  })
+
+  it("shows the server's reason beside the filter it is about, until it is changed", async () => {
+    api.save.mockRejectedValueOnce(
+      refusal('The lowest price is above the highest price.', 'price.min')
+    )
+    renderWithQuery(<StockTrading kind="stock" />)
+    const field = await lowest()
+    fireEvent.change(field, { target: { value: '9000' } })
+    await userEvent.click(button('Save filters'))
+    const said = await screen.findByRole('alert')
+    expect(said).toHaveTextContent('The lowest price is above the highest price.')
+    expect(said.parentElement).toContainElement(field)
+    fireEvent.change(field, { target: { value: '90' } })
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('keeps a filter that is off out of the way, with its saved numbers', async () => {
+    renderWithQuery(<StockTrading kind="stock" />)
+    await lowest()
+    expect(screen.queryByRole('switch', { name: 'Gap at open' })).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: /^More filters ?1, all off$/ }))
+    const gap = screen.getByRole('switch', { name: 'Gap at open' })
+    expect(screen.queryByLabelText('Gap at open')).toBe(gap)
+    await userEvent.click(gap)
+    fireEvent.change(screen.getByRole('spinbutton', { name: 'Gap at open' }), {
+      target: { value: '' },
+    })
+    await userEvent.click(screen.getByRole('switch', { name: 'Gap at open' }))
+    fireEvent.change(screen.getByRole('spinbutton', { name: 'Lowest price' }), {
+      target: { value: '75' },
+    })
+    await userEvent.click(button('Save filters'))
+    await waitFor(() => expect(api.save).toHaveBeenCalled())
+    expect(api.save.mock.calls[0][1].filters.gap).toEqual({ on: false, min_pct: 2 })
+  })
+
+  it('sorts the stocks from the menu and from a heading', async () => {
+    const others = [
+      { ...stock, id: 8, symbol: 'ZED', side: 'buy' as const, price: 500 },
+      { ...stock, id: 9, symbol: 'MID', price: 200 },
+    ]
+    api.day.mockResolvedValue({
+      date: '2026-12-24',
+      list: { ...list, stocks: [others[0], stock, others[1]] },
+      making: null,
+    })
+    renderWithQuery(<StockTrading kind="stock" />)
+    const table = await screen.findByRole('table', { name: 'Stocks' })
+    const shown = () =>
+      within(table)
+        .getAllByRole('row')
+        .slice(1)
+        .map((row) => row.textContent?.slice(0, 3))
+    expect(shown()).toEqual(['ZED', 'ABC', 'MID'])
+    fireEvent.change(screen.getByLabelText('Sort by'), { target: { value: 'name' } })
+    expect(shown()).toEqual(['ABC', 'MID', 'ZED'])
+    await userEvent.click(button('Turn the order round'))
+    expect(shown()).toEqual(['ZED', 'MID', 'ABC'])
+    await userEvent.click(within(table).getByRole('button', { name: 'Price' }))
+    expect(shown()).toEqual(['ZED', 'MID', 'ABC'])
+    await userEvent.click(within(table).getByRole('button', { name: 'Price' }))
+    expect(shown()).toEqual(['ABC', 'MID', 'ZED'])
+    expect(within(table).getByRole('columnheader', { name: 'Price' })).toHaveAttribute(
+      'aria-sort',
+      'ascending'
+    )
   })
 
   it('shows the lowest price before the highest, though the server sorts the names', async () => {
@@ -214,7 +282,7 @@ describe('StockTrading', () => {
     api.loadNse.mockResolvedValue(undefined)
     renderWithQuery(<StockTrading kind="stock" />)
     expect(await screen.findByText('NSE is not reachable.')).toBeInTheDocument()
-    expect(button('Scan now')).toBeDisabled()
+    expect(await screen.findByRole('button', { name: 'Scan now' })).toBeDisabled()
     await userEvent.click(button('Load NSE data'))
     await waitFor(() => expect(api.loadNse).toHaveBeenCalledTimes(1))
     await lowest()
@@ -482,6 +550,17 @@ describe('Swing stocks', () => {
       80,
       { on: true, days: 50, min_pct: 10 },
     ])
+  })
+
+  it('says what to do when there is no list, and makes or turns on the list from there', async () => {
+    api.day.mockResolvedValue({ date: '2026-12-24', list: null, making: null })
+    api.scan.mockResolvedValue(undefined)
+    renderWithQuery(<StockTrading kind="swing" />, { route: '/stock-trading/swing' })
+    expect(await screen.findByText(/to buy and keep for some days/)).toBeVisible()
+    await userEvent.click(button('Run every trading day'))
+    await waitFor(() => expect(api.save).toHaveBeenCalledWith('swing', expect.anything(), true))
+    await userEvent.click(button('Make the list now'))
+    await waitFor(() => expect(api.scan).toHaveBeenCalledWith('swing'))
   })
 
   it('makes the list when asked', async () => {

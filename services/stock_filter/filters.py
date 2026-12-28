@@ -30,7 +30,17 @@ MOST_DAYS_BACK = 60
 
 
 class FilterConfigError(ValueError):
-    """A setting the trader has to correct; the message is written for them."""
+    """A setting the trader has to correct; the message is written for them.
+
+    Args:
+        message: What is wrong and what to do.
+        field: The setting, such as ``price.min`` or ``scan_time``, so the page can show the
+            message beside it. None when no one setting is at fault.
+    """
+
+    def __init__(self, message: str, field: str | None = None) -> None:
+        super().__init__(message)
+        self.field = field
 
 
 @dataclass(frozen=True, slots=True)
@@ -144,23 +154,23 @@ def default_config(kind: Kind = "stock") -> FilterConfig:
     )
 
 
-def _number(value: Any, label: str, field: Field) -> float:
+def _number(value: Any, label: str, field: Field, place: str) -> float:
     if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
-        raise FilterConfigError(f"{label} needs a number.")
+        raise FilterConfigError(f"{label} needs a number.", place)
     if field.whole and not isinstance(value, int):
-        raise FilterConfigError(f"{label} needs a whole number.")
+        raise FilterConfigError(f"{label} needs a whole number.", place)
     if not field.minimum <= value <= field.maximum:
         raise FilterConfigError(
-            f"{label} must be between {field.minimum:,g} and {field.maximum:,g}."
+            f"{label} must be between {field.minimum:,g} and {field.maximum:,g}.", place
         )
     return value
 
 
-def _time(value: Any, label: str) -> str:
+def _time(value: Any, label: str, place: str) -> str:
     if not isinstance(value, str) or not _HHMM.match(value):
-        raise FilterConfigError(f"{label} needs a time such as 09:30.")
+        raise FilterConfigError(f"{label} needs a time such as 09:30.", place)
     if not _EARLIEST <= value <= _LATEST:
-        raise FilterConfigError(f"{label} must be between {_EARLIEST} and {_LATEST}.")
+        raise FilterConfigError(f"{label} must be between {_EARLIEST} and {_LATEST}.", place)
     return value
 
 
@@ -172,7 +182,10 @@ def _filter(key: str, raw: Any) -> dict[str, Any]:
         raise FilterConfigError(f"The {rule.label} filter must be on or off.")
     return {
         "on": raw["on"],
-        **{name: _number(raw[name], rule.label, field) for name, field in rule.fields.items()},
+        **{
+            name: _number(raw[name], rule.label, field, f"{key}.{name}")
+            for name, field in rule.fields.items()
+        },
     }
 
 
@@ -192,16 +205,23 @@ def parse_config(raw: Any, kind: Kind = "stock") -> FilterConfig:
     if not any(value["on"] for value in filters.values()):
         raise FilterConfigError("Turn on at least one filter.")
     if filters["price"]["min"] > filters["price"]["max"]:
-        raise FilterConfigError("The lowest price is above the highest price.")
+        raise FilterConfigError("The lowest price is above the highest price.", "price.min")
     if raw["direction"] not in DIRECTIONS:
         raise FilterConfigError("Choose buy, sell or both.")
     if kind == "swing" and raw["direction"] != "buy":
         raise FilterConfigError("A stock kept for days can only be bought. Choose buy.")
-    scan_time = _time(raw["scan_time"], "Scan time")
-    last_entry_time = _time(raw["last_entry_time"], "Last time to add a stock")
+    scan_time = _time(raw["scan_time"], "Scan time", "scan_time")
+    last_entry_time = _time(raw["last_entry_time"], "Last time to add a stock", "last_entry_time")
     if last_entry_time <= scan_time:
-        raise FilterConfigError("The last time to add a stock must be after the scan time.")
-    minutes = _number(raw["recheck_minutes"], "Check again every", Field(15, 5, 120, whole=True))
+        raise FilterConfigError(
+            "The last time to add a stock must be after the scan time.", "last_entry_time"
+        )
+    minutes = _number(
+        raw["recheck_minutes"],
+        "Check again every",
+        Field(15, 5, 120, whole=True),
+        "recheck_minutes",
+    )
     return FilterConfig(filters, raw["direction"], scan_time, last_entry_time, int(minutes))
 
 

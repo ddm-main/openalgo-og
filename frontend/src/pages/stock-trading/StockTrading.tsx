@@ -36,7 +36,18 @@ const RUNNING_WORDS = {
   swing: 'Making the swing list',
 }
 
-function Day({ kind, state, date }: { kind: ListKind; state: StockTradingState; date: string }) {
+function Day({
+  kind,
+  state,
+  date,
+  onMake,
+}: {
+  kind: ListKind
+  state: StockTradingState
+  date: string
+  /** Makes today's list; null while it cannot be made. */
+  onMake: (() => void) | null
+}) {
   const isToday = date === state.today
   const query = useQuery({
     queryKey: dayKey(kind, date),
@@ -64,7 +75,7 @@ function Day({ kind, state, date }: { kind: ListKind; state: StockTradingState; 
       {list?.scanned_at || list?.problem ? (
         <DayStocks key={date} kind={kind} list={list} isToday={isToday} trades={traded.counted} />
       ) : (
-        <NoList kind={kind} state={state} day={query.data} />
+        <NoList kind={kind} state={state} day={query.data} onMake={onMake} />
       )}
       <DayTrades kind={kind} date={date} over={!isToday} traded={traded} />
     </>
@@ -92,8 +103,15 @@ function StockTradingDesk({ kind, state }: { kind: ListKind; state: StockTrading
     onSuccess: refresh,
     onError: (error) => showToast.error(wordsOf(error, words.makeFailed)),
   })
+  // Only looks at what the day below has loaded: without a list, its own button makes one.
+  const { data: today } = useQuery({
+    queryKey: dayKey(kind, state.today),
+    queryFn: () => stockTradingApi.day(kind, state.today),
+    enabled: false,
+  })
   const { nse, running } = state
   const busy = running !== null
+  const canMake = !busy && !scan.isPending && nse.ready
   const complete = nse.ready && (nse.delivery_ready || !state.config.filters.delivery?.on)
 
   return (
@@ -122,11 +140,11 @@ function StockTradingDesk({ kind, state }: { kind: ListKind; state: StockTrading
             {RUNNING_WORDS[running]}
           </output>
         ) : null}
-        {date === state.today && state.trading_day ? (
+        {date === state.today && state.trading_day && today?.list ? (
           <Button
             variant="outline"
             className={cn(BAND_BUTTON, 'ml-auto')}
-            disabled={busy || scan.isPending || !nse.ready}
+            disabled={!canMake}
             onClick={() => scan.mutate()}
           >
             {words.make}
@@ -152,7 +170,13 @@ function StockTradingDesk({ kind, state }: { kind: ListKind; state: StockTrading
           }
         />
       ) : null}
-      <Day key={date} kind={kind} state={state} date={date} />
+      <Day
+        key={date}
+        kind={kind}
+        state={state}
+        date={date}
+        onMake={canMake ? () => scan.mutate() : null}
+      />
     </div>
   )
 }

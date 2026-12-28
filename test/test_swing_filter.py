@@ -43,6 +43,7 @@ def clean(monkeypatch: pytest.MonkeyPatch):
             module.db_session.execute(table.delete())
         module.db_session.commit()
     monkeypatch.setattr(schedule, "_last_load", None)
+    monkeypatch.setattr(schedule.keep_awake, "hold", lambda _wanted: None)
     monkeypatch.setattr(scan, "listed_symbols", lambda *_args: frozenset({"UP", "TOP", "OLD"}))
     past_list._note(None)
     yield
@@ -253,8 +254,8 @@ def at(hour: int, minute: int) -> datetime:
         (None, at(8, 0), True),
         (None, at(15, 31), False),
         ({"scanned_at": at(8, 0), "attempted_at": at(8, 0)}, at(9, 0), False),
-        ({"scanned_at": None, "attempted_at": at(8, 0)}, at(8, 4), False),
-        ({"scanned_at": None, "attempted_at": at(8, 0)}, at(8, 5), True),
+        ({"scanned_at": None, "attempted_at": at(8, 0)}, at(8, 1), False),
+        ({"scanned_at": None, "attempted_at": at(8, 0)}, at(8, 2), True),
     ],
 )
 def test_when_the_swing_list_is_due(today, now, due):

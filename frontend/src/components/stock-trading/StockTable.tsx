@@ -1,3 +1,4 @@
+import { ArrowDown, ArrowUp } from 'lucide-react'
 import type { ReactNode } from 'react'
 import type { ListedStock } from '@/api/stock-trading'
 import { BOOK_TABLE, signTone } from '@/components/books-a/bookStyles'
@@ -13,6 +14,7 @@ import {
 import { MISSING } from '@/lib/classes'
 import { cn } from '@/lib/utils'
 import { StockDetailsButton } from './StockDetails'
+import { type StockSort, startOf } from './stockSort'
 
 const CRORE = 10_000_000
 const whole = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 })
@@ -42,7 +44,48 @@ export interface StockColumn<T> {
   /** Read out in place of a title that is not drawn. */
   hidden?: boolean
   right?: boolean
+  /** The order its heading sorts by. */
+  sort?: StockSort['key']
   of: (stock: T) => ReactNode
+}
+
+/** A list's order, and how its headings change it. */
+export interface Sorting {
+  sort: StockSort | null
+  onSort: (sort: StockSort) => void
+}
+
+/** A column's heading. With an order to change, a click sorts by it and a second turns it round. */
+function Heading({
+  title,
+  by,
+  right,
+  sorting,
+}: {
+  title: string
+  by?: StockSort['key']
+  right?: boolean
+  sorting?: Sorting
+}) {
+  if (!by || !sorting) return <TableHead className={cn(right && 'text-right')}>{title}</TableHead>
+  const { sort, onSort } = sorting
+  const now = sort?.key === by ? sort : null
+  const Arrow = now?.down ? ArrowDown : ArrowUp
+  return (
+    <TableHead
+      className={cn(right && 'text-right')}
+      aria-sort={now ? (now.down ? 'descending' : 'ascending') : 'none'}
+    >
+      <button
+        type="button"
+        className="hover:text-foreground inline-flex min-h-6 cursor-pointer items-center gap-1"
+        onClick={() => onSort(now ? { ...now, down: !now.down } : startOf(by))}
+      >
+        {title}
+        {now ? <Arrow aria-hidden className="size-3" /> : null}
+      </button>
+    </TableHead>
+  )
 }
 
 /** How far a price went by the close: good for a buy when up, for a sell when down. */
@@ -62,29 +105,41 @@ export function StockTable<T extends ListedStock>({
   label,
   isMuted,
   columns = [],
+  sorting,
 }: {
   stocks: T[]
   label: string
   isMuted?: (stock: T) => boolean
   columns?: StockColumn<T>[]
+  sorting?: Sorting
 }) {
   const trends = stocks.some((stock) => typeof stock.trend_pct === 'number')
   return (
     <Table className={BOOK_TABLE} aria-label={label}>
       <TableHeader>
         <TableRow>
-          <TableHead>Stock</TableHead>
-          <TableHead>For</TableHead>
-          <TableHead className="text-right">Price</TableHead>
-          {trends ? <TableHead className="text-right">Trend</TableHead> : null}
-          <TableHead className="text-right">Day change</TableHead>
-          <TableHead className="text-right">Volume</TableHead>
-          <TableHead className="text-right">Market cap (Cr)</TableHead>
-          {columns.map((column) => (
-            <TableHead key={column.title} className={cn(column.right && 'text-right')}>
-              <span className={cn(column.hidden && 'sr-only')}>{column.title}</span>
-            </TableHead>
-          ))}
+          <Heading title="Stock" by="name" sorting={sorting} />
+          <Heading title="For" by="side" sorting={sorting} />
+          <Heading title="Price" by="price" right sorting={sorting} />
+          {trends ? <Heading title="Trend" by="trend" right sorting={sorting} /> : null}
+          <Heading title="Day change" by="change" right sorting={sorting} />
+          <Heading title="Volume" by="volume" right sorting={sorting} />
+          <Heading title="Market cap (Cr)" by="market_cap" right sorting={sorting} />
+          {columns.map((column) =>
+            column.hidden ? (
+              <TableHead key={column.title}>
+                <span className="sr-only">{column.title}</span>
+              </TableHead>
+            ) : (
+              <Heading
+                key={column.title}
+                title={column.title}
+                by={column.sort}
+                right={column.right}
+                sorting={sorting}
+              />
+            )
+          )}
         </TableRow>
       </TableHeader>
       <TableBody>

@@ -109,7 +109,7 @@ def test_every_rule_with_a_direction_can_start_a_trade_and_close_one(key):
         ("limits.loss.rupees", 0, "between"),
         ("limits.stops.count", 101, "between"),
         ("limits.loss.at_limit", "panic", "must be one of"),
-        ("times.last_entry", "15:20", "run in order"),
+        ("times.last_entry", "15:20", "closed after the last entry"),
         ("times.square_off", "15:26", "between"),
         ("times.first_entry", "9:30", "time such as"),
         ("times.skip_dates", "2027-02-30", "2027-02-30 is not a date"),
@@ -129,6 +129,56 @@ def test_a_wrong_setting_is_refused_with_what_to_correct(path, value, words):
     place[last] = value
     with pytest.raises(SetupError, match=words):
         parse_setup(setup)
+
+
+def _put(setup, path, value):
+    *parents, last = path.split(".")
+    for part in parents:
+        setup = setup[int(part) if part.isdigit() else part]
+    setup[last] = value
+
+
+@pytest.mark.parametrize(
+    ("changes", "field"),
+    [
+        ({"exits.stop.value": None}, "exits.stop.value"),
+        ({"exits.target.value": -1}, "exits.target.value"),
+        ({"limits.loss.rupees": 0}, "limits.loss.rupees"),
+        ({"quantity.capital": 1}, "quantity.capital"),
+        ({"times.skip_dates": "soon"}, "times.skip_dates"),
+        ({"entry.candle": "2m"}, "entry.candle"),
+        ({"entry.trigger": rule_with("rsi", length=0)}, "entry.trigger.values.length"),
+        ({"entry.trigger": rule_with("macd", fast=90)}, "entry.trigger.values.fast"),
+        ({"entry.trigger": rule_with("adx")}, "entry.trigger.rule"),
+        ({"entry.confirmations.0.values.factor": 0}, "entry.confirmations.0.values.factor"),
+        ({"entry.candle": "15m"}, "entry.confirmations.0.candle"),
+        ({"entry.trigger": rule_with("opening_range", minutes=7)}, "entry.trigger.values.minutes"),
+        ({"entry.needed": 4}, "entry.needed"),
+        ({"entry.stocks": "chosen"}, "entry.symbols"),
+        ({"entry.again": 2}, "limits.per_stock.count"),
+        ({"times.last_entry": "09:20"}, "times.last_entry"),
+        ({"times.last_entry": "15:20"}, "times.square_off"),
+        ({"exits.partial.parts.0.share_pct": 0}, "exits.partial.parts.0.share_pct"),
+        (
+            {
+                "exits.partial.parts": [
+                    {"at_pct": 2, "share_pct": 40},
+                    {"at_pct": 1, "share_pct": 40},
+                ]
+            },
+            "exits.partial.parts.1.at_pct",
+        ),
+        ({"exits.opposite": {"on": True, **rule_with("volume")}}, "exits.opposite.rule"),
+        ({"quantity.least_value": 900_000}, "quantity.least_value"),
+    ],
+)
+def test_a_refusal_names_the_setting_to_correct(changes, field):
+    setup = starting_setup()
+    for path, value in changes.items():
+        _put(setup, path, value)
+    with pytest.raises(SetupError) as refused:
+        parse_setup(setup)
+    assert refused.value.field == field
 
 
 @pytest.mark.parametrize("broken", [None, [], {}, {"entry": {}}, {"entry": 1, "exits": 1}])

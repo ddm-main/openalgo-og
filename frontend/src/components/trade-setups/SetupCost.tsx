@@ -6,12 +6,12 @@ import {
   type SetupKind,
   tradeSetupsApi,
 } from '@/api/trade-setups'
+import type { Problem } from '@/components/stock-trading/problems'
 import { Input } from '@/components/ui/input'
 import { INSET, MICRO, MISSING, RULE_LINE } from '@/lib/classes'
-import { wordsOf } from '@/lib/errorWords'
+import { fieldOf, wordsOf } from '@/lib/errorWords'
 import { cn } from '@/lib/utils'
 import { FIELD } from './SettingField'
-import { hasEmptyNumber } from './setupDraft'
 
 const rupees = new Intl.NumberFormat('en-IN', {
   style: 'currency',
@@ -56,8 +56,8 @@ function Figure({ label, value }: { label: string; value: string }) {
   )
 }
 
-/** What one trade of the strategy puts in, risks, makes and pays, as it is being changed. */
-export function SetupCostBand({ kind, config }: { kind: SetupKind; config: SetupConfig }) {
+/** Asks the server what one trade costs, which also checks the strategy as it is being changed. */
+export function useSetupCost(kind: SetupKind, config: SetupConfig, complete: boolean) {
   const option = kind === 'option'
   const [price, setPrice] = useState(option ? '100' : '500')
   const [lot, setLot] = useState('65')
@@ -67,7 +67,7 @@ export function SetupCostBand({ kind, config }: { kind: SetupKind; config: Setup
       [config, price, lot, option]
     )
   )
-  const ready = asked.price > 0 && asked.lot > 0 && !hasEmptyNumber(asked.config)
+  const ready = complete && asked.price > 0 && asked.lot > 0
   const { data, error } = useQuery({
     queryKey: ['trade-setups', 'cost', kind, asked],
     queryFn: () => tradeSetupsApi.cost(kind, asked.config, asked.price, asked.lot),
@@ -75,12 +75,32 @@ export function SetupCostBand({ kind, config }: { kind: SetupKind; config: Setup
     retry: false,
     placeholderData: (before) => before,
   })
-  const cost = ready && !error ? data : undefined
+  const field = ready ? fieldOf(error) : null
+  const problem: Problem | null =
+    error && field ? { field, words: wordsOf(error, 'Change this setting.') } : null
+  return {
+    option,
+    price,
+    setPrice,
+    lot,
+    setLot,
+    ready,
+    error,
+    problem,
+    cost: ready && !error ? data : undefined,
+  }
+}
+
+/** What one trade of the strategy puts in, risks, makes and pays, as it is being changed. */
+export function SetupCostBand({ trial }: { trial: ReturnType<typeof useSetupCost> }) {
+  const { option, price, setPrice, lot, setLot, ready, error, problem, cost } = trial
   const said = !ready
     ? 'Fill in every number to see what a trade costs.'
-    : error
-      ? wordsOf(error, 'The cost could not be worked out. Reload the page.')
-      : cost?.refused
+    : problem
+      ? 'Correct the marked setting to see what a trade costs.'
+      : error
+        ? wordsOf(error, 'The cost could not be worked out. Reload the page.')
+        : cost?.refused
   const show = (value: number | null | undefined) =>
     cost && !cost.refused && value !== null && value !== undefined ? rupees.format(value) : MISSING
   return (

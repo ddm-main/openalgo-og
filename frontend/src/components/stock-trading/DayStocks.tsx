@@ -6,6 +6,7 @@ import {
   type DayList,
   type DayStock,
   type ListKind,
+  STOCK_TRADING_KEY,
   type StockDay,
   type StockTradingState,
   stockTradingApi,
@@ -25,7 +26,9 @@ import { saveStocks } from './downloads'
 import { Money } from './FigureBand'
 import { LIST_WORDS } from './listWords'
 import { Problem, Section } from './Section'
+import { SortMenu } from './SortMenu'
 import { ByTheClose, type StockColumn, StockTable } from './StockTable'
+import { type StockSort, sortStocks } from './stockSort'
 import type { Counted } from './useDayTrades'
 
 function listDetail(kind: ListKind, list: DayList): string {
@@ -53,6 +56,7 @@ export function DayStocks({
 }) {
   const queryClient = useQueryClient()
   const [shown, setShown] = useState('all')
+  const [sort, setSort] = useState<StockSort | null>(null)
   const setRemoved = useMutation({
     mutationFn: (stock: DayStock) => stockTradingApi.setRemoved(kind, stock.id, !stock.removed),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: DAYS_KEY }),
@@ -72,6 +76,7 @@ export function DayStocks({
   if (kind === 'stock') {
     columns.push({
       title: 'Listed at',
+      sort: 'joined_at',
       of: (stock) => <span className="font-mono">{timeText(stock.joined_at)}</span>,
     })
   }
@@ -136,6 +141,13 @@ export function DayStocks({
               onValueChange={setShown}
             />
           ) : null}
+          {list.stocks.length > 1 ? (
+            <SortMenu
+              sort={sort}
+              without={kind === 'swing' ? 'joined_at' : 'trend'}
+              onChange={setSort}
+            />
+          ) : null}
           {list.stocks.length > 0 ? (
             <DownloadButton
               what="the stocks"
@@ -154,15 +166,82 @@ export function DayStocks({
       {list.problem ? <Problem>{list.problem}</Problem> : null}
       {stocks.length > 0 ? (
         <StockTable
-          stocks={stocks}
+          stocks={sortStocks(stocks, sort)}
+          sorting={{ sort, onSort: setSort }}
           label="Stocks"
           isMuted={(stock) => stock.removed}
           columns={columns}
         />
       ) : list.scanned_at ? (
-        <EmptyState icon={ListFilter} title="No stock passed your filters" />
+        <EmptyState
+          icon={ListFilter}
+          title="No stock passed your filters"
+          description="To see more stocks, open Configure and lower a number or turn a filter off."
+        />
       ) : null}
     </Section>
+  )
+}
+
+/** Today without a list: what the list is for, and the buttons that make it. */
+function NoListToday({
+  kind,
+  state,
+  onMake,
+}: {
+  kind: ListKind
+  state: StockTradingState
+  /** Null while a list cannot be made. */
+  onMake: (() => void) | null
+}) {
+  const queryClient = useQueryClient()
+  const words = LIST_WORDS[kind]
+  const daily = useMutation({
+    mutationFn: () => stockTradingApi.save(kind, state.config, true),
+    onSuccess: () => {
+      showToast.success(words.dailyOn)
+      return queryClient.invalidateQueries({ queryKey: STOCK_TRADING_KEY })
+    },
+    onError: (error) =>
+      showToast.error(wordsOf(error, 'The daily list could not be turned on. Try again.')),
+  })
+  if (!state.trading_day) {
+    return (
+      <EmptyState
+        icon={ListFilter}
+        title="The market is closed today"
+        description="Choose a past day in the calendar to see its stocks."
+      />
+    )
+  }
+  const when = kind === 'swing' ? 'at 8:00 am' : `at ${state.config.scan_time}`
+  return (
+    <EmptyState
+      icon={ListFilter}
+      title="No list yet today"
+      description={`${words.about} ${
+        state.enabled
+          ? `It is made by itself ${when} while OpenAlgo is running.`
+          : 'Make it now, or have it made every trading day.'
+      }`}
+      action={
+        <div className="flex flex-wrap justify-center gap-2">
+          <Button className={BAND_BUTTON} disabled={onMake === null} onClick={() => onMake?.()}>
+            {words.make}
+          </Button>
+          {state.enabled ? null : (
+            <Button
+              variant="outline"
+              className={BAND_BUTTON}
+              disabled={daily.isPending}
+              onClick={() => daily.mutate()}
+            >
+              Run every trading day
+            </Button>
+          )}
+        </div>
+      }
+    />
   )
 }
 
@@ -171,10 +250,12 @@ export function NoList({
   kind,
   state,
   day,
+  onMake,
 }: {
   kind: ListKind
   state: StockTradingState
   day: StockDay
+  onMake: (() => void) | null
 }) {
   const queryClient = useQueryClient()
   const words = LIST_WORDS[kind]
@@ -203,21 +284,7 @@ export function NoList({
     )
   }
   if (day.date === state.today) {
-    return (
-      <EmptyState
-        icon={ListFilter}
-        title="No list yet today"
-        description={
-          !state.trading_day
-            ? 'The market is closed today.'
-            : !state.enabled
-              ? words.off
-              : kind === 'swing'
-                ? 'The list is made at 8:00 am.'
-                : `The scan runs at ${state.config.scan_time}.`
-        }
-      />
-    )
+    return <NoListToday kind={kind} state={state} onMake={onMake} />
   }
   return (
     <>

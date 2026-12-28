@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SavedSetup, SetupConfig, SetupRecord, SetupVersion } from '@/api/trade-setups'
 import { renderWithQuery } from '@/test/queryRender'
+import { refusal } from '@/test/refusal'
 import { fireEvent, screen, userEvent, waitFor, within } from '@/test/test-utils'
 import Strategies from './Strategies'
 import { savedSetup, settings } from './setupFixture'
@@ -67,10 +68,78 @@ describe('Strategies', () => {
     await open()
     type('Start a trade when, Crossover: Fast length', '')
     await userEvent.click(screen.getByRole('button', { name: 'Save' }))
-    await waitFor(() =>
-      expect(toast.error).toHaveBeenCalledWith('Fill in every number before saving.')
-    )
+    expect(screen.getByRole('alert')).toHaveTextContent('Enter a number here.')
+    expect(screen.getByLabelText('Start a trade when, Crossover: Fast length')).toHaveFocus()
     expect(api.change).not.toHaveBeenCalled()
+  })
+
+  it('marks a number outside its limits as it is typed, and goes to it from another part', async () => {
+    await open()
+    await userEvent.click(screen.getByRole('tab', { name: 'Exit' }))
+    type('Stop loss: Distance', '400')
+    const field = screen.getByLabelText('Stop loss: Distance')
+    expect(field).toHaveAttribute('aria-invalid', 'true')
+    expect(screen.getByRole('alert')).toHaveTextContent('Enter a number from 0 to 100.')
+    await userEvent.click(screen.getByRole('tab', { name: /Quantity/ }))
+    expect(screen.getByRole('tab', { name: /^Exit ?, needs a change$/ })).toBeVisible()
+    expect(screen.getByText(/^Stop loss, Distance: Enter a number/)).toBeVisible()
+    await press('Show it')
+    expect(screen.getByLabelText('Stop loss: Distance')).toHaveFocus()
+    type('Stop loss: Distance', '4')
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Show it' })).toBeNull()
+  })
+
+  it('opens the part and the hidden line that hold the setting the server refused', async () => {
+    api.change.mockRejectedValueOnce(refusal('Skip past is too low.', 'entry.most_run_pct'))
+    await open()
+    await userEvent.click(screen.getByRole('tab', { name: 'Exit' }))
+    type('Stop loss: Distance', '4')
+    await press('Save')
+    const said = await screen.findByRole('alert')
+    expect(said).toHaveTextContent('Skip past is too low.')
+    expect(said.parentElement).toContainElement(screen.getByLabelText('Entry: Skip past'))
+    expect(screen.getByLabelText('Entry: Skip past')).toHaveFocus()
+    expect(toast.error).not.toHaveBeenCalled()
+    type('Entry: Skip past', '3')
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('marks what the server finds wrong while the strategy is being changed', async () => {
+    api.cost.mockRejectedValue(
+      refusal('The fast length must be shorter.', 'entry.trigger.values.fast')
+    )
+    await open()
+    type('Start a trade when, Crossover: Fast length', '60')
+    expect(await screen.findByRole('alert')).toHaveTextContent('The fast length must be shorter.')
+  })
+
+  it('cannot keep a wrong number in a setting that is turned off or no longer applies', async () => {
+    await open()
+    await userEvent.click(screen.getByRole('tab', { name: 'Exit' }))
+    fireEvent.change(screen.getByLabelText('Stop loss: Set by'), { target: { value: 'atr' } })
+    type('Stop loss: ATR length', '')
+    fireEvent.change(screen.getByLabelText('Stop loss: Set by'), { target: { value: 'percent' } })
+    await userEvent.click(screen.getByRole('switch', { name: 'Target' }))
+    type('Target: Gain', '900')
+    await userEvent.click(screen.getByRole('switch', { name: 'Target' }))
+    type('Stop loss: Distance', '4')
+    await press('Save')
+    await waitFor(() => expect(api.change).toHaveBeenCalled())
+    expect(api.change.mock.calls[0][2].exits).toMatchObject({
+      stop: { type: 'percent', value: 4, atr_length: 14 },
+      target: { on: false, gain: 2 },
+    })
+  })
+
+  it('keeps exits that are off behind one line', async () => {
+    await open()
+    await userEvent.click(screen.getByRole('tab', { name: 'Exit' }))
+    expect(screen.queryByRole('switch', { name: 'Opposite signal' })).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: /^More exits ?2, all off$/ }))
+    await userEvent.click(screen.getByRole('switch', { name: 'Opposite signal' }))
+    expect(screen.getByRole('combobox', { name: 'Opposite signal' })).toHaveValue('trend')
+    expect(screen.getByRole('button', { name: /^More exits ?1 on$/ })).toBeVisible()
   })
 
   it('starts a trade only on a rule that has a direction', async () => {
@@ -98,13 +167,13 @@ describe('Strategies', () => {
     expect(screen.queryByLabelText('Confirmation 2')).toBeNull()
   })
 
-  it('shows a setting only when it applies, and rests a rule that is off', async () => {
+  it('shows a setting only when it applies, and hides a rule that is off', async () => {
     await open()
     await userEvent.click(screen.getByRole('tab', { name: 'Exit' }))
     expect(screen.queryByLabelText('Stop loss: ATR length')).toBeNull()
     fireEvent.change(screen.getByLabelText('Stop loss: Set by'), { target: { value: 'atr' } })
     expect(screen.getByLabelText('Stop loss: ATR length')).toHaveValue(14)
-    expect(screen.getByLabelText('Target: Gain')).toBeDisabled()
+    expect(screen.queryByLabelText('Target: Gain')).toBeNull()
     await userEvent.click(screen.getByRole('switch', { name: 'Target' }))
     expect(screen.getByLabelText('Target: Gain')).toBeEnabled()
   })
@@ -164,6 +233,7 @@ describe('Strategies', () => {
   it('adds and removes a date to skip', async () => {
     await open()
     await userEvent.click(screen.getByRole('tab', { name: 'Times' }))
+    await press('More settings')
     expect(screen.getByRole('button', { name: 'Add date' })).toBeDisabled()
     for (const day of ['2027-04-08', '2027-02-01', '2027-02-01', '2027-03-01']) {
       type('Times: Do not trade on', day)

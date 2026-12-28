@@ -40,10 +40,24 @@ below that point to them have no file here.
   profit of each. A day on which no scan ran can be worked out from that day's
   real prices, for the last 60 trading days, with the filters you have saved
   now. A day without trades can be tested with your strategies from there.
+- **Sort the stock list** by name, side, price, day change, volume, market cap or
+  listed time, from Sort by or by clicking a column heading.
+- **A setting that is wrong is marked where it is**, with one line saying what
+  to change, in strategies and in filters. The part it is in gets a red dot, and
+  Show it goes to it. A number outside its limits is marked as you type.
+- **Configure is shorter**: each part shows its main settings and whatever you
+  have turned on, and the rest sits behind one line that says how many are on.
 - **The scan runs at 9:30** once you turn on Run every trading day; it is off
-  until then. It keeps checking until 14:30 and adds a stock as it qualifies.
+  until then. If you log in to your broker later than that, it starts within a
+  minute of the login. A scan that could not run is tried again after 2 minutes.
+  It keeps checking until 14:30 and adds a stock as it qualifies.
   Both times can be changed. A live scan needs your broker to be logged in.
+- **A Mac is kept awake on trading days** from 8:45 to 15:40 while the daily list
+  is on or a strategy is running. Closing the lid still puts it to sleep, and
+  then nothing runs.
 - **Try on the last trading day** shows what your filters would have found.
+- **Swing Stocks says what to do when it is empty**: make the list now, or have
+  it made every trading day.
 - **Swing Stocks is a list of its own**, with its own filters, such as how far a
   stock has moved over the days you choose. Once you turn on its daily list it is
   made at 8:00 each trading morning from the last closing prices. Swing strategies

@@ -1,10 +1,11 @@
-import type { FilterKey, FilterRule, ListKind } from '@/api/stock-trading'
+import type { FilterConfig, FilterKey, FilterRule, ListKind } from '@/api/stock-trading'
 import { Input } from '@/components/ui/input'
 import { Segmented } from '@/components/ui/segmented'
 import { Switch } from '@/components/ui/switch'
 import { INSET, MICRO, RULE_LINE } from '@/lib/classes'
 import { cn } from '@/lib/utils'
-import type { FilterDraft } from './filterDraft'
+import { Marked, More } from './FormParts'
+import { draftFrom, type FilterDraft } from './filterDraft'
 
 /**
  * Each number's words: what stands before the field, after it, and its full
@@ -57,74 +58,107 @@ const DIRECTIONS = [
 
 const FIELD = 'h-11 md:h-9 xl:h-8'
 
+/** One filter: its switch, and its numbers while it is on. */
+function FilterRow({
+  rule,
+  filter,
+  onChange,
+}: {
+  rule: FilterRule
+  filter: FilterDraft['filters'][FilterKey]
+  onChange: (change: Partial<FilterDraft['filters'][FilterKey]>) => void
+}) {
+  const { on, values } = filter
+  return (
+    <li
+      className={cn(
+        'flex min-h-11 flex-wrap items-center gap-x-4 gap-y-2 border-b py-2 last:border-b-0',
+        RULE_LINE,
+        INSET
+      )}
+    >
+      <label className="flex w-64 items-center gap-3 text-sm font-medium">
+        <Switch checked={on} onCheckedChange={(next) => onChange({ on: next })} />
+        {rule.label}
+      </label>
+      {on ? (
+        <div className="text-text-2 flex flex-wrap items-center gap-2 text-sm">
+          {Object.entries(WORDS[rule.id]).map(([name, words]) => (
+            <Marked
+              key={name}
+              field={`${rule.id}.${name}`}
+              className="flex flex-wrap items-center gap-2"
+            >
+              {words.before}
+              <Input
+                type="number"
+                inputMode="decimal"
+                aria-label={words.name}
+                className={cn(FIELD, 'w-24 font-mono')}
+                min={rule.fields[name].min}
+                max={rule.fields[name].max}
+                step={rule.fields[name].whole ? 1 : 'any'}
+                value={values[name]}
+                onChange={(event) =>
+                  onChange({ values: { ...values, [name]: event.target.value } })
+                }
+              />
+              {words.after}
+            </Marked>
+          ))}
+        </div>
+      ) : null}
+    </li>
+  )
+}
+
 export function FilterForm({
   kind,
   rules,
+  saved,
   draft,
   onChange,
 }: {
   kind: ListKind
   rules: FilterRule[]
+  /** As last saved, so a filter stays where it is while it is turned on and off. */
+  saved: FilterConfig
   draft: FilterDraft
   onChange: (draft: FilterDraft) => void
 }) {
-  const setFilter = (key: FilterKey, change: Partial<FilterDraft['filters'][FilterKey]>) =>
-    onChange({
-      ...draft,
-      filters: { ...draft.filters, [key]: { ...draft.filters[key], ...change } },
-    })
+  const setFilter = (key: FilterKey, change: Partial<FilterDraft['filters'][FilterKey]>) => {
+    const next = { ...draft.filters[key], ...change }
+    // Its numbers are out of sight while it is off, so a wrong one must not wait there.
+    if (change.on === false) next.values = draftFrom(saved).filters[key].values
+    onChange({ ...draft, filters: { ...draft.filters, [key]: next } })
+  }
+  const rowOf = (rule: FilterRule) => (
+    <FilterRow
+      key={rule.id}
+      rule={rule}
+      filter={draft.filters[rule.id]}
+      onChange={(change) => setFilter(rule.id, change)}
+    />
+  )
+  const off = rules.filter(({ id }) => !saved.filters[id].on)
+  const turnedOn = off.filter(({ id }) => draft.filters[id].on).length
 
   return (
     <div>
-      <ul>
-        {rules.map((rule) => {
-          const { on, values } = draft.filters[rule.id]
-          return (
-            <li
-              key={rule.id}
-              className={cn(
-                'flex min-h-11 flex-wrap items-center gap-x-4 gap-y-2 border-b py-2',
-                RULE_LINE,
-                INSET
-              )}
-            >
-              <label className="flex w-64 items-center gap-3 text-sm font-medium">
-                <Switch checked={on} onCheckedChange={(next) => setFilter(rule.id, { on: next })} />
-                {rule.label}
-              </label>
-              <div className="text-text-2 flex flex-wrap items-center gap-2 text-sm">
-                {Object.entries(WORDS[rule.id]).map(([name, words]) => {
-                  const limits = rule.fields[name]
-                  return (
-                    <span key={name} className="flex items-center gap-2">
-                      {words.before}
-                      <Input
-                        type="number"
-                        inputMode="decimal"
-                        aria-label={words.name}
-                        className={cn(FIELD, 'w-24 font-mono')}
-                        min={limits.min}
-                        max={limits.max}
-                        step={limits.whole ? 1 : 'any'}
-                        disabled={!on}
-                        value={values[name]}
-                        onChange={(event) =>
-                          setFilter(rule.id, {
-                            values: { ...values, [name]: event.target.value },
-                          })
-                        }
-                      />
-                      {words.after}
-                    </span>
-                  )
-                })}
-              </div>
-            </li>
-          )
-        })}
-      </ul>
+      <ul>{rules.filter((rule) => !off.includes(rule)).map(rowOf)}</ul>
+      {off.length > 0 ? (
+        <More
+          title="More filters"
+          note={turnedOn > 0 ? `${turnedOn} on` : `${off.length}, all off`}
+          places={off.map(({ id }) => id)}
+        >
+          <ul>{off.map(rowOf)}</ul>
+        </More>
+      ) : null}
       {kind === 'stock' ? (
-        <div className={cn('flex flex-wrap items-end gap-x-6 gap-y-3 py-3', INSET)}>
+        <div
+          className={cn('flex flex-wrap items-end gap-x-6 gap-y-3 border-t py-3', RULE_LINE, INSET)}
+        >
           <div className="flex flex-col gap-1">
             <span className={MICRO}>List stocks to</span>
             <Segmented
@@ -136,35 +170,41 @@ export function FilterForm({
               }
             />
           </div>
-          <label className="flex flex-col gap-1">
-            <span className={MICRO}>Scan at</span>
-            <Input
-              type="time"
-              className={cn(FIELD, 'w-32')}
-              value={draft.scan_time}
-              onChange={(event) => onChange({ ...draft, scan_time: event.target.value })}
-            />
-          </label>
-          <label className="flex flex-col gap-1">
-            <span className={MICRO}>Check again every (minutes)</span>
-            <Input
-              type="number"
-              min={5}
-              max={120}
-              className={cn(FIELD, 'w-32 font-mono')}
-              value={draft.recheck_minutes}
-              onChange={(event) => onChange({ ...draft, recheck_minutes: event.target.value })}
-            />
-          </label>
-          <label className="flex flex-col gap-1">
-            <span className={MICRO}>Stop adding stocks at</span>
-            <Input
-              type="time"
-              className={cn(FIELD, 'w-32')}
-              value={draft.last_entry_time}
-              onChange={(event) => onChange({ ...draft, last_entry_time: event.target.value })}
-            />
-          </label>
+          <Marked field="scan_time" className="flex flex-col gap-1">
+            <label className="flex flex-col gap-1">
+              <span className={MICRO}>Scan at</span>
+              <Input
+                type="time"
+                className={cn(FIELD, 'w-32')}
+                value={draft.scan_time}
+                onChange={(event) => onChange({ ...draft, scan_time: event.target.value })}
+              />
+            </label>
+          </Marked>
+          <Marked field="recheck_minutes" className="flex flex-col gap-1">
+            <label className="flex flex-col gap-1">
+              <span className={MICRO}>Check again every (minutes)</span>
+              <Input
+                type="number"
+                min={5}
+                max={120}
+                className={cn(FIELD, 'w-32 font-mono')}
+                value={draft.recheck_minutes}
+                onChange={(event) => onChange({ ...draft, recheck_minutes: event.target.value })}
+              />
+            </label>
+          </Marked>
+          <Marked field="last_entry_time" className="flex flex-col gap-1">
+            <label className="flex flex-col gap-1">
+              <span className={MICRO}>Stop adding stocks at</span>
+              <Input
+                type="time"
+                className={cn(FIELD, 'w-32')}
+                value={draft.last_entry_time}
+                onChange={(event) => onChange({ ...draft, last_entry_time: event.target.value })}
+              />
+            </label>
+          </Marked>
         </div>
       ) : null}
     </div>

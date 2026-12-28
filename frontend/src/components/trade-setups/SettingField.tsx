@@ -2,11 +2,14 @@ import { X } from 'lucide-react'
 import { useState } from 'react'
 import type { Setting, SettingValue, Values } from '@/api/trade-setups'
 import { fullDayText } from '@/components/stock-trading/dates'
+import { Marked } from '@/components/stock-trading/FormParts'
+import { useProblemAt } from '@/components/stock-trading/problems'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { NativeSelect } from '@/components/ui/native-select'
 import { Switch } from '@/components/ui/switch'
 import { cn } from '@/lib/utils'
+import { applies, withChange } from './setupDraft'
 
 export const FIELD = 'h-11 md:h-9 xl:h-8'
 
@@ -18,12 +21,14 @@ function NumberInput({
   setting,
   value,
   name,
+  wrong,
   disabled,
   onChange,
 }: {
   setting: Setting
   value: SettingValue
   name: string
+  wrong: boolean
   disabled: boolean
   onChange: (value: number | null) => void
 }) {
@@ -36,7 +41,7 @@ function NumberInput({
       type="number"
       inputMode="decimal"
       aria-label={name}
-      aria-invalid={value === null && !disabled}
+      aria-invalid={wrong}
       className={cn(FIELD, 'w-28 font-mono')}
       min={setting.min}
       max={setting.max}
@@ -105,35 +110,47 @@ function DatesInput({
   )
 }
 
-/** One setting with its label. `of` names what it belongs to, for a screen reader. */
+/**
+ * One setting with its label. `of` names what it belongs to, for a screen reader,
+ * and `place` is where it is in the strategy, such as `exits.stop.value`.
+ */
 export function SettingField({
   setting,
   value,
   of,
+  place,
   disabled = false,
   onChange,
 }: {
   setting: Setting
   value: SettingValue
   of: string
+  place: string
   disabled?: boolean
   onChange: (value: SettingValue) => void
 }) {
   const name = `${of}: ${setting.label}`
+  const wrong = useProblemAt(place) !== null
   if (setting.kind === 'switch') {
     return (
-      <label className="flex min-h-11 items-center gap-2 text-sm md:min-h-9 xl:min-h-8">
-        <Switch checked={value === true} disabled={disabled} onCheckedChange={onChange} />
-        {setting.label}
-      </label>
+      <Marked field={place} className="flex flex-wrap items-center gap-2">
+        <label className="flex min-h-11 items-center gap-2 text-sm md:min-h-9 xl:min-h-8">
+          <Switch checked={value === true} disabled={disabled} onCheckedChange={onChange} />
+          {setting.label}
+        </label>
+      </Marked>
     )
   }
   return (
-    <span className="text-text-2 flex max-w-full min-w-0 flex-wrap items-center gap-2 text-sm">
+    <Marked
+      field={place}
+      className="text-text-2 flex max-w-full min-w-0 flex-wrap items-center gap-2 text-sm"
+    >
       {setting.label}
       {setting.kind === 'choice' ? (
         <NativeSelect
           aria-label={name}
+          aria-invalid={wrong}
           className={cn(FIELD, 'w-auto max-w-full')}
           disabled={disabled}
           value={String(value)}
@@ -149,6 +166,7 @@ export function SettingField({
         <Input
           type="time"
           aria-label={name}
+          aria-invalid={wrong}
           className={cn(FIELD, 'w-32')}
           disabled={disabled}
           value={String(value)}
@@ -159,6 +177,7 @@ export function SettingField({
       ) : setting.kind === 'symbols' ? (
         <Input
           aria-label={name}
+          aria-invalid={wrong}
           placeholder="RELIANCE, SBIN"
           className={cn(FIELD, 'w-80 max-w-full')}
           disabled={disabled}
@@ -170,39 +189,50 @@ export function SettingField({
           setting={setting}
           value={value}
           name={name}
+          wrong={wrong}
           disabled={disabled}
           onChange={onChange}
         />
       )}
       {setting.unit}
-    </span>
+    </Marked>
   )
 }
+
+/** The settings of a group that can be changed now: they apply, and there is more than one choice. */
+const canChange = (setting: Setting, values: Values): boolean =>
+  applies(setting, values) && (setting.kind !== 'choice' || setting.choices.length > 1)
 
 /** A group's settings in order, without those that do not apply to what is chosen. */
 export function SettingFields({
   fields,
+  all = fields,
   values,
   of,
+  place,
   disabled,
   onChange,
 }: {
   fields: Setting[]
+  /** Every setting of the group, when only some of them are shown here. */
+  all?: Setting[]
   values: Values
   of: string
+  place: string
   disabled?: boolean
   onChange: (values: Values) => void
 }) {
   return fields
-    .filter(({ when }) => when === null || when.values.includes(values[when.field]))
+    .filter((setting) => canChange(setting, values))
     .map((setting) => (
       <SettingField
         key={setting.id}
         setting={setting}
         value={values[setting.id]}
         of={of}
+        place={`${place}.${setting.id}`}
         disabled={disabled}
-        onChange={(value) => onChange({ ...values, [setting.id]: value })}
+        onChange={(value) => onChange(withChange(all, values, setting.id, value))}
       />
     ))
 }

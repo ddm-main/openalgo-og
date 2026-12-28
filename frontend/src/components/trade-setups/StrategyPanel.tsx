@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
+import { flushSync } from 'react-dom'
 import {
   RECORDS_KEY,
   type SavedSetup,
@@ -9,6 +10,8 @@ import {
   tradeSetupsApi,
 } from '@/api/trade-setups'
 import { BAND_BUTTON } from '@/components/books-a/bookStyles'
+import { Marked, ProblemLine } from '@/components/stock-trading/FormParts'
+import { goToField, type Problem, Problems } from '@/components/stock-trading/problems'
 import { SidePanel } from '@/components/stock-trading/SidePanel'
 import {
   AlertDialog,
@@ -24,14 +27,14 @@ import {
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { INSET, MICRO } from '@/lib/classes'
-import { wordsOf } from '@/lib/errorWords'
+import { fieldOf, wordsOf } from '@/lib/errorWords'
 import { cn } from '@/lib/utils'
 import { showToast } from '@/utils/toast'
 import { FIELD } from './SettingField'
-import { SetupCostBand } from './SetupCost'
+import { SetupCostBand, useSetupCost } from './SetupCost'
 import { SetupForm } from './SetupForm'
 import { StrategyHistory } from './StrategyHistory'
-import { copyName, hasEmptyNumber, isChanged, NAME_LENGTH, type StrategyDraft } from './setupDraft'
+import { copyName, isChanged, NAME_LENGTH, type StrategyDraft, wrongNumbers } from './setupDraft'
 
 /** Every setting of one strategy. The page holds the draft, so closing the panel keeps it. */
 export function StrategyPanel({
@@ -55,16 +58,44 @@ export function StrategyPanel({
   const queryClient = useQueryClient()
   const [showHistory, setShowHistory] = useState(false)
   const { name, config } = draft
+  const [part, setPart] = useState('entry')
+  /** What the last save was refused for. It stands until something is changed. */
+  const [refused, setRefused] = useState<Problem | null>(null)
   const unsaved = isChanged(setup, draft)
+  const numbers = wrongNumbers(config, settings)
+  const trial = useSetupCost(kind, config, numbers.length === 0)
+  const other = trial.problem ?? refused
+  const problems = numbers.length > 0 ? numbers : other ? [other] : []
+
+  const change = (next: StrategyDraft) => {
+    setRefused(null)
+    onDraft(next)
+  }
+  /** Open the part a setting is in, then bring the setting into view. */
+  const show = (field: string) => {
+    flushSync(() => {
+      setShowHistory(false)
+      if (field !== 'name') setPart(field.split('.')[0])
+    })
+    goToField(field)
+  }
+  /** Whether every number can be sent; if not, goes to the first wrong one. The server checks the rest. */
+  const isReady = (): boolean => {
+    const [first] = numbers
+    if (first?.field) show(first.field)
+    return numbers.length === 0
+  }
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: SETUPS_KEY })
-  const failed = (fallback: string) => (error: unknown) => showToast.error(wordsOf(error, fallback))
+  const failed = (fallback: string) => (error: unknown) => {
+    const field = fieldOf(error)
+    if (!field) return showToast.error(wordsOf(error, fallback))
+    setRefused({ field, words: wordsOf(error, fallback) })
+    show(field)
+  }
 
   const save = useMutation({
-    mutationFn: async () => {
-      if (hasEmptyNumber(config)) throw new Error('Fill in every number before saving.')
-      await tradeSetupsApi.change(setup.id, name, config)
-    },
+    mutationFn: () => tradeSetupsApi.change(setup.id, name, config),
     onSuccess: async () => {
       showToast.success('Strategy saved.')
       await refresh()
@@ -74,17 +105,15 @@ export function StrategyPanel({
     onError: failed('The strategy could not be saved. Try again.'),
   })
   const copy = useMutation({
-    mutationFn: async () => {
-      if (hasEmptyNumber(config)) throw new Error('Fill in every number before copying.')
-      return tradeSetupsApi.add(
+    mutationFn: () =>
+      tradeSetupsApi.add(
         kind,
         copyName(
           setup.name,
           setups.map((other) => other.name)
         ),
         config
-      )
-    },
+      ),
     onSuccess: async (id) => {
       await refresh()
       onChosen(id)
@@ -114,6 +143,7 @@ export function StrategyPanel({
       }
       footer={
         <>
+          <ProblemLine problems={problems} onShow={show} />
           <AlertDialog>
             <AlertDialogTrigger asChild>
               <Button
@@ -148,11 +178,15 @@ export function StrategyPanel({
             variant="outline"
             className={BAND_BUTTON}
             disabled={busy}
-            onClick={() => copy.mutate()}
+            onClick={() => isReady() && copy.mutate()}
           >
             Save as a copy
           </Button>
-          <Button className={BAND_BUTTON} disabled={!unsaved || busy} onClick={() => save.mutate()}>
+          <Button
+            className={BAND_BUTTON}
+            disabled={!unsaved || busy}
+            onClick={() => isReady() && save.mutate()}
+          >
             Save
           </Button>
         </>
@@ -164,29 +198,37 @@ export function StrategyPanel({
           setupId={setup.id}
           settings={settings}
           onUse={(next) => {
-            onDraft({ name, config: next })
+            change({ name, config: next })
             setShowHistory(false)
             showToast.success('That version is back in the form. Press Save to use it.')
           }}
         />
       ) : (
-        <>
-          <label className={cn('flex flex-col items-start gap-1 py-3', INSET)}>
-            <span className={MICRO}>Name</span>
-            <Input
-              className={cn(FIELD, 'w-80 max-w-full')}
-              maxLength={NAME_LENGTH}
-              value={name}
-              onChange={(event) => onDraft({ name: event.target.value, config })}
-            />
-          </label>
+        <Problems.Provider value={problems}>
+          <div className={cn('py-3', INSET)}>
+            <Marked field="name" className="flex flex-col items-start gap-1">
+              <label className="flex w-full flex-col items-start gap-1">
+                <span className={MICRO}>Name</span>
+                <Input
+                  className={cn(FIELD, 'w-80 max-w-full')}
+                  aria-invalid={problems.some((problem) => problem.field === 'name')}
+                  maxLength={NAME_LENGTH}
+                  value={name}
+                  onChange={(event) => change({ name: event.target.value, config })}
+                />
+              </label>
+            </Marked>
+          </div>
           <SetupForm
             settings={settings}
+            saved={setup.config}
             config={config}
-            onChange={(next) => onDraft({ name, config: next })}
+            part={part}
+            onPart={setPart}
+            onChange={(next) => change({ name, config: next })}
           />
-          <SetupCostBand kind={kind} config={config} />
-        </>
+          <SetupCostBand trial={trial} />
+        </Problems.Provider>
       )}
     </SidePanel>
   )

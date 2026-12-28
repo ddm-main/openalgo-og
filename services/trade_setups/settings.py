@@ -7,7 +7,8 @@ from __future__ import annotations
 
 import math
 import re
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
+from contextlib import contextmanager
 from datetime import date
 from typing import Any
 
@@ -28,7 +29,27 @@ from services.trade_setups.fields import (
 
 
 class SetupError(ValueError):
-    """A setting the trader has to correct; the message is written for them."""
+    """A setting the trader has to correct; the message is written for them.
+
+    Args:
+        message: What is wrong and what to do.
+        field: Where the setting is in the setup, such as ``exits.stop.value``, so the
+            page can show the message beside it. None when no one setting is at fault.
+    """
+
+    def __init__(self, message: str, field: str | None = None) -> None:
+        super().__init__(message)
+        self.field = field
+
+
+@contextmanager
+def _within(part: str) -> Iterator[None]:
+    """Put ``part`` in front of the place named by a refusal raised inside the block."""
+    try:
+        yield
+    except SetupError as error:
+        error.field = part if error.field is None else f"{part}.{error.field}"
+        raise
 
 
 _HHMM = re.compile(r"\A([01]\d|2[0-3]):([0-5]\d)\Z")
@@ -122,27 +143,32 @@ def _check_time(value: Any, label: str) -> str:
 def _values(raw: Any, fields: Mapping[str, Setting], title: str) -> dict[str, Any]:
     if not isinstance(raw, dict) or set(raw) != set(fields):
         raise SetupError(f"The {title} settings are incomplete. Reload the page.")
-    return {
-        name: _check(raw[name], f"{title}: {setting.label}", setting)
-        for name, setting in fields.items()
-    }
+    checked = {}
+    for name, setting in fields.items():
+        with _within(name):
+            checked[name] = _check(raw[name], f"{title}: {setting.label}", setting)
+    return checked
 
 
 def _groups(raw: Any, groups: Mapping[str, Group], title: str) -> dict[str, dict[str, Any]]:
     if not isinstance(raw, dict) or set(raw) != set(groups):
         raise SetupError(f"The {title} settings are incomplete. Reload the page.")
-    return {key: _values(raw[key], group.fields, group.label) for key, group in groups.items()}
+    checked = {}
+    for key, group in groups.items():
+        with _within(key):
+            checked[key] = _values(raw[key], group.fields, group.label)
+    return checked
 
 
 def _refuse_crossed(key: str, values: Values) -> None:
     """The pairs of values that only make sense one way round."""
     label = RULES[key].label
     if "fast" in values and values["fast"] >= values["slow"]:
-        raise SetupError(f"{label}: the fast length must be shorter than the slow length.")
+        raise SetupError(f"{label}: the fast length must be shorter than the slow length.", "fast")
     if key in ("rsi", "cci") and values["buy"] < values["sell"]:
-        raise SetupError(f"{label}: the buy level must not be below the sell level.")
+        raise SetupError(f"{label}: the buy level must not be below the sell level.", "buy")
     if key == "sar" and values["step"] > values["maximum"]:
-        raise SetupError(f"{label}: the step must not be above the maximum.")
+        raise SetupError(f"{label}: the step must not be above the maximum.", "step")
 
 
 def _rule(raw: Any, role: str) -> dict[str, Any]:
@@ -150,9 +176,10 @@ def _rule(raw: Any, role: str) -> dict[str, Any]:
         raise SetupError(f"The {role} is incomplete. Reload the page.")
     key = raw["rule"]
     if not isinstance(key, str) or key not in RULES:
-        raise SetupError(f"Choose a rule for the {role}.")
-    values = _values(raw["values"], RULES[key].fields, RULES[key].label)
-    _refuse_crossed(key, values)
+        raise SetupError(f"Choose a rule for the {role}.", "rule")
+    with _within("values"):
+        values = _values(raw["values"], RULES[key].fields, RULES[key].label)
+        _refuse_crossed(key, values)
     return {"rule": key, "values": values}
 
 
@@ -162,10 +189,17 @@ def _confirmations(raw: Any, candle: str, form: Form) -> list[dict[str, Any]]:
     if len(raw) > MOST_CONFIRMATIONS:
         raise SetupError(f"Use at most {MOST_CONFIRMATIONS} confirmations.")
     checked = []
-    for item in raw:
-        if not isinstance(item, dict) or set(item) != {"rule", "values", "candle"}:
-            raise SetupError("A confirmation is incomplete. Reload the page.")
-        rule = _rule({"rule": item["rule"], "values": item["values"]}, "confirmation")
+    for index, item in enumerate(raw):
+        with _within(str(index)):
+            checked.append(_confirmation(item, candle, form))
+    return checked
+
+
+def _confirmation(item: Any, candle: str, form: Form) -> dict[str, Any]:
+    if not isinstance(item, dict) or set(item) != {"rule", "values", "candle"}:
+        raise SetupError("A confirmation is incomplete. Reload the page.")
+    rule = _rule({"rule": item["rule"], "values": item["values"]}, "confirmation")
+    with _within("candle"):
         size = _check(item["candle"], "Confirmation candle size", form.entry["candle"])
         if CANDLE_MINUTES[size] < CANDLE_MINUTES[candle] or (
             CANDLE_MINUTES[size] % CANDLE_MINUTES[candle]
@@ -174,8 +208,7 @@ def _confirmations(raw: Any, candle: str, form: Form) -> list[dict[str, Any]]:
                 "A confirmation's candle size must be the same as the trigger's or a multiple "
                 "of it, such as 15 minutes with 5."
             )
-        checked.append({**rule, "candle": size})
-    return checked
+    return {**rule, "candle": size}
 
 
 def _opposite(raw: Any) -> dict[str, Any]:
@@ -186,7 +219,8 @@ def _opposite(raw: Any) -> dict[str, Any]:
     rule = _rule({"rule": raw["rule"], "values": raw["values"]}, "opposite signal exit")
     if not RULES[rule["rule"]].trigger:
         raise SetupError(
-            f"{RULES[rule['rule']].label} has no direction, so it cannot be the opposite signal."
+            f"{RULES[rule['rule']].label} has no direction, so it cannot be the opposite signal.",
+            "rule",
         )
     return {"on": raw["on"], **rule}
 
@@ -199,60 +233,83 @@ def _partial(raw: Any) -> dict[str, Any]:
     parts = raw["parts"]
     if not isinstance(parts, list) or not 1 <= len(parts) <= MOST_PARTIAL_EXITS:
         raise SetupError(f"Partial exit takes 1 to {MOST_PARTIAL_EXITS} parts.")
-    checked = [_values(part, PARTIAL_FIELDS, "Partial exit") for part in parts]
-    gains = [part["at_pct"] for part in checked]
-    if gains != sorted(set(gains)):
-        raise SetupError("Partial exit: each part needs a larger gain than the one before.")
+    checked: list[dict[str, Any]] = []
+    for index, part in enumerate(parts):
+        with _within(f"parts.{index}"):
+            checked.append(_values(part, PARTIAL_FIELDS, "Partial exit"))
+            if index and checked[index]["at_pct"] <= checked[index - 1]["at_pct"]:
+                raise SetupError(
+                    "Partial exit: each part needs a larger gain than the one before.", "at_pct"
+                )
     if sum(part["share_pct"] for part in checked) > 99:
-        raise SetupError("Partial exit: the parts must add up to less than 100%.")
+        raise SetupError(
+            "Partial exit: the parts must add up to less than 100%.",
+            f"parts.{len(checked) - 1}.share_pct",
+        )
     return {"on": raw["on"], "parts": checked, "stop_to_entry": raw["stop_to_entry"]}
 
 
 def _check_opening_range(entry: Mapping[str, Any], opposite: Mapping[str, Any]) -> None:
     """An opening range must be made of whole candles, or its high would be guessed."""
     used = [
-        (entry["trigger"], entry["candle"]),
-        *((rule, rule["candle"]) for rule in entry["confirmations"]),
-        (opposite, entry["candle"]),
+        ("entry.trigger", entry["trigger"], entry["candle"]),
+        *(
+            (f"entry.confirmations.{index}", rule, rule["candle"])
+            for index, rule in enumerate(entry["confirmations"])
+        ),
+        ("exits.opposite", opposite, entry["candle"]),
     ]
-    for rule, candle in used:
+    for place, rule, candle in used:
         if rule["rule"] == "opening_range" and (rule["values"]["minutes"] % CANDLE_MINUTES[candle]):
             raise SetupError(
                 "Opening range breakout: the first minutes must be a multiple of the candle "
-                "size, such as 15 minutes with 5-minute candles."
+                "size, such as 15 minutes with 5-minute candles.",
+                f"{place}.values.minutes",
             )
 
 
 def _check_times(times: Values, keep: Values) -> None:
-    if not times["first_entry"] < times["last_entry"] < times["square_off"]:
+    if times["first_entry"] >= times["last_entry"]:
+        raise SetupError("The last entry must be after the first entry.", "times.last_entry")
+    if times["last_entry"] >= times["square_off"]:
         raise SetupError(
-            "The times must run in order: first entry, last entry, then closing every trade."
+            "Every trade must be closed after the last entry, so choose a later time.",
+            "times.square_off",
         )
     if keep["on"] and not times["first_entry"] < keep["at"] < times["square_off"]:
         raise SetupError(
             "Keep a winning trade for swing: decide after the first entry and before every trade "
-            "is closed."
+            "is closed.",
+            "exits.keep.at",
         )
     if times["pause"] and times["pause_from"] >= times["pause_to"]:
-        raise SetupError("The pause must end after it starts.")
+        raise SetupError("The pause must end after it starts.", "times.pause_to")
     if not any(times[day] for day in ("mon", "tue", "wed", "thu", "fri")):
-        raise SetupError("Choose at least one day to trade on.")
+        raise SetupError("Choose at least one day to trade on.", "times.mon")
 
 
 def _check_exits(setup: Mapping[str, Any]) -> None:
     exits = setup["exits"]
     if exits["stop"]["type"] == "percent" and exits["stop"]["value"] >= 100:
-        raise SetupError("Stop loss: the percent must be below 100.")
+        raise SetupError("Stop loss: the percent must be below 100.", "exits.stop.value")
     entry = setup["entry"]
     if exits["stop"]["type"] == "range" and entry["trigger"]["rule"] != "opening_range":
-        raise SetupError("A stop at the opening range needs Opening range breakout as the trigger.")
+        raise SetupError(
+            "A stop at the opening range needs Opening range breakout as the trigger.",
+            "exits.stop.type",
+        )
     if entry["needed"] > len(entry["confirmations"]):
-        raise SetupError("More confirmations are needed than you have added.")
+        raise SetupError("More confirmations are needed than you have added.", "entry.needed")
     if entry.get("stocks") == "chosen" and not split_symbols(entry["symbols"]):
-        raise SetupError("Name at least one stock, or use the day's list from your filters.")
+        raise SetupError(
+            "Name at least one stock, or use the day's list from your filters.", "entry.symbols"
+        )
     lock = setup["limits"].get("lock", {"on": False})
     if lock["on"] and lock["keep"] >= lock["reach"]:
-        raise SetupError("Lock a profit: the amount to keep must be below the amount to reach.")
+        raise SetupError(
+            "Lock a profit: the amount to keep must be below the amount to reach.",
+            "limits.lock.keep",
+        )
 
 
 def most_in_one(quantity: Values) -> float:
@@ -276,19 +333,24 @@ def _check_way_in(setup: Mapping[str, Any]) -> None:
     entry, per_stock = setup["entry"], setup["limits"]["per_stock"]
     if entry.get("when") == "cross" and entry["trigger"]["rule"] not in LEVEL_RULES:
         names = ", ".join(rule.label for key, rule in RULES.items() if key in LEVEL_RULES)
-        raise SetupError(f"Entering as soon as the price crosses works with these: {names}.")
+        raise SetupError(
+            f"Entering as soon as the price crosses works with these: {names}.", "entry.when"
+        )
     again = entry.get("again", 0)
     if again and per_stock["on"] and per_stock["count"] <= again:
         raise SetupError(
             f"To enter again {again} times after a stop loss, allow at least {again + 1} trades in "
-            "the same stock under Daily limits."
+            "the same stock under Daily limits.",
+            "limits.per_stock.count",
         )
 
 
 def _check_quantity(quantity: Values) -> None:
     if quantity.get("least_value", 0) > most_in_one(quantity):
         raise SetupError(
-            "The smallest trade is larger than the most money in one stock, so no trade could open."
+            "The smallest trade is larger than the most money in one stock, so no trade could "
+            "open.",
+            "quantity.least_value",
         )
 
 
@@ -296,41 +358,53 @@ def parse_name(raw: Any) -> str:
     """The name a setup is saved under."""
     name = raw.strip() if isinstance(raw, str) else ""
     if not name:
-        raise SetupError("Give the strategy a name.")
+        raise SetupError("Give the strategy a name.", "name")
     if len(name) > _NAME_LENGTH or not name.isprintable():
-        raise SetupError(f"Keep the name to {_NAME_LENGTH} characters on one line.")
+        raise SetupError(f"Keep the name to {_NAME_LENGTH} characters on one line.", "name")
     return name
 
 
 def _check_option(option: Values, setup: Mapping[str, Any]) -> None:
     least, most = option["premium_min"], option["premium_max"]
     if most and least > most:
-        raise SetupError("The lowest option price must not be above the highest.")
+        raise SetupError(
+            "The lowest option price must not be above the highest.", "option.premium_min"
+        )
     if option["flip"] and not setup["exits"]["opposite"]["on"]:
-        raise SetupError("To open a trade the other way, turn on Opposite signal under Exit.")
+        raise SetupError(
+            "To open a trade the other way, turn on Opposite signal under Exit.", "option.flip"
+        )
     quantity = setup["quantity"]
     by_risk = quantity["method"] in ("risk", "risk_pct")
     if by_risk and option["judge_by"] == "index":
         raise SetupError(
             "Quantity from risk needs the stop loss measured on the option price, because an "
-            "index level does not say what the option loses."
+            "index level does not say what the option loses.",
+            "option.judge_by",
         )
     if quantity["most_charges_pct"] and option["judge_by"] == "index":
         raise SetupError(
             "Skipping a trade for its charges needs the target measured on the option price, "
-            "because an index level does not say what the option makes."
+            "because an index level does not say what the option makes.",
+            "option.judge_by",
         )
     if setup["exits"]["partial"]["on"] and not by_risk and quantity["lots"] < 2:  # noqa: PLR2004 - half of one lot cannot be sold
-        raise SetupError("Partial exit needs at least 2 lots.")
+        raise SetupError("Partial exit needs at least 2 lots.", "quantity.lots")
 
 
 def _refuse_rules(setup: Mapping[str, Any], form: Form) -> None:
     entry = setup["entry"]
-    for used in (entry["trigger"], *entry["confirmations"], setup["exits"]["opposite"]):
+    places = {
+        "entry.trigger": entry["trigger"],
+        **{f"entry.confirmations.{at}": rule for at, rule in enumerate(entry["confirmations"])},
+        "exits.opposite": setup["exits"]["opposite"],
+    }
+    for place, used in places.items():
         if used["rule"] in form.without_rules:
             raise SetupError(
                 f"{RULES[used['rule']].label} needs candles within the day, so a swing strategy "
-                "cannot use it."
+                "cannot use it.",
+                f"{place}.rule",
             )
 
 
@@ -350,28 +424,33 @@ def parse_setup(raw: Any, kind: str = "stock") -> dict[str, Any]:
     if not all(isinstance(part, dict) for part in (entry_raw, exits_raw, limits_raw)):
         raise SetupError("The strategy is incomplete. Reload the page.")
     entry_rest = {k: v for k, v in entry_raw.items() if k not in ("trigger", "confirmations")}
-    entry = _values(entry_rest, form.entry, "Entry")
-    trigger = _rule(entry_raw.get("trigger"), "trigger")
-    if not RULES[trigger["rule"]].trigger:
-        raise SetupError(
-            f"{RULES[trigger['rule']].label} has no direction, so it can only confirm a trade."
-        )
     exits_rest = {k: v for k, v in exits_raw.items() if k not in ("opposite", "partial")}
-    setup = {
-        "entry": {
-            **entry,
-            "trigger": trigger,
-            "confirmations": _confirmations(entry_raw.get("confirmations"), entry["candle"], form),
-        },
-        "exits": {
-            **_groups(exits_rest, form.exits, "exit"),
-            "opposite": _opposite(exits_raw.get("opposite")),
-            "partial": _partial(exits_raw.get("partial")),
-        },
-        "limits": _groups(limits_raw, form.limits, "daily limit"),
-        "quantity": _values(raw["quantity"], form.quantity, "Quantity"),
-        "times": _values(raw["times"], form.times, "Times"),
-    }
+    setup: dict[str, Any] = {}
+    with _within("entry"):
+        entry = _values(entry_rest, form.entry, "Entry")
+        with _within("trigger"):
+            trigger = _rule(entry_raw.get("trigger"), "trigger")
+            if not RULES[trigger["rule"]].trigger:
+                raise SetupError(
+                    f"{RULES[trigger['rule']].label} has no direction, so it can only confirm a "
+                    "trade.",
+                    "rule",
+                )
+        with _within("confirmations"):
+            confirmations = _confirmations(entry_raw.get("confirmations"), entry["candle"], form)
+        setup["entry"] = {**entry, "trigger": trigger, "confirmations": confirmations}
+    with _within("exits"):
+        setup["exits"] = _groups(exits_rest, form.exits, "exit")
+        with _within("opposite"):
+            setup["exits"]["opposite"] = _opposite(exits_raw.get("opposite"))
+        with _within("partial"):
+            setup["exits"]["partial"] = _partial(exits_raw.get("partial"))
+    with _within("limits"):
+        setup["limits"] = _groups(limits_raw, form.limits, "daily limit")
+    with _within("quantity"):
+        setup["quantity"] = _values(raw["quantity"], form.quantity, "Quantity")
+    with _within("times"):
+        setup["times"] = _values(raw["times"], form.times, "Times")
     _refuse_rules(setup, form)
     _check_opening_range(setup["entry"], setup["exits"]["opposite"])
     if "square_off" in form.times:
@@ -381,7 +460,8 @@ def parse_setup(raw: Any, kind: str = "stock") -> dict[str, Any]:
     if "most_by" in form.quantity:
         _check_quantity(setup["quantity"])
     if form.option is not None:
-        setup["option"] = _values(raw["option"], form.option, "Option")
+        with _within("option"):
+            setup["option"] = _values(raw["option"], form.option, "Option")
         _check_option(setup["option"], setup)
     return setup
 

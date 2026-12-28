@@ -48,13 +48,14 @@ _CHART_DAYS_BEFORE = 60
 _KIND_ERROR = "Choose stocks, swing or options. Reload the page."
 
 
-def _error(message: str, code: int) -> ResponseReturnValue:
-    return jsonify({"status": "error", "message": message}), code
+def _error(message: str, code: int, field: str | None = None) -> ResponseReturnValue:
+    """A refusal; ``field`` is the setting the page shows it beside, such as ``exits.stop.value``."""
+    return jsonify({"status": "error", "message": message, "field": field}), code
 
 
 @trade_setups_bp.errorhandler(SetupError)
 def _refused(error: SetupError) -> ResponseReturnValue:
-    return _error(str(error), 400)
+    return _error(str(error), 400, error.field)
 
 
 def _body() -> dict[str, Any]:
@@ -122,7 +123,9 @@ def _save(setup_id: int | None) -> ResponseReturnValue:
     name, config = parse_name(payload.get("name")), parse_setup(payload.get("config"), kind)
     saved = store.save_setup(user, kind, name, config, stored(now_ist()), setup_id)
     if saved is None:
-        return _error(f"You already have a strategy called {name}. Choose another name.", 409)
+        return _error(
+            f"You already have a strategy called {name}. Choose another name.", 409, "name"
+        )
     return jsonify({"status": "success", "data": {"id": saved}})
 
 

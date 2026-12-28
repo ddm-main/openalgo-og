@@ -13,6 +13,7 @@ from typing import Any, Literal
 from apscheduler.triggers.cron import CronTrigger
 
 from database import stock_filter_db as store
+from database import trade_desk_db
 from services.stock_filter import delivery, nse_daily, price_bands, scan, swing
 from services.stock_filter.clock import IST, now_ist, stored
 from services.stock_filter.filters import (
@@ -22,6 +23,7 @@ from services.stock_filter.filters import (
     Kind,
     days_back,
 )
+from utils import keep_awake
 from utils.db_sessions import remove_all_scoped_sessions
 from utils.logging import get_logger
 from utils.trading_calendar import is_trading_day
@@ -31,12 +33,16 @@ logger = get_logger(__name__)
 Job = Literal["load", "scan", "recheck", "swing"]
 
 TICK_JOB_ID = "stock-filter:tick"
-RETRY_SCAN_AFTER = timedelta(minutes=5)
+RETRY_SCAN_AFTER = timedelta(minutes=2)
 RETRY_LOAD_AFTER = timedelta(minutes=30)
 
 #: When the swing list may be made. It needs no live price, so it is ready before the market opens.
 SWING_FROM = "08:00"
 SWING_UNTIL = "15:30"
+
+#: When a computer must stay awake on a trading day: before the first scan until trades are closed.
+AWAKE_FROM = "08:45"
+AWAKE_UNTIL = "15:40"
 
 #: When NSE's file was last asked for and what went wrong, for the retry gap
 #: and the page. Written only by the job that holds the slot in ``scan.claim``.
@@ -53,7 +59,9 @@ def scan_due(config: FilterConfig, today: dict[str, Any] | None, now: datetime) 
         return None
     if today is None:
         return "scan"
-    if today["problem"] is not None and now - today["attempted_at"] < RETRY_SCAN_AFTER:
+    # A wait for the broker login ends with the login, not after a pause.
+    failed = today["problem"] not in (None, scan.WAITING)
+    if failed and now - today["attempted_at"] < RETRY_SCAN_AFTER:
         return None
     if today["scanned_at"] is None:
         return "scan"
@@ -152,9 +160,24 @@ def _step_for(user_id: str, now: datetime, wants: set[str]) -> None:
     except FilterConfigError:
         logger.exception("Stored stock filters cannot be read; the daily scan is skipped")
         return
-    job = scan_due(config, store.get_list(user_id, now.date()), stored(now))
-    if job is not None:
+    today = store.get_list(user_id, now.date())
+    job = scan_due(config, today, stored(now))
+    if job is None:
+        return
+    if scan.broker_logged_in(user_id):
         run_job(job, user_id)
+    elif today is None or today["problem"] != scan.WAITING:
+        store.record_failure(user_id, now.date(), scan.WAITING, stored(now))
+
+
+def _keep_awake(now: datetime, daily: bool) -> None:
+    """Keep the computer awake in market hours while a daily list or a strategy needs it."""
+    at, day = stored(now), now.date()
+    hours = _at(day, AWAKE_FROM) <= at <= _at(day, AWAKE_UNTIL) and is_trading_day(day)
+    try:
+        keep_awake.hold(hours and (daily or bool(trade_desk_db.users_with_runs())))
+    except OSError:
+        logger.exception("This computer could not be kept awake")
 
 
 def tick() -> None:
@@ -165,6 +188,7 @@ def tick() -> None:
         for kind in KINDS:
             for user_id in store.users_with_daily_scan(kind):
                 wants.setdefault(user_id, set()).add(kind)
+        _keep_awake(now, bool(wants))
         for user_id, kinds in wants.items():
             _step_for(user_id, now, kinds)
     except Exception:

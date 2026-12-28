@@ -137,6 +137,7 @@ jobs:
             test/test_order_adapter_auth_rejection.py \
             test/test_stock_filter.py \
             test/test_swing_filter.py \
+            test/test_keep_awake.py \
             test/trade_setups/test_adding.py \
             test/trade_setups/test_keeping.py \
             test/trade_setups/test_option_test.py \

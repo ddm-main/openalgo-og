@@ -13,8 +13,10 @@ export const LIST_WORDS: Record<
     trial: string
     make: string
     makeFailed: string
-    /** Why there is no list today, while the daily list is off. */
-    off: string
+    /** What the list is, for a day that has none yet. */
+    about: string
+    /** Said once the daily list is turned on. */
+    dailyOn: string
     noList: string
     howFound: string
     /** What a stock on the list without a price means. */
@@ -25,11 +27,13 @@ export const LIST_WORDS: Record<
     title: 'Intraday stocks',
     page: 'Intraday Stocks',
     configure: 'Configure intraday stocks',
-    daily: 'Makes the list by itself at the scan time, then keeps adding stocks.',
+    daily:
+      'Makes the list by itself at the scan time, then keeps adding stocks. Keep this computer on with its lid open, and log in to your broker first.',
     trial: ' A live scan uses the prices of its own time.',
     make: 'Scan now',
     makeFailed: 'The scan could not start. Try again.',
-    off: 'The daily scan is off. Turn it on in Configure, or press Scan now.',
+    about: 'Stocks moving on high volume today, found with your filters and live prices.',
+    dailyOn: 'The scan now runs every trading day.',
     noList: 'No scan ran on this day',
     howFound:
       'OpenAlgo can work out which stocks your filters would have listed, from the real prices of that day.',
@@ -39,11 +43,14 @@ export const LIST_WORDS: Record<
     title: 'Swing stocks',
     page: 'Swing Stocks',
     configure: 'Configure swing stocks',
-    daily: 'Makes the list by itself at 8:00 am, from the last closing prices.',
+    daily:
+      'Makes the list by itself at 8:00 am, or as soon as OpenAlgo is running after that, from the last closing prices.',
     trial: '',
     make: 'Make the list now',
     makeFailed: 'The list could not be started. Try again.',
-    off: 'The daily list is off. Turn it on in Configure, or press Make the list now.',
+    about:
+      'Stocks in a steady rise, to buy and keep for some days. A swing strategy trades them when its Stocks setting is "The day\'s list from my swing filters".',
+    dailyOn: 'The list is now made every trading day.',
     noList: 'No list was made for this day',
     howFound:
       'OpenAlgo can work out which stocks your filters would have listed that morning, from the closing prices of the day before.',

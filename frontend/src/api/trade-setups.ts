@@ -1,7 +1,7 @@
 // Saved trade setups and past tests of them.
 //
 // The server describes every setting (label, limits, choices), so the form is
-// drawn from what it sends and checks nothing itself. `webClient` turns a
+// drawn from what it sends; the page checks only a number's limits itself. `webClient` turns a
 // refusal into an Error carrying the server's sentence.
 
 import { webClient } from './client'
@@ -21,7 +21,7 @@ export const indexesKey = (date: string) => ['trade-setups', 'indexes', date] as
 /** What past tests traded on a day; it changes when a test ends. */
 export const TESTED_DAY_KEY = [...TESTS_KEY, 'day'] as const
 
-/** A number is null while its field is empty; the page refuses to save one. */
+/** A number is null while its field is empty; the page marks it and does not send it. */
 export type SettingValue = number | string | boolean | null
 export type Values = Record<string, SettingValue>
 

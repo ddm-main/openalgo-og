@@ -11,6 +11,8 @@ import type {
   Values,
 } from '@/api/trade-setups'
 import { BAND_BUTTON } from '@/components/books-a/bookStyles'
+import { Marked, More } from '@/components/stock-trading/FormParts'
+import { useProblemAt, useProblemWithin } from '@/components/stock-trading/problems'
 import { Button } from '@/components/ui/button'
 import { NativeSelect } from '@/components/ui/native-select'
 import { Switch } from '@/components/ui/switch'
@@ -18,7 +20,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { INSET, RULE_LINE } from '@/lib/classes'
 import { cn } from '@/lib/utils'
 import { FIELD, SettingField, SettingFields } from './SettingField'
-import { startingRule, startingValues } from './setupDraft'
+import { changedNote, rested, startingRule, startingValues } from './setupDraft'
 
 /** One line of the form: what it is on the left, its settings on the right. */
 function Row({
@@ -56,34 +58,105 @@ function Row({
   )
 }
 
-/** A group with an On setting shows it as the row's switch; the rest rest while it is off. */
+/** A group with an On setting shows it as the row's switch, and its other settings only while on. */
 function GroupRow({
   group,
   values,
+  place,
   onChange,
 }: {
   group: SettingGroup
   values: Values
+  place: string
   onChange: (values: Values) => void
 }) {
   const canTurnOff = group.fields.some((setting) => setting.id === 'on')
   const on = !canTurnOff || values.on === true
+  const shown = useProblemWithin([place]) || on
   return (
     <Row
       title={group.label}
       detail={group.detail}
       toggle={
-        canTurnOff ? { on, onChange: (next) => onChange({ ...values, on: next }) } : undefined
+        canTurnOff
+          ? {
+              on,
+              onChange: (next) =>
+                onChange({ ...(next ? values : rested(group.fields, values)), on: next }),
+            }
+          : undefined
       }
     >
-      <SettingFields
-        fields={group.fields.filter((setting) => setting.id !== 'on')}
-        values={values}
-        of={group.label}
-        disabled={!on}
-        onChange={onChange}
-      />
+      {shown ? (
+        <SettingFields
+          fields={group.fields.filter((setting) => setting.id !== 'on')}
+          values={values}
+          of={group.label}
+          place={place}
+          onChange={onChange}
+        />
+      ) : null}
     </Row>
+  )
+}
+
+/** Groups in two parts: those most traders use or have on, and the rest behind one line. */
+function Groups({
+  groups,
+  main,
+  place,
+  values,
+  saved,
+  more,
+  children,
+  onChange,
+}: {
+  groups: SettingGroup[]
+  /** Always in sight. */
+  main: string[]
+  place: 'exits' | 'limits'
+  values: Record<string, unknown>
+  /** As last saved, so a group stays where it is while it is turned on and off. */
+  saved: Record<string, unknown>
+  more: string
+  /** Rows of its own, each with its place and whether it was saved on. */
+  children?: { id: string; on: boolean; row: ReactNode }[]
+  onChange: (values: Record<string, unknown>) => void
+}) {
+  const isMain = ({ id }: SettingGroup) =>
+    main.includes(id) || (saved[id] as Values | undefined)?.on !== false
+  const rowOf = (group: SettingGroup) => (
+    <GroupRow
+      key={group.id}
+      group={group}
+      values={values[group.id] as Values}
+      place={`${place}.${group.id}`}
+      onChange={(next) => onChange({ [group.id]: next })}
+    />
+  )
+  const own = children ?? []
+  const rest = groups.filter((group) => !isMain(group))
+  const hidden = [...rest.map(({ id }) => id), ...own.filter(({ on }) => !on).map(({ id }) => id)]
+  const turnedOn = hidden.filter((id) => (values[id] as { on: boolean }).on).length
+  return (
+    <>
+      <ul>
+        {groups.filter(isMain).map(rowOf)}
+        {own.filter(({ on }) => on).map(({ row }) => row)}
+      </ul>
+      {hidden.length > 0 ? (
+        <More
+          title={more}
+          note={turnedOn > 0 ? `${turnedOn} on` : `${hidden.length}, all off`}
+          places={hidden.map((id) => `${place}.${id}`)}
+        >
+          <ul>
+            {rest.map(rowOf)}
+            {own.filter(({ on }) => !on).map(({ row }) => row)}
+          </ul>
+        </More>
+      ) : null}
+    </>
   )
 }
 
@@ -92,40 +165,43 @@ function RuleFields({
   rules,
   use,
   of,
-  disabled = false,
+  place,
   onChange,
 }: {
   rules: RuleInfo[]
   use: RuleUse
   of: string
-  disabled?: boolean
+  place: string
   onChange: (use: RuleUse) => void
 }) {
   const chosen = rules.find((rule) => rule.id === use.rule)
+  const wrong = useProblemAt(`${place}.rule`) !== null
   return (
     <>
-      <NativeSelect
-        aria-label={of}
-        className={cn(FIELD, 'w-auto')}
-        disabled={disabled}
-        value={use.rule}
-        onChange={(event) => {
-          const next = rules.find((rule) => rule.id === event.target.value)
-          if (next) onChange(startingRule(next))
-        }}
-      >
-        {rules.map((rule) => (
-          <option key={rule.id} value={rule.id}>
-            {rule.label}
-          </option>
-        ))}
-      </NativeSelect>
+      <Marked field={`${place}.rule`} className="flex max-w-full flex-wrap items-center gap-2">
+        <NativeSelect
+          aria-label={of}
+          aria-invalid={wrong}
+          className={cn(FIELD, 'w-auto')}
+          value={use.rule}
+          onChange={(event) => {
+            const next = rules.find((rule) => rule.id === event.target.value)
+            if (next) onChange(startingRule(next))
+          }}
+        >
+          {rules.map((rule) => (
+            <option key={rule.id} value={rule.id}>
+              {rule.label}
+            </option>
+          ))}
+        </NativeSelect>
+      </Marked>
       {chosen ? (
         <SettingFields
           fields={chosen.fields}
           values={use.values}
           of={`${of}, ${chosen.label}`}
-          disabled={disabled}
+          place={`${place}.values`}
           onChange={(values) => onChange({ ...use, values })}
         />
       ) : null}
@@ -136,6 +212,16 @@ function RuleFields({
 function detailOf(rules: RuleInfo[], id: string): string | undefined {
   return rules.find((rule) => rule.id === id)?.detail
 }
+
+/** The entry settings behind More, by row. */
+const MORE_ENTRY = [
+  { title: 'When to enter', ids: ['when', 'again', 'most_stocks', 'first'] },
+  {
+    title: 'Do not enter when',
+    ids: ['most_run_pct', 'most_late_pct', 'spread_pct', 'near_limit_pct', 'with_nifty'],
+  },
+  { title: 'Order', ids: ['order', 'limit_pct', 'cancel_minutes'] },
+]
 
 function EntryPart({ settings, config, onChange }: PartProps) {
   const { entry } = config
@@ -148,155 +234,169 @@ function EntryPart({ settings, config, onChange }: PartProps) {
       confirmations: entry.confirmations.map((old, index) => (index === at ? next : old)),
     })
   const values = entry as unknown as Values
+  const named = (ids: string[]) => settings.entry.filter((item) => ids.includes(item.id))
   /** These settings of the entry, without those this kind of strategy does not have. */
   const general = (...ids: string[]): ReactNode => (
     <SettingFields
-      fields={settings.entry.filter((item) => ids.includes(item.id))}
+      fields={named(ids)}
+      all={settings.entry}
       values={values}
       of="Entry"
+      place="entry"
       onChange={(next) => setEntry(next as Partial<SetupConfig['entry']>)}
     />
   )
-  const has = (id: string) => settings.entry.some((item) => item.id === id)
   const addable = settings.rules.find(
     (rule) => !entry.confirmations.some((used) => used.rule === rule.id)
   )
+  const moreRows = MORE_ENTRY.filter(({ ids }) => named(ids).length > 0)
+  const moreFields = named(moreRows.flatMap(({ ids }) => ids))
   return (
-    <ul>
-      <Row
-        title="Candles and direction"
-        detail={
-          values.when === 'cross'
-            ? 'A trade starts as soon as the price crosses the level of the last closed candle.'
-            : 'Signals are read when a candle closes.'
-        }
-      >
-        {general('candle', 'direction', 'when', 'again')}
-      </Row>
-      {has('stocks') ? (
-        <Row title="Which stocks">{general('stocks', 'symbols', 'most_stocks', 'first')}</Row>
-      ) : null}
-      <Row title="Start a trade when" detail={detailOf(settings.rules, entry.trigger.rule)}>
-        <RuleFields
-          rules={triggers}
-          use={entry.trigger}
-          of="Start a trade when"
-          onChange={(trigger) => setEntry({ trigger })}
-        />
-      </Row>
-      {entry.confirmations.map((used, index) => (
-        <Row
-          // react-doctor-disable-next-line react-doctor/no-array-index-as-key -- a row is its place in the list, and NumberInput shows the strategy's own number whenever its text differs
-          key={index}
-          title={`Confirmation ${index + 1}`}
-          detail={detailOf(settings.rules, used.rule)}
-        >
+    <>
+      <ul>
+        <Row title="What to trade">{general('stocks', 'symbols', 'candle', 'direction')}</Row>
+        <Row title="Start a trade when" detail={detailOf(settings.rules, entry.trigger.rule)}>
           <RuleFields
-            rules={settings.rules}
-            use={used}
-            of={`Confirmation ${index + 1}`}
-            onChange={(use) => setConfirmation(index, { ...use, candle: used.candle })}
+            rules={triggers}
+            use={entry.trigger}
+            of="Start a trade when"
+            place="entry.trigger"
+            onChange={(trigger) => setEntry({ trigger })}
           />
-          {candle ? (
-            <SettingField
-              setting={{ ...candle, label: 'on candles of' }}
-              value={used.candle}
+        </Row>
+        {entry.confirmations.map((used, index) => (
+          <Row
+            // react-doctor-disable-next-line react-doctor/no-array-index-as-key -- a row is its place in the list, and NumberInput shows the strategy's own number whenever its text differs
+            key={index}
+            title={`Confirmation ${index + 1}`}
+            detail={detailOf(settings.rules, used.rule)}
+          >
+            <RuleFields
+              rules={settings.rules}
+              use={used}
               of={`Confirmation ${index + 1}`}
-              onChange={(value) => setConfirmation(index, { ...used, candle: String(value) })}
+              place={`entry.confirmations.${index}`}
+              onChange={(use) => setConfirmation(index, { ...use, candle: used.candle })}
             />
-          ) : null}
+            {candle && candle.choices.length > 1 ? (
+              <SettingField
+                setting={{ ...candle, label: 'on candles of' }}
+                value={used.candle}
+                of={`Confirmation ${index + 1}`}
+                place={`entry.confirmations.${index}.candle`}
+                onChange={(value) => setConfirmation(index, { ...used, candle: String(value) })}
+              />
+            ) : null}
+            <Button
+              variant="outline"
+              className={BAND_BUTTON}
+              aria-label={`Remove confirmation ${index + 1}`}
+              onClick={() =>
+                setEntry({ confirmations: entry.confirmations.filter((_, at) => at !== index) })
+              }
+            >
+              Remove
+            </Button>
+          </Row>
+        ))}
+        <Row title={entry.confirmations.length > 0 ? 'More confirmations' : 'Confirmations'}>
           <Button
             variant="outline"
             className={BAND_BUTTON}
-            aria-label={`Remove confirmation ${index + 1}`}
+            disabled={!addable || entry.confirmations.length >= settings.most_confirmations}
             onClick={() =>
-              setEntry({ confirmations: entry.confirmations.filter((_, at) => at !== index) })
+              addable &&
+              setEntry({
+                confirmations: [
+                  ...entry.confirmations,
+                  { ...startingRule(addable), candle: String(values.candle) },
+                ],
+              })
             }
           >
-            Remove
+            <Plus />
+            Add a confirmation
           </Button>
+          {/* With one confirmation or none there is nothing to choose. */}
+          {entry.confirmations.length > 1 || values.needed !== 0 ? general('needed') : null}
         </Row>
-      ))}
-      <Row
-        title="Confirmations"
-        detail="A trade opens only when enough of them agree with its direction."
-      >
-        <Button
-          variant="outline"
-          className={BAND_BUTTON}
-          disabled={!addable || entry.confirmations.length >= settings.most_confirmations}
-          onClick={() =>
-            addable &&
-            setEntry({
-              confirmations: [
-                ...entry.confirmations,
-                { ...startingRule(addable), candle: String(values.candle) },
-              ],
-            })
-          }
+      </ul>
+      {moreFields.length > 0 ? (
+        <More
+          title="More entry settings"
+          note={changedNote(moreFields, values)}
+          places={moreFields.map(({ id }) => `entry.${id}`)}
         >
-          <Plus />
-          Add a confirmation
-        </Button>
-        {general('needed')}
-      </Row>
-      <Row title="Do not enter when">
-        {general('most_run_pct', 'most_late_pct', 'spread_pct', 'near_limit_pct', 'with_nifty')}
-      </Row>
-      <Row
-        title="Order"
-        detail="A limit order waits for its price, so it can miss a fast trade. A market order takes the price it gets."
-      >
-        {general('order', 'limit_pct', 'cancel_minutes')}
-      </Row>
-    </ul>
+          <ul>
+            {moreRows.map(({ title, ids }) => (
+              <Row key={title} title={title}>
+                {general(...ids)}
+              </Row>
+            ))}
+          </ul>
+        </More>
+      ) : null}
+    </>
   )
 }
 
-function ExitPart({ settings, config, onChange }: PartProps) {
-  const { exits } = config
-  const setExits = (change: Record<string, unknown>) =>
-    onChange({ ...config, exits: { ...exits, ...change } as SetupConfig['exits'] })
-  const { opposite, partial } = exits
-  const setPart = (at: number, values: Values) =>
-    setExits({
-      partial: { ...partial, parts: partial.parts.map((old, i) => (i === at ? values : old)) },
-    })
+function OppositeRow({ settings, config, onExits }: ExitRowProps) {
+  const { opposite } = config.exits
+  const shown = useProblemWithin(['exits.opposite']) || opposite.on
+  const fields = settings.rules.find((rule) => rule.id === opposite.rule)?.fields ?? []
   return (
-    <>
-      <p className={cn('text-text-2 py-3 text-sm', INSET)}>
-        The first exit that is met closes the trade. A changed setting applies to new trades only.
-      </p>
-      <ul className={cn('border-t', RULE_LINE)}>
-        {settings.exits.map((group) => (
-          <GroupRow
-            key={group.id}
-            group={group}
-            values={exits[group.id] as Values}
-            onChange={(values) => setExits({ [group.id]: values })}
-          />
-        ))}
-        <Row
-          title="Opposite signal"
-          detail="Closes a buy when this rule turns to sell, and a sell when it turns to buy."
-          toggle={{
-            on: opposite.on,
-            onChange: (on) => setExits({ opposite: { ...opposite, on } }),
-          }}
-        >
-          <RuleFields
-            rules={settings.rules.filter((rule) => rule.trigger)}
-            use={opposite}
-            of="Opposite signal"
-            disabled={!opposite.on}
-            onChange={({ rule, values }) => setExits({ opposite: { ...opposite, rule, values } })}
-          />
-        </Row>
-        <Row
-          title="Partial exit"
-          detail="Closes part of the trade at a gain and lets the rest run. Each part is a share of the first quantity."
-          toggle={{ on: partial.on, onChange: (on) => setExits({ partial: { ...partial, on } }) }}
-        >
+    <Row
+      title="Opposite signal"
+      detail="Closes a buy when this rule turns to sell, and a sell when it turns to buy."
+      toggle={{
+        on: opposite.on,
+        onChange: (on) =>
+          onExits({
+            opposite: {
+              ...opposite,
+              values: on ? opposite.values : rested(fields, opposite.values),
+              on,
+            },
+          }),
+      }}
+    >
+      {shown ? (
+        <RuleFields
+          rules={settings.rules.filter((rule) => rule.trigger)}
+          use={opposite}
+          of="Opposite signal"
+          place="exits.opposite"
+          onChange={({ rule, values }) => onExits({ opposite: { ...opposite, rule, values } })}
+        />
+      ) : null}
+    </Row>
+  )
+}
+
+function PartialRow({ settings, config, onExits }: ExitRowProps) {
+  const { partial } = config.exits
+  const shown = useProblemWithin(['exits.partial']) || partial.on
+  const setParts = (parts: Values[]) => onExits({ partial: { ...partial, parts } })
+  return (
+    <Row
+      title="Partial exit"
+      detail="Closes part of the trade at a gain and lets the rest run."
+      toggle={{
+        on: partial.on,
+        onChange: (on) =>
+          onExits({
+            partial: {
+              ...partial,
+              parts: on
+                ? partial.parts
+                : partial.parts.map((part) => rested(settings.partial, part)),
+              on,
+            },
+          }),
+      }}
+    >
+      {shown ? (
+        <>
           {partial.parts.map((part, index) => (
             // react-doctor-disable-next-line react-doctor/no-array-index-as-key -- a row is its place in the list, and NumberInput shows the strategy's own number whenever its text differs
             <span key={index} className="flex w-full flex-wrap items-center gap-x-5 gap-y-2">
@@ -304,20 +404,17 @@ function ExitPart({ settings, config, onChange }: PartProps) {
                 fields={settings.partial}
                 values={part}
                 of={`Part ${index + 1}`}
-                disabled={!partial.on}
-                onChange={(values) => setPart(index, values)}
+                place={`exits.partial.parts.${index}`}
+                onChange={(values) =>
+                  setParts(partial.parts.map((old, at) => (at === index ? values : old)))
+                }
               />
               {partial.parts.length > 1 ? (
                 <Button
                   variant="outline"
                   className={BAND_BUTTON}
                   aria-label={`Remove part ${index + 1}`}
-                  disabled={!partial.on}
-                  onClick={() =>
-                    setExits({
-                      partial: { ...partial, parts: partial.parts.filter((_, at) => at !== index) },
-                    })
-                  }
+                  onClick={() => setParts(partial.parts.filter((_, at) => at !== index))}
                 >
                   Remove
                 </Button>
@@ -327,14 +424,9 @@ function ExitPart({ settings, config, onChange }: PartProps) {
           <Button
             variant="outline"
             className={BAND_BUTTON}
-            disabled={!partial.on || partial.parts.length >= settings.most_partial_exits}
+            disabled={partial.parts.length >= settings.most_partial_exits}
             onClick={() =>
-              setExits({
-                partial: {
-                  ...partial,
-                  parts: [...partial.parts, { ...startingValues(settings.partial), at_pct: null }],
-                },
-              })
+              setParts([...partial.parts, { ...startingValues(settings.partial), at_pct: null }])
             }
           >
             <Plus />
@@ -343,87 +435,200 @@ function ExitPart({ settings, config, onChange }: PartProps) {
           <label className="flex items-center gap-2 text-sm">
             <Switch
               checked={partial.stop_to_entry}
-              disabled={!partial.on}
-              onCheckedChange={(next) => setExits({ partial: { ...partial, stop_to_entry: next } })}
+              onCheckedChange={(next) => onExits({ partial: { ...partial, stop_to_entry: next } })}
             />
             Then move the stop loss to the entry price
           </label>
-        </Row>
-      </ul>
-    </>
+        </>
+      ) : null}
+    </Row>
   )
 }
 
-function LimitPart({ settings, config, onChange }: PartProps) {
-  const { limits } = config
-  const setLimits = (change: Record<string, unknown>) =>
-    onChange({ ...config, limits: { ...limits, ...change } as SetupConfig['limits'] })
+interface ExitRowProps {
+  settings: SetupSettings
+  config: SetupConfig
+  onExits: (change: Record<string, unknown>) => void
+}
+
+function ExitPart({ settings, saved, config, onChange }: PartProps) {
+  const onExits = (change: Record<string, unknown>) =>
+    onChange({ ...config, exits: { ...config.exits, ...change } as SetupConfig['exits'] })
+  const row = { settings, config, onExits }
   return (
-    <ul>
-      {settings.limits.map((group) => (
-        <GroupRow
-          key={group.id}
-          group={group}
-          values={limits[group.id] as Values}
-          onChange={(values) => setLimits({ [group.id]: values })}
-        />
-      ))}
-    </ul>
+    <Groups
+      groups={settings.exits}
+      main={['stop', 'target', 'trail']}
+      place="exits"
+      values={config.exits}
+      saved={saved.exits}
+      more="More exits"
+      onChange={onExits}
+    >
+      {[
+        {
+          id: 'opposite',
+          on: saved.exits.opposite.on,
+          row: <OppositeRow key="opposite" {...row} />,
+        },
+        { id: 'partial', on: saved.exits.partial.on, row: <PartialRow key="partial" {...row} /> },
+      ]}
+    </Groups>
   )
 }
 
-function PlainPart({
-  title,
-  detail,
-  fields,
+function LimitPart({ settings, saved, config, onChange }: PartProps) {
+  return (
+    <Groups
+      groups={settings.limits}
+      main={['loss', 'trades', 'open']}
+      place="limits"
+      values={config.limits}
+      saved={saved.limits}
+      more="More limits"
+      onChange={(change) => onChange({ ...config, limits: { ...config.limits, ...change } })}
+    />
+  )
+}
+
+const WEEKDAYS = ['mon', 'tue', 'wed', 'thu', 'fri']
+
+/** The days to trade on, as one row of buttons. */
+function WeekdayPicker({
+  days,
   values,
   onChange,
 }: {
-  title: string
-  detail: string
-  fields: Setting[]
+  days: Setting[]
   values: Values
   onChange: (values: Values) => void
 }) {
   return (
-    <ul>
-      <Row title={title} detail={detail}>
-        <div className="flex w-full flex-col items-start gap-3">
-          <SettingFields fields={fields} values={values} of={title} onChange={onChange} />
-        </div>
-      </Row>
-    </ul>
+    <Marked field="times.mon" className="flex flex-wrap items-center gap-2 text-sm">
+      <span className="text-text-2">Trade on</span>
+      {days.map(({ id, label }) => (
+        <Button
+          key={id}
+          variant={values[id] === true ? 'default' : 'outline'}
+          className={BAND_BUTTON}
+          aria-label={label}
+          aria-pressed={values[id] === true}
+          onClick={() => onChange({ ...values, [id]: values[id] !== true })}
+        >
+          {`${id[0].toUpperCase()}${id.slice(1)}`}
+        </Button>
+      ))}
+    </Marked>
+  )
+}
+
+/** Settings in one column, those in `more` behind one line. */
+function PlainPart({
+  title,
+  detail,
+  fields,
+  more = [],
+  values,
+  place,
+  onChange,
+}: {
+  title: string
+  detail?: string
+  fields: Setting[]
+  more?: string[]
+  values: Values
+  place: string
+  onChange: (values: Values) => void
+}) {
+  const days = fields.filter(({ id }) => WEEKDAYS.includes(id))
+  const rest = fields.filter(({ id }) => more.includes(id))
+  const column = (shown: Setting[], after?: ReactNode) => (
+    <div className="flex w-full flex-col items-start gap-3">
+      <SettingFields
+        fields={shown}
+        all={fields}
+        values={values}
+        of={title}
+        place={place}
+        onChange={onChange}
+      />
+      {after}
+    </div>
+  )
+  return (
+    <>
+      <ul>
+        <Row title={title} detail={detail}>
+          {column(fields.filter((field) => !rest.includes(field) && !days.includes(field)))}
+        </Row>
+      </ul>
+      {rest.length + days.length > 0 ? (
+        <More
+          title="More settings"
+          note={changedNote([...rest, ...days], values)}
+          places={[...rest, ...days].map(({ id }) => `${place}.${id}`)}
+        >
+          <div className={cn('py-3', INSET)}>
+            {column(
+              rest,
+              days.length > 0 ? (
+                <WeekdayPicker days={days} values={values} onChange={onChange} />
+              ) : null
+            )}
+          </div>
+        </More>
+      ) : null}
+    </>
   )
 }
 
 interface PartProps {
   settings: SetupSettings
+  /** The strategy as last saved. */
+  saved: SetupConfig
   config: SetupConfig
   onChange: (config: SetupConfig) => void
 }
 
 const PARTS = [
   { value: 'entry', label: 'Entry' },
-  { value: 'exit', label: 'Exit' },
+  { value: 'exits', label: 'Exit' },
   { value: 'quantity', label: 'Quantity' },
   { value: 'limits', label: 'Daily limits' },
   { value: 'times', label: 'Times' },
 ]
 const OPTION_PARTS = [PARTS[0], { value: 'option', label: 'Option' }, ...PARTS.slice(1)]
 
-/** Every setting of a strategy, one part at a time. */
-export function SetupForm(props: PartProps) {
+/** A part's name, marked while something in it has to be corrected. */
+function PartTab({ value, label }: { value: string; label: string }) {
+  const wrong = useProblemWithin([value])
+  return (
+    <TabsTrigger value={value}>
+      {label}
+      {wrong ? (
+        <>
+          <span aria-hidden className="bg-loss size-2 rounded-full" />
+          <span className="sr-only">, needs a change</span>
+        </>
+      ) : null}
+    </TabsTrigger>
+  )
+}
+
+/** Every setting of a strategy, one part at a time. A part is named as in the strategy itself. */
+export function SetupForm({
+  part,
+  onPart,
+  ...props
+}: PartProps & { part: string; onPart: (part: string) => void }) {
   const { settings, config, onChange } = props
   const parts = settings.option ? OPTION_PARTS : PARTS
-  const lots = settings.option !== null
   return (
-    <Tabs defaultValue="entry" className="gap-0">
+    <Tabs value={part} onValueChange={onPart} className="gap-0">
       <div className={cn('overflow-x-auto pt-1', INSET)}>
         <TabsList className="border-b-0">
-          {parts.map((part) => (
-            <TabsTrigger key={part.value} value={part.value}>
-              {part.label}
-            </TabsTrigger>
+          {parts.map((each) => (
+            <PartTab key={each.value} {...each} />
           ))}
         </TabsList>
       </div>
@@ -435,26 +640,37 @@ export function SetupForm(props: PartProps) {
           <TabsContent value="option">
             <PlainPart
               title="Which option"
-              detail="Signals are read from the index. A buy signal buys a call and a sell signal buys a put, so the most a trade can lose is what it cost."
+              detail="A buy signal on the index buys a call, and a sell signal buys a put."
               fields={settings.option}
+              more={[
+                'premium_min',
+                'premium_max',
+                'min_volume',
+                'min_oi',
+                'flip',
+                'last_entry_expiry',
+              ]}
               values={config.option ?? {}}
+              place="option"
               onChange={(option) => onChange({ ...config, option })}
             />
           </TabsContent>
         ) : null}
-        <TabsContent value="exit">
+        <TabsContent value="exits">
           <ExitPart {...props} />
         </TabsContent>
         <TabsContent value="quantity">
           <PlainPart
             title="Quantity"
             detail={
-              lots
+              settings.option
                 ? 'Options are bought in whole lots.'
-                : 'With the most you accept to lose, a wider stop loss buys fewer shares. Never more than the money in one stock allows.'
+                : 'A wider stop loss buys fewer shares.'
             }
             fields={settings.quantity}
+            more={['least_value', 'most_charges_pct']}
             values={config.quantity}
+            place="quantity"
             onChange={(quantity) => onChange({ ...config, quantity })}
           />
         </TabsContent>
@@ -466,11 +682,13 @@ export function SetupForm(props: PartProps) {
             title="Times"
             detail={
               settings.times.some((setting) => setting.id === 'square_off')
-                ? 'Every trade is closed by its closing time.'
+                ? undefined
                 : 'Signals are read once a day, from the last finished day.'
             }
             fields={settings.times}
+            more={['pause', 'pause_from', 'pause_to', 'skip_dates']}
             values={config.times}
+            place="times"
             onChange={(times) => onChange({ ...config, times })}
           />
         </TabsContent>

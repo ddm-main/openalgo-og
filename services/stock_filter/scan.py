@@ -40,6 +40,9 @@ _MARKET_CLOSES_MINUTE = 15 * 60 + 30
 #: More stocks than this without a price means the list would mislead.
 _MOST_UNPRICED = 0.10
 
+#: Kept on the day's list while the clock has a scan to do and no broker to ask.
+WAITING = "Waiting for your broker login. The scan starts by itself within a minute of it."
+
 FAULT = "The scan stopped because of a fault in OpenAlgo. The details are in its error log."
 
 #: Calendar days that hold 30 trading days.
@@ -127,6 +130,19 @@ def api_key_for(user_id: str) -> str:
     if not key:
         raise ScanError("OpenAlgo has no API key yet. Create one on the API Key page.")
     return key
+
+
+def broker_logged_in(user_id: str) -> bool:
+    """Whether a broker session is there to ask for prices. An expired one can still read as there."""
+    from services.strategy_module.order_dispatch import resolve_session
+
+    try:
+        api_key = api_key_for(user_id)
+    except ScanError:
+        # The scan itself says what is missing.
+        return True
+    token, _broker, _account, error = resolve_session(api_key)
+    return error is None and token is not None
 
 
 def _positive(value: Any) -> float | None:

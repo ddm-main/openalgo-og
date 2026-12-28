@@ -33,8 +33,9 @@ stock_trading_bp = Blueprint("stock_trading_bp", __name__, url_prefix="/stock-tr
 _api_limit = limiter.shared_limit("120 per minute", scope="stock_trading_api")
 
 
-def _error(message: str, code: int) -> ResponseReturnValue:
-    return jsonify({"status": "error", "message": message}), code
+def _error(message: str, code: int, field: str | None = None) -> ResponseReturnValue:
+    """A refusal; ``field`` is the setting the page shows it beside, such as ``price.min``."""
+    return jsonify({"status": "error", "message": message, "field": field}), code
 
 
 def _body() -> dict[str, Any]:
@@ -55,7 +56,7 @@ def _kind() -> Kind:
 
 @stock_trading_bp.errorhandler(FilterConfigError)
 def _wrong_request(error: FilterConfigError) -> ResponseReturnValue:
-    return _error(str(error), 400)
+    return _error(str(error), 400, error.field)
 
 
 def _list_reply(found: dict[str, Any] | None) -> dict[str, Any] | None:
