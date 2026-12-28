@@ -121,6 +121,7 @@ class _Review:
 def run_review(user_id: str, now: datetime) -> None:
     """Look at every position and save what the rules say. Nothing is sold here."""
     review = _Review(user_id, scan.api_key_for(user_id), now)
+    before = store.get_review(user_id)
     rows, unread = [], []
     for mode in ("sandbox", "live"):
         try:
@@ -136,11 +137,17 @@ def run_review(user_id: str, now: datetime) -> None:
         for row in rows:
             if row["advice"] == "exit" and row["trade_id"] is not None:
                 store.ask_change(user_id, row["trade_id"], close_asked=True)
+    if before is not None and before["at"].date() == now.date() and unread:
+        # It is looked at again until it can be read, and saying so each time helps nobody.
+        if before["result"]["unread"] == unread:
+            return
     leave = sum(1 for row in rows if row["advice"] == "exit")
+    could_not = " and ".join(mode.capitalize() for mode in unread)
     store.add_event(
         user_id,
         None,
         "info",
-        f"Morning review: {len(rows)} positions looked at, {leave} to exit by your rules.",
+        f"Morning review: {len(rows)} positions looked at, {leave} to exit by your rules."
+        + (f" {could_not} positions could not be read. Log in to your broker." if unread else ""),
         stored(now),
     )

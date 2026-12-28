@@ -35,10 +35,16 @@ class Want:
     levels: Levels
     why: str = ""
     strength: float = 0.0
+    #: What it was refused for while it waits to be tried again.
+    waited_for: str = ""
 
 
 class Skip(Exception):
     """Why a signal was not traded; the message is written for the trader."""
+
+
+class NoPrice(Skip):
+    """A signal whose price did not come this time. The next pass asks for it again."""
 
 
 class NoRoom(Skip):
@@ -87,7 +93,7 @@ class _Buying:
 def _allowed_now(ctx: Context, want: Want, setup: Mapping[str, Any]) -> None:
     run = ctx.runs[want.run_id]
     if ctx.at > want.until:
-        raise Skip("the signal is too old.")
+        raise Skip(want.waited_for or "the signal is too old.")
     if run["kind"] != "swing" and not simulate.may_enter_at(setup["times"], ctx.minute):
         raise Skip("it is outside your times for new trades.")
     if any(
@@ -121,7 +127,7 @@ def _choose(ctx: Context, want: Want, setup: Mapping[str, Any]) -> _Buying:
     """What to buy or sell for a signal, at its live price."""
     seen = ctx.prices.get(want.instrument)
     if seen is None:
-        raise Skip("there is no live price for it.")
+        raise NoPrice("no live price came for it.")
     signal = simulate.Signal(want.side, want.price, 0)
     if simulate.ran_past(setup["entry"], signal, seen.last):
         raise Skip("the price had already run too far.")
@@ -305,22 +311,23 @@ def _open(ctx: Context, want: Want) -> None:
     place(ctx, values, state, order)
 
 
-def take(ctx: Context, want: Want) -> bool:
+def take(ctx: Context, want: Want) -> Want | None:
     """Open the trade a signal asks for, or say why not.
 
-    True when it should be tried again, because a trade that is closing now will
-    make room for it. A past test closes that trade first, in the same moment.
+    Returns the signal when it should be tried again: a trade that is closing now will make
+    room for it, as in a past test, which closes that trade first, or its price did not come.
     """
     run = ctx.runs.get(want.run_id)
     if run is None or run["status"] != "on" or want.run_id not in ctx.setups:
-        return False
+        return None
     try:
         _open(ctx, want)
     except Skip as skip:
-        if isinstance(skip, NoRoom) and any(
+        makes_room = isinstance(skip, NoRoom) and any(
             row["state"].get("closing") for row in ctx.of_section(want.run_id)
-        ):
-            return True
+        )
+        if makes_room or isinstance(skip, NoPrice):
+            return replace(want, waited_for=str(skip))
         side = "Buy" if want.side is Side.BUY else "Sell"
         ctx.say(run["id"], f"{side} signal in {want.instrument[0]} not traded: {skip}")
-    return False
+    return None

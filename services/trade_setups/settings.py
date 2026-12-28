@@ -5,9 +5,10 @@ What each setting is lives in ``fields``.
 
 from __future__ import annotations
 
+import copy
 import math
 import re
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from datetime import date
 from typing import Any
@@ -19,7 +20,6 @@ from services.trade_setups.fields import (
     MOST_CONFIRMATIONS,
     MOST_PARTIAL_EXITS,
     MOST_SYMBOLS,
-    PARTIAL_FIELDS,
     RULES,
     Form,
     Group,
@@ -225,7 +225,7 @@ def _opposite(raw: Any) -> dict[str, Any]:
     return {"on": raw["on"], **rule}
 
 
-def _partial(raw: Any) -> dict[str, Any]:
+def _partial(raw: Any, fields: Mapping[str, Setting]) -> dict[str, Any]:
     if not isinstance(raw, dict) or set(raw) != {"on", "parts", "stop_to_entry"}:
         raise SetupError("The partial exit settings are incomplete. Reload the page.")
     if not isinstance(raw["on"], bool) or not isinstance(raw["stop_to_entry"], bool):
@@ -236,7 +236,7 @@ def _partial(raw: Any) -> dict[str, Any]:
     checked: list[dict[str, Any]] = []
     for index, part in enumerate(parts):
         with _within(f"parts.{index}"):
-            checked.append(_values(part, PARTIAL_FIELDS, "Partial exit"))
+            checked.append(_values(part, fields, "Partial exit"))
             if index and checked[index]["at_pct"] <= checked[index - 1]["at_pct"]:
                 raise SetupError(
                     "Partial exit: each part needs a larger gain than the one before.", "at_pct"
@@ -330,7 +330,7 @@ def risk_of(quantity: Values) -> float | None:
 
 def _check_way_in(setup: Mapping[str, Any]) -> None:
     """How a trade may open: at a crossing, and again after a stop loss."""
-    entry, per_stock = setup["entry"], setup["limits"]["per_stock"]
+    entry, per_stock = setup["entry"], setup["limits"].get("per_stock", {"on": False})
     if entry.get("when") == "cross" and entry["trigger"]["rule"] not in LEVEL_RULES:
         names = ", ".join(rule.label for key, rule in RULES.items() if key in LEVEL_RULES)
         raise SetupError(
@@ -402,8 +402,7 @@ def _refuse_rules(setup: Mapping[str, Any], form: Form) -> None:
     for place, used in places.items():
         if used["rule"] in form.without_rules:
             raise SetupError(
-                f"{RULES[used['rule']].label} needs candles within the day, so a swing strategy "
-                "cannot use it.",
+                f"{RULES[used['rule']].label} {form.why_without}.",
                 f"{place}.rule",
             )
 
@@ -444,7 +443,7 @@ def parse_setup(raw: Any, kind: str = "stock") -> dict[str, Any]:
         with _within("opposite"):
             setup["exits"]["opposite"] = _opposite(exits_raw.get("opposite"))
         with _within("partial"):
-            setup["exits"]["partial"] = _partial(exits_raw.get("partial"))
+            setup["exits"]["partial"] = _partial(exits_raw.get("partial"), form.partial)
     with _within("limits"):
         setup["limits"] = _groups(limits_raw, form.limits, "daily limit")
     with _within("quantity"):
@@ -493,7 +492,7 @@ def starting_setup(trigger: str = "opening_range", kind: str = "stock") -> dict[
             "opposite": {"on": False, **rule_with("supertrend")},
             "partial": {
                 "on": False,
-                "parts": [_defaults(PARTIAL_FIELDS)],
+                "parts": [_defaults(form.partial)],
                 "stop_to_entry": True,
             },
         },
@@ -536,10 +535,27 @@ def _own_at_limit(limits: Any, start: Mapping[str, Any]) -> Any:
     }
 
 
+def _without_dropped(stored: Mapping[str, Any], dropped: Iterable[str]) -> dict[str, Any]:
+    """A stored setup without the settings its kind no longer has. The stored one is not changed."""
+    kept = copy.deepcopy(dict(stored))
+    for place in dropped:
+        *way, name = place.split(".")
+        inside: Any = kept
+        for step in way:
+            inside = inside.get(step) if isinstance(inside, dict) else None
+        if isinstance(inside, dict):
+            inside.pop(name, None)
+    return kept
+
+
 def complete(stored: Mapping[str, Any], kind: str = "stock") -> dict[str, Any]:
-    """A stored setup with any setting added since it was saved, at its starting value."""
+    """A stored setup as its kind has it now.
+
+    A setting added since it was saved is at its starting value, and one taken away is left out.
+    """
     start = starting_setup("average_cross", kind)
-    stored = {**stored, "limits": _own_at_limit(stored.get("limits"), start["limits"])}
+    stored = _without_dropped(stored, FORMS[kind].dropped)
+    stored["limits"] = _own_at_limit(stored.get("limits"), start["limits"])
     whole: dict[str, Any] = {}
     for part, defaults in start.items():
         given = stored.get(part)
@@ -608,7 +624,7 @@ def describe(kind: str = "stock") -> dict[str, Any]:
             if key not in form.without_rules
         ],
         "exits": _describe_groups(form.exits),
-        "partial": _describe(PARTIAL_FIELDS),
+        "partial": _describe(form.partial),
         "limits": _describe_groups(form.limits),
         "quantity": _describe(form.quantity),
         "times": _describe(form.times),

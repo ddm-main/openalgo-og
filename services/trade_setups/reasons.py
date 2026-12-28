@@ -16,6 +16,8 @@ Values = Mapping[str, Any]
 
 #: Candles the usual volume is taken over.
 USUAL_CANDLES = 20
+#: From how many times the usual volume it is said.
+_BUSY = 1.1
 
 
 def _side(up: bool, high: str, low: str) -> str:
@@ -167,7 +169,8 @@ def reasons_for(
             for rule, sides in votes
             if sides[0 if up else 1][at]
         ]
-        if not np.isnan(busy[at]):
+        # Quiet trading is no reason to trade, so it is not named as one.
+        if busy[at] >= _BUSY:
             agreed.append(f"volume {busy[at]:.1f} times usual")
         began = _CROSSED if index in crossed else _BEGAN
         words = began[trigger["rule"]](trigger["values"], up)

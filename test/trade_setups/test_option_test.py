@@ -400,7 +400,6 @@ def test_an_opposite_signal_buys_the_other_side_only_when_asked(market: Market, 
     setup["exits"]["opposite"].update(
         on=True, rule="price_average", values={"type": "ema", "length": 10}
     )
-    setup["limits"]["per_stock"]["count"] = 5
     setup["limits"]["wait"]["on"] = False
     setup = parse_setup(setup, "option")
     market.index({20: 25_040, 120: 24_900})
@@ -463,7 +462,11 @@ def test_an_option_whose_prices_differ_from_nses_is_not_traded(market: Market):
     market.nse[CALL, DAY] = {"HghPric": 160}
     test = run(option_setup())
     assert test["status"] == "failed"
+    assert "1 of 1 signals" in test["problem"]
     assert "no right prices" in test["problem"]
+    # The trader is told which price differs, and by how much.
+    assert f"the highest price of {CALL} on 2026-12-24 is 141.00 at your broker" in test["problem"]
+    assert "160.00 at NSE" in test["problem"]
 
 
 def test_an_index_that_differs_from_nses_close_is_not_traded(market: Market):
@@ -489,11 +492,12 @@ def test_sensex_is_refused_with_its_reason(market: Market):
 
 
 @pytest.mark.parametrize(
-    ("high", "what"), [(10.25, None), (10.3, "high")], ids=["a step or two", "more"]
+    ("price", "high", "what"),
+    [(2, 2.25, None), (2, 2.3, "high"), (100, 105, None), (100, 105.5, "high")],
 )
-def test_a_cheap_option_is_held_to_a_quarter_of_a_rupee(high, what):
-    candles = past_candles.clean(rows_of(DAY, [10.0] * MINUTES), 1)
-    listed = Listed("X", 1, 65, high, 10, 10, 1, 1)
+def test_an_option_may_be_a_quarter_rupee_or_five_percent_off(price, high, what):
+    candles = past_candles.clean(rows_of(DAY, [float(price)] * MINUTES), 1)
+    listed = Listed("X", 1, 65, high, price, price, 1, 1)
     problem = check_option(candles, listed, MINUTES)
     assert (problem and problem.what) == what
 
@@ -505,6 +509,44 @@ def test_missing_minutes_count_in_a_busy_option():
     assert problem is not None and problem.what == "minutes"
     quiet = Listed("X", 1, 65, 100, 100, 100, 10, 1)
     assert check_option(candles, quiet, MINUTES) is None
+
+
+def test_trades_after_the_index_has_closed_are_part_of_an_options_day(market: Market):
+    # NSE's figures count trading until 15:45, so the broker's last minutes have to be kept too.
+    market.option("NIFTY29DEC2625000CE", {})
+    prices = [100.0] * MINUTES + [130.0] * 15
+    market.rows[CALL] = {DAY: prices}
+    (trade,) = trades_of(run(option_setup()))
+    assert trade["symbol"] == CALL
+    # The trade itself still ends at its own closing time.
+    assert clock(trade["exits"][0]["time"]) == "15:10"
+
+
+def test_option_prices_saved_without_the_last_minutes_are_read_again(market: Market):
+    short = [100.0] * MINUTES
+    market.rows[CALL] = {DAY: short}
+    stock = ("NFO", CALL, 1)
+    first = past_candles.load(stock, DAY, DAY, "key")
+    assert first is not None and len(first) == MINUTES
+    market.rows[CALL] = {DAY: short + [130.0] * 15}
+    again = past_candles.load(stock, DAY, DAY, "key")
+    assert again is not None and len(again) == MINUTES + 15
+    # Once it has expired the broker has nothing more, and what was saved is still used.
+    market.expired.add(CALL)
+    kept = past_candles.load(stock, DAY, DAY, "key")
+    assert kept is not None and len(kept) == MINUTES + 15
+
+
+def test_one_unread_option_beside_trades_is_named_and_not_a_refusal(market: Market):
+    market.index({20: 25_040}, BEFORE)
+    market.option("NIFTY29DEC2625000CE", {})
+    market.option("NIFTY29DEC2625000CE", {}, BEFORE)
+    market.option(CALL, {})
+    market.option(CALL, {}, BEFORE)
+    market.nse[CALL, BEFORE] = {"HghPric": 160}
+    test = run(option_setup(), days=2)
+    assert len(trades_of(test)) == 1
+    assert [each["symbol"] for each in test["result"]["checks"]["left_out"]] == [CALL]
 
 
 # --- NSE's file ----------------------------------------------------------------------

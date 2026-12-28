@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 from apscheduler.triggers.cron import CronTrigger
 from apscheduler.triggers.interval import IntervalTrigger
@@ -23,6 +23,9 @@ logger = get_logger(__name__)
 REVIEW_AT = "09:20"
 #: A computer that wakes up late still gets its review until then.
 _REVIEW_UNTIL = "11:00"
+#: Until then, a review that could not read every position is made again this often, because the
+#: day's broker login often comes after it.
+_LOOK_AGAIN_AFTER = timedelta(minutes=5)
 SAVE_OPTIONS_AT = "16:15"
 DAY_MESSAGE_AT = "15:35"
 #: The last day saved for each trader. Losing it in a restart costs one quick look.
@@ -30,7 +33,7 @@ _options_saved: dict[str, date] = {}
 
 
 def review_tick() -> None:
-    """Once each trading morning, for every trader who has it on."""
+    """Each trading morning, for every trader who has it on, until every position was read."""
     now = now_ist()
     minute = now.hour * 60 + now.minute
     if not is_trading_day(now.date()):
@@ -39,27 +42,36 @@ def review_tick() -> None:
         return
     try:
         for user_id in store.reviewed_users():
-            last = store.get_review(user_id)
-            done = last is not None and last["at"].date() == stored(now).date()
-            if not done and settings.load(user_id)["review_on"]:
+            if _review_is_due(user_id, stored(now)) and settings.load(user_id)["review_on"]:
                 run_review(user_id)
     finally:
         remove_all_scoped_sessions()
 
 
+def _review_is_due(user_id: str, at: datetime) -> bool:
+    last = store.get_review(user_id)
+    if last is None or last["at"].date() != at.date():
+        return True
+    return bool(last["result"]["unread"]) and at - last["at"] >= _LOOK_AGAIN_AFTER
+
+
 def run_review(user_id: str) -> None:
+    before = store.get_review(user_id)
     try:
         review.run_review(user_id, now_ist())
     except Exception:
         logger.exception("The morning review failed")
-        store.add_event(
-            user_id,
-            None,
-            "problem",
-            "The morning review could not be made. Check that your broker is logged in.",
-            stored(now_ist()),
-        )
-        store.save_review(user_id, stored(now_ist()), {"rows": [], "unread": ["sandbox", "live"]})
+        at, unread = stored(now_ist()), ["sandbox", "live"]
+        told = before is not None and before["at"].date() == at.date()
+        if not told or before["result"]["unread"] != unread:
+            store.add_event(
+                user_id,
+                None,
+                "problem",
+                "The morning review could not be made. Check that your broker is logged in.",
+                at,
+            )
+        store.save_review(user_id, at, {"rows": [], "unread": unread})
     finally:
         remove_all_scoped_sessions()
 

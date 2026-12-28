@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useState } from 'react'
+import { Link } from 'react-router'
 import {
   type SetupConfig,
   type SetupCost,
@@ -153,6 +154,14 @@ export function SetupCostBand({ trial }: { trial: ReturnType<typeof useSetupCost
               </p>
             ))
           : null}
+        {cost && !cost.refused ? (
+          <p className="text-text-2">
+            Charges use the brokerage you have saved.{' '}
+            <Link to="/sandbox/commissions" className="underline underline-offset-2">
+              Change it
+            </Link>
+          </p>
+        ) : null}
         {cost?.assumed_stop_pct ? (
           <p className="text-text-2">
             Your stop loss is only known on the day, so this uses{' '}

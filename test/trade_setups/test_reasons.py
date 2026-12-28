@@ -62,6 +62,12 @@ def test_volume_is_left_out_when_there_are_too_few_candles():
     assert reasons.why(entry_of(rule_with("vwap")), prices, 3, Side.BUY) == "it crossed above VWAP"
 
 
+def test_quiet_trading_is_not_given_as_a_reason():
+    prices = candles([100 + at * 0.1 for at in range(25)], [100] * 24 + [40])
+    said = reasons.why(entry_of(rule_with("vwap")), prices, 24, Side.BUY)
+    assert "volume" not in said
+
+
 def test_volume_is_read_on_the_setups_own_candles():
     # Ninety 5-minute candles make thirty of 15 minutes; the last three traded double.
     prices = candles([100.0] * 72, [100] * 69 + [200] * 3)

@@ -308,8 +308,9 @@ export function ClosedTrades({
               <TableCell>
                 <ModeBadge mode={trade.mode} />
               </TableCell>
-              <TableCell className="min-w-56 whitespace-normal">
-                {trade.note}
+              <TableCell className="min-w-44 whitespace-normal">
+                {/* A closed trade's last note was about watching it, which is over. */}
+                {trade.status === 'closed' ? null : trade.note}
                 <Why trade={trade} />
               </TableCell>
             </TableRow>

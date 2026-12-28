@@ -678,7 +678,57 @@ def test_a_signal_waiting_for_room_is_given_up_when_it_is_too_old(world):
     for _ in range(3):
         world.step()
     assert [row["symbol"] for row in trades()] == ["SBIN"]
-    assert any("INFY not traded: the signal is too old" in text for text in words())
+    # What it waited for is the reason, not that time passed.
+    said = "INFY not traded: the most trades you allow are already open."
+    assert any(said in text for text in words())
+
+
+def test_a_signal_is_traded_when_its_price_comes_a_moment_later(world):
+    run_id = start(world, plain())
+    price = world.prices.pop(("SBIN", "NSE"))
+    world.signal(run_id, BUY, 100)
+    world.step()
+    assert trades() == []
+    assert not any("not traded" in text for text in words())
+    world.prices["SBIN", "NSE"] = price
+    world.step()
+    world.step()
+    assert [row["status"] for row in trades()] == ["open"]
+
+
+def test_a_signal_whose_price_never_comes_is_given_up_with_its_reason(world):
+    run_id = start(world, plain())
+    world.prices.clear()
+    world.signal(run_id, BUY, 100)
+    world.step()
+    world.step(301)
+    world.price(100)
+    for _ in range(3):
+        world.step()
+    assert trades() == []
+    said = [text for text in words() if "not traded" in text]
+    assert said == ["Buy signal in SBIN not traded: no live price came for it."]
+
+
+def test_one_missed_price_is_no_alert_and_a_lasting_one_is(world):
+    begin(world, plain())
+    price = world.prices.pop(("SBIN", "NSE"))
+    world.step()
+    world.prices["SBIN", "NSE"] = price
+    world.step()
+    assert world.alerts == [] and trades()[0]["note"] == ""
+    # The time without a price is counted afresh.
+    world.prices.clear()
+    world.step(28)
+    world.step(28)
+    assert world.alerts == []
+    world.step(3)
+    world.step()
+    assert len(world.alerts) == 1 and "no live price for SBIN" in world.alerts[0]
+    assert "no live price" in trades()[0]["note"]
+    world.price(100)
+    world.step()
+    assert trades()[0]["note"] == ""
 
 
 def test_a_trade_whose_charges_take_too_much_is_not_opened(world):

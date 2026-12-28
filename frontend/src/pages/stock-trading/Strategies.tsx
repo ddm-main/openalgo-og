@@ -93,6 +93,7 @@ export default function Strategies({ section }: { section: 'stock' | 'option' })
           settings={query.data.settings}
           draft={drafts[setup.id] ?? { name: setup.name, config: setup.config }}
           onDraft={(draft) => setDrafts((all) => ({ ...all, [setup.id]: draft }))}
+          running={records.data && (records.data[setup.id]?.running ?? []).length > 0}
           onChosen={setChosenId}
         />
       ) : null}

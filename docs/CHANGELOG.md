@@ -138,6 +138,25 @@ below that point to them have no file here.
   what the day made after charges, Live and Sandbox apart, each trade with the
   reason it closed, what is still open, and the strategies that did not trade. It is
   on at first and can be switched off in the settings on the Run page.
+- **Option past tests work with the new option hours.** NSE options trade until
+  15:45 since 7 December 2026, and a test stopped reading at 15:30, so its prices
+  never agreed with NSE's and it gave no result. A price may now differ from NSE's by
+  5%, and one signal without right prices is named instead of stopping the test.
+- **An option strategy can trade several times a day.** "Trades in the same stock"
+  held it to one, because it trades one index. That limit, "Open at the same time"
+  and the choice of what to wait for after a stop loss are gone from option strategies. Yours keep
+  working; Trades in the day (5 to start with) is now what limits them.
+- **Option strategies refuse VWAP and Volume rules**, because an index has no traded
+  volume and they could never agree. An option strategy you saved with one has to be
+  changed before it runs.
+- **Run lists the strategies that are not running**, with Start beside each. Saving a
+  strategy says whether it is running.
+- **A signal is no longer lost to one missing price.** It is tried again until it is
+  too old, and then the message says what it waited for. "No live price" is told
+  only after 30 seconds without one, and goes away when the price is back.
+- **The morning review looks again**, every 5 minutes until 11:00, when it could not
+  read your positions, such as before your broker login.
+- **Charges link to the brokerage you have saved**, in a strategy and in New test.
 - **Excel** beside a day's stocks, a day's trades and a past test's trades saves them
   as a CSV file that Excel opens.
 - **Past Tests add up trades by the hour they opened in**, so you can see which hours

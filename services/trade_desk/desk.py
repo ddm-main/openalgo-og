@@ -43,7 +43,7 @@ _LAST_LOOK = signals.MARKET_CLOSE + 10
 
 #: Trades to open the other way once an option's closing order has filled, by trade.
 _flips: dict[int, Want] = {}
-#: Signals that wait for a closing trade to make room, by run and instrument.
+#: Signals that wait for a closing trade to make room or for a price, by run and instrument.
 _waiting: dict[tuple[int, market.Instrument], Want] = {}
 
 
@@ -249,7 +249,7 @@ def _flipped(ctx: Context) -> list[Want]:
 
 
 def _still_waiting(readings: list[Reading]) -> list[Want]:
-    """The signals waiting for room, without those a newer candle has replaced."""
+    """The signals waiting for room or a price, without those a newer candle has replaced."""
     for reading in readings:
         _waiting.pop((reading.run_id, reading.instrument), None)
     wants = list(_waiting.values())
@@ -318,8 +318,9 @@ def _pass(ctx: Context) -> None:
     wants += _flipped(ctx)
     wants += crossings.crossed({key: price.last for key, price in ctx.prices.items()}, ctx.at)
     for want in _still_waiting(mine) + wants:
-        if opening.take(ctx, want):
-            _waiting[want.run_id, want.instrument] = want
+        again = opening.take(ctx, want)
+        if again is not None:
+            _waiting[want.run_id, want.instrument] = again
 
 
 def _end_stopped(ctx: Context) -> None:

@@ -12,6 +12,7 @@ import { DeskEvents } from '@/components/trade-desk/DeskEvents'
 import { DeskSettingsForm } from '@/components/trade-desk/DeskSettings'
 import { ClosedTrades, OpenTrades } from '@/components/trade-desk/DeskTrades'
 import { MorningReview } from '@/components/trade-desk/MorningReview'
+import { NotRunning } from '@/components/trade-desk/NotRunning'
 import { PastDays } from '@/components/trade-desk/PastDays'
 import { RunningSetups } from '@/components/trade-desk/RunningSetups'
 import { StartSetup } from '@/components/trade-desk/StartSetup'
@@ -54,7 +55,8 @@ export default function RunStrategies({ section }: { section: 'stock' | 'option'
   const kinds = KINDS[section]
   const [params] = useSearchParams()
   const first = Number(params.get('start')) || null
-  const [starting, setStarting] = useState(first !== null)
+  /** The strategy to start, or null for the first of the list. Undefined while the panel is closed. */
+  const [starting, setStarting] = useState<number | null | undefined>(first ?? undefined)
   const query = useQuery({
     queryKey: deskKey(kinds),
     queryFn: () => tradeDeskApi.desk(kinds),
@@ -74,6 +76,8 @@ export default function RunStrategies({ section }: { section: 'stock' | 'option'
       </div>
     )
   }
+  const running = new Set(desk.runs.map((run) => run.setup_id))
+  const idle = desk.setups.filter((setup) => !running.has(setup.id))
   return (
     <div data-page-flush className="flex min-w-0 flex-col">
       <PageHeader
@@ -96,7 +100,7 @@ export default function RunStrategies({ section }: { section: 'stock' | 'option'
             <Button
               className={BAND_BUTTON}
               disabled={desk.setups.length === 0}
-              onClick={() => setStarting(true)}
+              onClick={() => setStarting(null)}
             >
               <CirclePlay aria-hidden />
               Start a strategy
@@ -110,12 +114,12 @@ export default function RunStrategies({ section }: { section: 'stock' | 'option'
           trades while it runs.
         </Problem>
       ) : null}
-      {starting && desk.setups.length > 0 ? (
+      {starting !== undefined && desk.setups.length > 0 ? (
         <StartSetup
           desk={desk}
           section={section}
-          first={first}
-          onClose={() => setStarting(false)}
+          first={starting}
+          onClose={() => setStarting(undefined)}
         />
       ) : null}
       <FigureBand label="Today" figures={figuresOf(desk)} />
@@ -128,6 +132,7 @@ export default function RunStrategies({ section }: { section: 'stock' | 'option'
           description="Start a strategy in Sandbox to see how it trades live prices with practice money."
         />
       )}
+      {idle.length > 0 ? <NotRunning setups={idle} onStart={setStarting} /> : null}
       {desk.open.length > 0 ? <OpenTrades trades={desk.open} /> : null}
       {desk.closed.length > 0 ? <ClosedTrades trades={desk.closed} /> : null}
       <PastDays kinds={kinds} />

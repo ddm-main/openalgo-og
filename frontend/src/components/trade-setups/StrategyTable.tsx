@@ -95,7 +95,7 @@ export function StrategyTable({
                     ))}
                   </span>
                 ) : (
-                  <span className="text-text-2">No</span>
+                  <span className="text-text-2">Not running</span>
                 )}
               </TableCell>
               <TableCell className="text-right">

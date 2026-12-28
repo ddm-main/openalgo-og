@@ -22,8 +22,10 @@ _VOLUME_PCT = 10.0
 #: price at the day's limit, or its trading in a few bursts, many minutes pass without a trade.
 _BUSY_VALUE = 100_000_000
 _MOST_MISSING_MINUTES = 5
-#: How far an option's high, low or last price may be from NSE's: the larger of the two.
-_OPTION_PCT = 2.0
+#: How far an option's high, low or last price may be from NSE's: the larger of the two. A broker's
+#: candles can miss a spike of one trade; Kotak's were 2.8% off at one low on 24 December 2026. A
+#: wrong contract or scale is off by far more.
+_OPTION_PCT = 5.0
 _OPTION_RUPEES = 0.25
 
 
@@ -109,8 +111,10 @@ def check_option(day: Candles, truth: Listed, session: int) -> Problem | None:
         if abs(broker - nse) > max(_OPTION_RUPEES, nse * _OPTION_PCT / 100):
             return Problem(name, round(broker, 2), round(nse, 2))
     traded = truth.volume * truth.lot * truth.last
-    if traded >= _BUSY_VALUE and session - len(day) > _MOST_MISSING_MINUTES:
-        return Problem("minutes", len(day), session)
+    # Options trade on after the index has closed, and a session is counted from the index.
+    found = int((day.time < day.time[0] + session * 60).sum())
+    if traded >= _BUSY_VALUE and session - found > _MOST_MISSING_MINUTES:
+        return Problem("minutes", found, session)
     return None
 
 

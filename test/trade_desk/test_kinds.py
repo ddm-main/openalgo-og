@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 from datetime import date, datetime, timedelta
 from typing import Any
 
@@ -15,11 +16,17 @@ from services import history_service
 from services.risk import Side
 from services.stock_filter import scan
 from services.stock_filter.clock import IST
-from services.trade_desk import checks, contracts, market, review, settings, signals
+from services.trade_desk import checks, contracts, market, review, schedule, settings, signals
 from services.trade_desk.contracts import NoContract
 from services.trade_desk.market import Price
 from services.trade_setups import past_candles
-from services.trade_setups.settings import SetupError, parse_setup
+from services.trade_setups.settings import (
+    SetupError,
+    complete,
+    parse_setup,
+    rule_with,
+    starting_setup,
+)
 
 NIFTY = ("NIFTY", "NSE_INDEX")
 CALL, PUT = ("NIFTY24DEC2625000CE", "NFO"), ("NIFTY24DEC2625000PE", "NFO")
@@ -256,6 +263,63 @@ def test_partial_exit_needs_two_lots():
     setup["exits"]["partial"]["on"] = True
     with pytest.raises(SetupError, match="2 lots"):
         parse_setup(setup, "option")
+
+
+def test_an_option_strategy_trades_its_index_more_than_once_a_day(options):
+    setup = option_setup()
+    for name, group in starting_setup("average_cross", "option")["limits"].items():
+        setup["limits"][name] = {**group}
+    setup["limits"]["wait"]["on"] = False
+    run_id = start(options, setup, "option")
+    for _ in range(2):
+        option_signal(options, run_id)
+        for _pass in range(2):
+            options.step()
+        store.ask_change(USER, trades()[-1]["id"], close_asked=True)
+        for _pass in range(3):
+            options.step()
+    assert [row["status"] for row in trades()] == ["closed", "closed"]
+
+
+@pytest.mark.parametrize("rule", ["vwap", "volume"])
+@pytest.mark.parametrize("place", ["trigger", "confirmations", "opposite"])
+def test_option_setups_refuse_rules_that_need_volume(rule, place):
+    if rule == "volume" and place != "confirmations":
+        pytest.skip("Volume can only confirm a trade.")
+    setup, used = option_setup(), rule_with(rule)
+    if place == "trigger":
+        setup["entry"]["trigger"] = used
+    elif place == "confirmations":
+        setup["entry"]["confirmations"] = [{**used, "candle": "5m"}]
+    else:
+        setup["exits"]["opposite"] = {"on": True, **used}
+    with pytest.raises(SetupError, match="an index does not have"):
+        parse_setup(setup, "option")
+
+
+def test_an_option_strategy_saved_with_settings_since_taken_away_still_works():
+    now = parse_setup(option_setup(), "option")
+    old = copy.deepcopy(now)
+    old["limits"]["per_stock"] = {"on": True, "count": 1}
+    old["limits"]["open"] = {"on": True, "count": 3}
+    old["limits"]["wait"]["scope"] = "all"
+    saved = copy.deepcopy(old)
+    assert complete(old, "option") == now
+    assert old == saved
+    # A stock strategy still has them.
+    assert complete(plain())["limits"]["per_stock"] == plain()["limits"]["per_stock"]
+    # Anything else that does not belong is refused, not quietly dropped.
+    old["limits"]["unknown"] = {}
+    with pytest.raises(SetupError):
+        parse_setup(complete(old, "option"), "option")
+
+
+def test_each_kind_starts_with_gains_of_its_own_size():
+    first = {
+        kind: starting_setup("average_cross", kind)["exits"]["partial"]["parts"][0]["at_pct"]
+        for kind in ("stock", "swing", "option")
+    }
+    assert first == {"stock": 1, "swing": 5, "option": 20}
 
 
 # --- Swing ------------------------------------------------------------------------
@@ -612,6 +676,54 @@ def test_the_review_sells_nothing_unless_asked(world, monkeypatch):
     monkeypatch.setattr(review, "_positions", lambda *_args: held)
     review.run_review(USER, world.now)
     assert trades()[0]["close_asked"] is False
+
+
+def test_a_review_made_before_the_broker_login_is_made_again_after_it(world, monkeypatch):
+    unread, made = ["live"], []
+    monkeypatch.setattr(schedule, "now_ist", lambda: world.now)
+    monkeypatch.setattr(schedule, "is_trading_day", lambda _day: True)
+    monkeypatch.setattr(scan, "api_key_for", lambda _user: "key")
+
+    def positions(mode, _key):
+        if mode == "sandbox":
+            made.append(world.now.strftime("%H:%M"))
+        return None if mode in unread else []
+
+    monkeypatch.setattr(review, "_positions", positions)
+    settings.save(USER, dict(settings.START), world.now.date())
+
+    def pass_minutes(count):
+        for _ in range(count):
+            schedule.review_tick()
+            world.now += timedelta(minutes=1)
+
+    world.now = world.now.replace(hour=9, minute=20)
+    pass_minutes(11)
+    assert made == ["09:20", "09:25", "09:30"]
+    said = [text for text in words() if text.startswith("Morning review")]
+    assert len(said) == 1 and "Live positions could not be read" in said[0]
+    unread.clear()
+    pass_minutes(15)
+    # Everything was read, so once is enough.
+    assert made[3:] == ["09:35"]
+    said = [text for text in words() if text.startswith("Morning review")]
+    assert len(said) == 2 and "could not be read" not in said[1]
+
+
+def test_a_review_that_breaks_is_told_once_a_morning(world, monkeypatch):
+    monkeypatch.setattr(schedule, "now_ist", lambda: world.now)
+    monkeypatch.setattr(schedule, "is_trading_day", lambda _day: True)
+
+    def broken(*_args):
+        raise RuntimeError("no")
+
+    monkeypatch.setattr(review, "run_review", broken)
+    settings.save(USER, dict(settings.START), world.now.date())
+    world.now = world.now.replace(hour=9, minute=20)
+    for _ in range(3):
+        schedule.review_tick()
+        world.now += timedelta(minutes=5)
+    assert len([text for text in words() if "review could not be made" in text]) == 1
 
 
 def test_what_stopped_setups_read_is_dropped_after_a_while():

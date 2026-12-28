@@ -21,6 +21,10 @@ _PRICES = ("open", "high", "low", "close")
 _EXACT = 1e-6
 _MOST_PAISE = 2**31
 _MARKET_CLOSE = 15 * 60 + 30
+#: Options trade until 15:45 since 7 December 2026, and until 15:30 on their expiry day. NSE's daily
+#: file counts those minutes, so candles without them would never agree with it.
+_OPTIONS_CLOSE = 15 * 60 + 45
+_OPTION_EXCHANGES = frozenset({"NFO", "BFO"})
 #: The minutes of a daily candle.
 WHOLE_DAY = 375
 
@@ -76,7 +80,7 @@ def _take(candles: Candles, wanted: Any) -> Candles:
     )
 
 
-def clean(rows: list[dict[str, Any]], minutes: int) -> Candles:
+def clean(rows: list[dict[str, Any]], minutes: int, close: int = _MARKET_CLOSE) -> Candles:
     """The broker's rows as candles: market hours only, in order, each time once, prices whole."""
     table = np.array(
         [
@@ -102,7 +106,7 @@ def clean(rows: list[dict[str, Any]], minutes: int) -> Candles:
         minutes=minutes,
     )
     minute = candles.minute
-    return _take(candles, (minute >= MARKET_OPEN) & (minute < _MARKET_CLOSE))
+    return _take(candles, (minute >= MARKET_OPEN) & (minute < close))
 
 
 def join(before: Candles, after: Candles) -> Candles:
@@ -133,7 +137,13 @@ def _download(stock: tuple[str, str, int], first: date, last: date, api_key: str
         if code == 403:
             raise CandlesUnavailable("Your broker is not logged in. Log in, then try again.")
         return None
-    return clean(response.get("data") or [], minutes)
+    close = _OPTIONS_CLOSE if exchange in _OPTION_EXCHANGES else _MARKET_CLOSE
+    return clean(response.get("data") or [], minutes, close)
+
+
+def _is_cut_short(exchange: str, saved: Candles) -> bool:
+    """Whether an option's candles were saved before the minutes after 15:30 were kept."""
+    return exchange in _OPTION_EXCHANGES and not (saved.minute >= _MARKET_CLOSE).any()
 
 
 def between(candles: Candles, first: date, last: date) -> Candles:
@@ -181,6 +191,14 @@ def load(stock: tuple[str, str, int], first: date, last: date, api_key: str) -> 
         days = (first, last)
     else:
         found = _unpack(saved[2], minutes)
+        if _is_cut_short(exchange, found):
+            # One that has expired can no longer be had, and then what was saved is all there is.
+            whole = _download(stock, saved[0], saved[1], api_key)
+            if whole is not None and len(whole) > len(found):
+                found = whole
+                trade_setups_db.save_candles(
+                    stock, (saved[0], saved[1]), _pack(found), stored(now_ist())
+                )
         gaps = _missing((saved[0], saved[1]), first, last)
         for gap in gaps:
             more = _download(stock, *gap, api_key)

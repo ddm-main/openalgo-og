@@ -95,7 +95,7 @@ export function RunningSetups({ runs }: { runs: DeskRun[] }) {
               <TableCell className={cn('text-right font-mono', signTone(run.money))}>
                 {priceText(run.money)}
               </TableCell>
-              <TableCell className="min-w-56 whitespace-normal">{stateOf(run)}</TableCell>
+              <TableCell className="min-w-44 whitespace-normal">{stateOf(run)}</TableCell>
               <TableCell className={cn('w-20 text-right', PIN_END, PIN_BODY)}>
                 <StopButton run={run} />
               </TableCell>

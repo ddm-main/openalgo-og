@@ -42,6 +42,10 @@ describe('SetupCostBand', () => {
     expect(screen.getByText('₹55')).toBeInTheDocument()
     expect(api.cost).toHaveBeenCalledWith('stock', config, 500, 1)
     expect(screen.queryByText(/Charges take/)).toBeNull()
+    expect(screen.getByRole('link', { name: 'Change it' })).toHaveAttribute(
+      'href',
+      '/sandbox/commissions'
+    )
     expect(screen.queryByText(/is at risk/)).toBeNull()
   })
 

@@ -36,6 +36,14 @@ import { SetupForm } from './SetupForm'
 import { StrategyHistory } from './StrategyHistory'
 import { copyName, isChanged, NAME_LENGTH, type StrategyDraft, wrongNumbers } from './setupDraft'
 
+/** A saved strategy trades only once it is started, which is easy to miss after a change. */
+function savedWords(running: boolean | undefined): string {
+  if (running === undefined) return 'Strategy saved.'
+  return running
+    ? 'Strategy saved. New trades use it from the next candle.'
+    : 'Strategy saved. It is not running. Press Run on this page to start it.'
+}
+
 /** Every setting of one strategy. The page holds the draft, so closing the panel keeps it. */
 export function StrategyPanel({
   kind,
@@ -44,6 +52,7 @@ export function StrategyPanel({
   settings,
   draft,
   onDraft,
+  running,
   onChosen,
 }: {
   kind: SetupKind
@@ -52,6 +61,8 @@ export function StrategyPanel({
   settings: SetupSettings
   draft: StrategyDraft
   onDraft: (draft: StrategyDraft | null) => void
+  /** Whether it is trading now; undefined until that is read. */
+  running: boolean | undefined
   /** Another strategy to change, or null to close the panel. */
   onChosen: (id: number | null) => void
 }) {
@@ -97,7 +108,7 @@ export function StrategyPanel({
   const save = useMutation({
     mutationFn: () => tradeSetupsApi.change(setup.id, name, config),
     onSuccess: async () => {
-      showToast.success('Strategy saved.')
+      showToast.success(savedWords(running))
       await refresh()
       await queryClient.invalidateQueries({ queryKey: RECORDS_KEY })
       onDraft(null)

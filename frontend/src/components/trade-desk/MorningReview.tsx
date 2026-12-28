@@ -79,7 +79,7 @@ export function MorningReview() {
       title="Morning review"
       detail={
         review
-          ? `Last done ${dayTimeText(review.at)}. Stocks are judged by the daily Supertrend (10, 3), and this section's trades by their own stop loss and target.`
+          ? `Last done ${dayTimeText(review.at)}. Your own shares are marked by their daily trend, and trades made here by their stop loss and target.`
           : 'At 9:20 every position you hold is looked at, and marked keep or exit by your rules.'
       }
       actions={
@@ -102,7 +102,7 @@ export function MorningReview() {
         <Problem>
           Positions in{' '}
           {review.unread.map((mode) => (mode === 'live' ? 'Live' : 'Sandbox')).join(' and ')} could
-          not be read. Log in to your broker, then look again.
+          not be read. Log in to your broker. It looks again by itself until 11:00.
         </Problem>
       ) : null}
       {review && review.rows.length > 0 ? <ReviewTable rows={review.rows} /> : null}

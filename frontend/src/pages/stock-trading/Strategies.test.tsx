@@ -64,6 +64,17 @@ describe('Strategies', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled())
   })
 
+  it.each([
+    [['sandbox'], 'Strategy saved. New trades use it from the next candle.'],
+    [[], 'Strategy saved. It is not running. Press Run on this page to start it.'],
+  ])('says after a save whether the strategy is running: %j', async (running, said) => {
+    api.records.mockResolvedValue({ 1: { test: null, sandbox: null, live: null, running } })
+    await open()
+    type('Start a trade when, Crossover: Fast length', '12')
+    await press('Save')
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith(said))
+  })
+
   it('refuses to save while a number is empty', async () => {
     await open()
     type('Start a trade when, Crossover: Fast length', '')

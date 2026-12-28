@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any
 
 from database import trade_desk_db as store
@@ -27,6 +27,8 @@ RETRY_EXIT_AFTER = 15
 RETRY_STOP_AFTER = 300
 #: Seconds before the stop order at the exchange is moved again.
 MOVE_STOP_AFTER = 60
+#: Seconds a trade is without a live price before the trader is told.
+TELL_NO_PRICE_AFTER = 30
 #: How far the stop loss must have moved, in percent of it, for its order to follow.
 _WORTH_MOVING_PCT = 0.2
 #: How long the broker's list of positions may take to show a new fill.
@@ -241,6 +243,7 @@ def _finish(ctx: Context, row: Row, reason: str, done: str) -> None:
             "exit_reason": reason,
             "closed_at": ctx.at,
             "close_asked": False,
+            "note": "",
         },
     )
     ended = f"made {net:.2f}" if net >= 0 else f"lost {-net:.2f}"
@@ -567,6 +570,22 @@ def close_whole(ctx: Context, row: Row, reason: str) -> None:
     send_exit(ctx, row, row["held"], reason)
 
 
+def _no_price_words(row: Mapping[str, Any]) -> str:
+    return (
+        f"There is no live price for {row['symbol']}, so its stop loss cannot be watched. "
+        "Check that your broker is logged in."
+    )
+
+
+def _without_price(ctx: Context, row: Row) -> None:
+    """Alert once prices have stayed away. One dropped request says nothing about the broker."""
+    since = row["state"].get("no_price_since")
+    if since is None:
+        ctx.mark(row, "no_price_since", ctx.at.isoformat())
+    elif ctx.seconds_since(datetime.fromisoformat(since)) >= TELL_NO_PRICE_AFTER:
+        ctx.alert_once(row, _no_price_words(row))
+
+
 def follow(ctx: Context, row: Row) -> None:
     """Judge one open trade at the latest price."""
     _apply_change(ctx, row)
@@ -579,12 +598,10 @@ def follow(ctx: Context, row: Row) -> None:
         close_whole(ctx, row, reason)
         return
     if seen is None:
-        ctx.alert_once(
-            row,
-            f"There is no live price for {row['symbol']}, so its stop loss cannot be watched. "
-            "Check that your broker is logged in.",
-        )
+        _without_price(ctx, row)
         return
+    if row["note"] == _no_price_words(row):
+        ctx.change(row, note="")
     trade, levels = ctx.trade(row)
     exits = manage.on_price(trade, seen.last, row["config"]["exits"])
     if not exits:

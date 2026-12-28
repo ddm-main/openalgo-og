@@ -465,6 +465,42 @@ describe('RunStrategies', () => {
     expect(await screen.findByRole('button', { name: /^1 .*loss of ₹50/ })).toBeVisible()
   })
 
+  it('lists the strategies that are not running and starts the one that is pressed', async () => {
+    await open({
+      runs: [run],
+      setups: [
+        { id: 1, name: 'Opening range', kind: 'stock' },
+        { id: 2, name: 'Averages', kind: 'stock' },
+        { id: 3, name: 'Daily averages', kind: 'swing' },
+      ],
+    })
+    const idle = within(screen.getByRole('table', { name: 'Not running' }))
+    expect(idle.getAllByRole('button').map((each) => each.getAttribute('aria-label'))).toEqual([
+      'Start Averages',
+      'Start Daily averages',
+    ])
+    await userEvent.click(button('Start Daily averages'))
+    expect(await screen.findByLabelText('Strategy')).toHaveValue('3')
+  })
+
+  it('does not list strategies as not running when all of them run', async () => {
+    await open({ runs: [run], setups: [{ id: 1, name: 'Opening range', kind: 'stock' }] })
+    expect(screen.queryByRole('table', { name: 'Not running' })).toBeNull()
+  })
+
+  it('leaves out what was said about watching a trade that is now closed', async () => {
+    const note = 'There is no live price for SBIN'
+    const closed = { ...trade, exit_price: 99, closed_at: '2026-12-24T11:00:00+05:30' }
+    await open({
+      closed: [
+        { ...closed, note, status: 'closed' },
+        { ...closed, id: 10, symbol: 'TCS', note: 'It was not filled.', status: 'missed' },
+      ],
+    })
+    expect(screen.getByRole('row', { name: /TCS/ })).toHaveTextContent('It was not filled.')
+    expect(screen.queryByText(note)).toBeNull()
+  })
+
   it('opens the start panel with the strategy a link names', async () => {
     api.desk.mockResolvedValue(base)
     renderWithQuery(<RunStrategies section="stock" />, { route: '/stock-trading/run?start=2' })

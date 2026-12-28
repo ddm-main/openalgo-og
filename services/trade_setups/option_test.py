@@ -33,7 +33,8 @@ _INDEX_EXCHANGE = "NSE_INDEX"
 _INDEX_PCT = 0.5
 #: Strikes each side of the first guess that are compared by price.
 _BESIDE = 2
-#: More signals than this without an option price and the result would mislead.
+#: More signals than this without an option price and the result would mislead. One alone
+#: beside trades that were made is only named in the result, because a short test has few signals.
 MOST_MISSING = 0.10
 
 
@@ -267,6 +268,17 @@ class OptionJob(Job):
             )
         return "Your broker's index prices differ from NSE's on these days. Choose other days."
 
+    def _first_wrong(self) -> str:
+        """The first option left out, with both figures, so the trader can judge the refusal."""
+        for row in self.checks.left_out:
+            figure = _FIGURES.get(row["what"])
+            if row["symbol"] not in option_days.INDEXES and figure and row["broker"] is not None:
+                return (
+                    f"First: the {figure} of {row['symbol']} on {row['date']} is "
+                    f"{row['broker']:.2f} at your broker and {row['nse']:.2f} at NSE. "
+                )
+        return ""
+
     def _walk(self, ready: Ready, shared: simulate.Shared) -> simulate.Walk:
         ways = Contracts(self, ready.setup["option"])
         return OptionWalk(
@@ -283,13 +295,18 @@ class OptionJob(Job):
         walks = super()._trade(ready, days)
         for walk in walks:
             unread = walk.missed["no_option_prices"]
-            if unread > (unread + len(walk.trades)) * MOST_MISSING:
+            made = len(walk.trades)
+            if unread > (unread + made) * MOST_MISSING and (unread > 1 or made == 0):
                 raise TestRefused(
-                    f"{unread} signals could not be traded because their options had no right "
-                    "prices, so the result would mislead. Choose other days, or strikes nearer to "
-                    "the index."
+                    f"{unread} of {unread + made} signals could not be traded because their "
+                    f"options had no right prices, so the result would mislead. {self._first_wrong()}Choose other days, "
+                    "or strikes nearer to the index."
                 )
         return walks
+
+
+#: What a figure that differs is called.
+_FIGURES = {"high": "highest price", "low": "lowest price", "close": "last price"}
 
 
 def _index_problem(day: Candles, close: float) -> Problem | None:

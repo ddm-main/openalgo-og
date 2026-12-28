@@ -16,6 +16,7 @@ import threading
 import time
 from unittest.mock import MagicMock, patch
 
+import httpx
 import pytest
 
 import broker.kotak.api.data as kotak_data
@@ -89,6 +90,32 @@ def test_retry_after_header_is_honoured(broker_data, no_real_sleep):
         broker_data._make_quotes_request("nse_cm|Nifty 50")
 
     assert no_real_sleep.call_args_list[0].args[0] == 3.0
+
+
+def _dropping(times):
+    """A client whose first requests find their connection closed by Kotak."""
+    calls = []
+
+    class Client:
+        def get(self, url, headers=None, timeout=None):
+            calls.append(url)
+            if len(calls) <= times:
+                raise httpx.RemoteProtocolError("Server disconnected without sending a response.")
+            return FakeResponse(200)
+
+    return Client(), calls
+
+
+@pytest.mark.parametrize(("times", "asked", "got"), [(1, 2, True), (2, 2, False)])
+def test_a_dropped_connection_is_asked_once_more(broker_data, no_real_sleep, times, asked, got):
+    client, calls = _dropping(times)
+
+    with patch.object(kotak_data, "get_httpx_client", return_value=client):
+        result = broker_data._make_quotes_request("nse_cm|Nifty 50")
+
+    assert (result is not None) == got
+    assert len(calls) == asked
+    no_real_sleep.assert_not_called()
 
 
 def test_a_non_429_error_is_not_retried(broker_data, no_real_sleep):

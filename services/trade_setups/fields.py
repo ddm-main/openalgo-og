@@ -109,7 +109,7 @@ RULES: dict[str, Rule] = {
         "Price closes beyond the high or low of the first minutes of the day.",
         {
             "minutes": _count("First", 15, 5, 120, "minutes"),
-            "extra_pct": _number("Beyond it by", 0, 0, 5, "%"),
+            "extra_pct": _number("Past it by", 0, 0, 5, "%"),
         },
     ),
     "average_cross": Rule(
@@ -139,8 +139,8 @@ RULES: dict[str, Rule] = {
     ),
     "vwap": Rule(
         "VWAP",
-        "Price crosses the day's volume-weighted average price.",
-        {"extra_pct": _number("Beyond it by", 0, 0, 5, "%")},
+        "Price crosses VWAP, the day's average price.",
+        {"extra_pct": _number("Past it by", 0, 0, 5, "%")},
     ),
     "rsi": Rule(
         "RSI",
@@ -162,7 +162,7 @@ RULES: dict[str, Rule] = {
     ),
     "adx": Rule(
         "ADX",
-        "The trend is strong enough, in either direction.",
+        "The trend is strong enough, up or down.",
         {
             "length": _count("Length", 14, 2, 200),
             "above": _number("Above", 20, 1, 99),
@@ -179,7 +179,7 @@ RULES: dict[str, Rule] = {
     ),
     "stochastic": Rule(
         "Stochastic",
-        "The main line crosses its signal line, short of the level where it is overdone.",
+        "The main line crosses its signal line and is not already too high or too low.",
         {
             "length": _count("Length", 14, 2, 200),
             "smooth": _count("Smoothing", 3, 1, 50),
@@ -213,12 +213,12 @@ RULES: dict[str, Rule] = {
     "previous_day": Rule(
         "Previous day's high and low",
         "Price closes beyond yesterday's high or low.",
-        {"extra_pct": _number("Beyond it by", 0, 0, 5, "%")},
+        {"extra_pct": _number("Past it by", 0, 0, 5, "%")},
     ),
     "pivot_range": Rule(
         "Central pivot range",
         "Price closes above or below the range around yesterday's average price.",
-        {"extra_pct": _number("Beyond it by", 0, 0, 5, "%")},
+        {"extra_pct": _number("Past it by", 0, 0, 5, "%")},
     ),
     "strong_candle": Rule(
         "Strong candle",
@@ -229,7 +229,7 @@ RULES: dict[str, Rule] = {
     ),
     "volume": Rule(
         "Volume",
-        "The candle traded more than the ones before it, in either direction.",
+        "The candle traded more than the ones before it, up or down.",
         {
             "times": _number("At least", 1.5, 0.1, 50, "x the average"),
             "length": _count("Average of", 20, 2, 200, "candles"),
@@ -259,7 +259,7 @@ ENTRY: dict[str, Setting] = {
     "again": _count(
         "Enter the same stock again after a stop loss, at most (0 means never)", 0, 0, 10, "times"
     ),
-    "late": _switch("Also enter a stock whose signal came before it was listed"),
+    "late": _switch("Also take a signal that came before the stock was on the list"),
     "needed": _count("Confirmations needed (0 means all)", 0, 0, MOST_CONFIRMATIONS),
     "most_run_pct": _number(
         "Skip a stock already up or down more than (0 means no limit)", 0, 0, 100, "%"
@@ -275,7 +275,7 @@ ENTRY: dict[str, Setting] = {
         ("limit", "Limit"),
     ),
     "limit_pct": _when(
-        _number("At most this far beyond the signal price", 0.1, 0, 10, "%"), "order", "limit"
+        _number("At most this far from the signal price", 0.1, 0, 10, "%"), "order", "limit"
     ),
     "cancel_minutes": _when(
         _count("Cancel if not filled in", 2, 1, 60, "minutes"), "order", "limit"
@@ -288,7 +288,7 @@ ENTRY: dict[str, Setting] = {
         "%",
     ),
     "spread_pct": _number(
-        "Skip when the gap between buyers and sellers is above (0 means no limit)",
+        "Skip when the buy and sell prices are apart by more than (0 means no limit)",
         0.2,
         0,
         100,
@@ -297,9 +297,9 @@ ENTRY: dict[str, Setting] = {
     "first": _choice(
         "When several stocks signal together, take first",
         "volume",
-        ("volume", "The one trading the most above its usual volume"),
-        ("move", "The one that has moved the most today"),
-        ("list", "The one that is first on the list"),
+        ("volume", "The one with the most extra volume"),
+        ("move", "The biggest move today"),
+        ("list", "The first on the list"),
     ),
     "most_stocks": _count("Stocks watched at once, the first on the list", 30, 1, 50),
     "stocks": _choice(
@@ -314,7 +314,7 @@ ENTRY: dict[str, Setting] = {
 EXITS: dict[str, Group] = {
     "stop": Group(
         "Stop loss",
-        "Always on. Closes the trade at the most you accept to lose.",
+        "Always on. Closes the trade at a loss you choose.",
         {
             "type": _choice(
                 "Set by",
@@ -353,7 +353,7 @@ EXITS: dict[str, Group] = {
             "type": _choice(
                 "Follow",
                 "smooth",
-                ("smooth", "The best price, smoothly"),
+                ("smooth", "The best price, all the time"),
                 ("steps", "The best price, in steps"),
                 ("supertrend", "Supertrend"),
                 ("average", "A moving average"),
@@ -363,7 +363,7 @@ EXITS: dict[str, Group] = {
             ),
             "distance_pct": _when(_number("Stay behind by", 0.5, 0.01, 100, "%"), "type", "smooth"),
             "step_pct": _when(
-                _number("For each such gain, move up by", 0.5, 0.01, 100, "%"), "type", "steps"
+                _number("Move up for every gain of", 0.5, 0.01, 100, "%"), "type", "steps"
             ),
             "length": _when(_count("Length", 10, 1, 500), "type", "supertrend", "average"),
             "factor": _when(_number("Factor", 2, 0.1, 20), "type", "supertrend"),
@@ -372,16 +372,16 @@ EXITS: dict[str, Group] = {
     ),
     "to_entry": Group(
         "Move stop to entry price",
-        "After a gain you choose, the trade can no longer end in a loss of its own.",
+        "After a gain you choose, the stop loss moves to your entry price.",
         {
             "on": _switch("On"),
             "after_pct": _number("After a gain of", 1, 0.01, 100, "%"),
-            "extra_pct": _number("Beyond the entry price by", 0.1, 0, 10, "%"),
+            "extra_pct": _number("Past the entry price by", 0.1, 0, 10, "%"),
         },
     ),
     "time_limit": Group(
         "Time limit",
-        "Closes a trade that is not getting anywhere.",
+        "Closes a trade that is not moving enough.",
         {
             "on": _switch("On"),
             "minutes": _count("After", 60, 1, 375, "minutes"),
@@ -405,7 +405,7 @@ EXITS: dict[str, Group] = {
         "not use it.",
         {
             "on": _switch("On", True),
-            "beyond_pct": _number("Place it beyond the stop loss by", 0.2, 0, 20, "%"),
+            "beyond_pct": _number("Place it past the stop loss by", 0.2, 0, 20, "%"),
         },
     ),
 }
@@ -544,8 +544,8 @@ QUANTITY: dict[str, Setting] = {
     "method": _choice(
         "Quantity from",
         "risk",
-        ("risk", "The most you accept to lose on a trade, in rupees"),
-        ("risk_pct", "The most you accept to lose on a trade, in % of capital"),
+        ("risk", "The most to lose on a trade, in rupees"),
+        ("risk_pct", "The most to lose on a trade, in % of capital"),
         ("fixed", "A fixed number of shares"),
         ("money", "A fixed amount of money"),
     ),
@@ -651,13 +651,26 @@ class Form:
     limits: Mapping[str, Group]
     quantity: Mapping[str, Setting]
     times: Mapping[str, Setting]
+    #: One part of a partial exit.
+    partial: Mapping[str, Setting]
     option: Mapping[str, Setting] | None = None
-    #: Rules that need more than one candle a day.
+    #: Rules this kind cannot use, and why not, for the trader.
     without_rules: frozenset[str] = frozenset()
+    why_without: str = ""
+    #: Settings this kind had once, as ``part.group`` or ``part.group.field``. A strategy saved with
+    #: one is read without it.
+    dropped: frozenset[str] = frozenset()
 
 
 def _with(group: Group, **fields: Setting) -> Group:
     return replace(group, fields={**group.fields, **fields})
+
+
+def _partial(gain: float) -> dict[str, Setting]:
+    return {
+        "at_pct": _number("Gain", gain, 0.01, 100, "%"),
+        "share_pct": _count("Part to sell", 50, 1, 99, "%"),
+    }
 
 
 def _without(fields: Mapping[str, Any], *names: str) -> dict[str, Any]:
@@ -687,14 +700,23 @@ def _option_form() -> Form:
             type=_choice(
                 "Follow",
                 "smooth",
-                ("smooth", "The best price, smoothly"),
+                ("smooth", "The best price, all the time"),
                 ("steps", "The best price, in steps"),
             ),
             start_pct=replace(trail["start_pct"], default=20),
             distance_pct=replace(trail["distance_pct"], default=10),
             step_pct=replace(trail["step_pct"], default=10),
         ),
-        "to_entry": _with(EXITS["to_entry"], after_pct=replace(to_entry["after_pct"], default=20)),
+        "to_entry": _with(
+            EXITS["to_entry"],
+            after_pct=replace(to_entry["after_pct"], default=20),
+            # Buying and selling one lot costs about this much of what it costs.
+            extra_pct=replace(to_entry["extra_pct"], default=1),
+        ),
+        "time_limit": _with(
+            EXITS["time_limit"],
+            below_pct=replace(EXITS["time_limit"].fields["below_pct"], default=5),
+        ),
         "add": Group(
             EXITS["add"].label,
             "Buys more of the same option after a gain while the entry rules still agree. The "
@@ -713,7 +735,10 @@ def _option_form() -> Form:
         ),
     }
     limits = {
-        **_without(LIMITS, "same_side"),
+        # One index is traded, one trade at a time, so limits for each stock would only repeat
+        # the trades in the day.
+        **_without(LIMITS, "same_side", "per_stock", "open"),
+        "wait": replace(LIMITS["wait"], fields=_without(LIMITS["wait"].fields, "scope")),
         "open_loss": Group(
             "Loss on open options",
             "Closes every open option once together they are losing this much.",
@@ -739,8 +764,8 @@ def _option_form() -> Form:
             "Quantity from",
             "fixed",
             ("fixed", "A fixed number of lots"),
-            ("risk", "The most you accept to lose on a trade, in rupees"),
-            ("risk_pct", "The most you accept to lose on a trade, in % of capital"),
+            ("risk", "The most to lose on a trade, in rupees"),
+            ("risk_pct", "The most to lose on a trade, in % of capital"),
         ),
         "lots": _when(_count("Lots for each trade", 1, 1, 1000, "lots"), "method", "fixed"),
         "risk": QUANTITY["risk"],
@@ -756,7 +781,19 @@ def _option_form() -> Form:
         entry["most_run_pct"],
         label="Skip when the index is already up or down more than (0 means no limit)",
     )
-    return Form(entry, exits, limits, quantity, TIMES, OPTION)
+    return Form(
+        entry,
+        exits,
+        limits,
+        quantity,
+        TIMES,
+        _partial(20),
+        OPTION,
+        without_rules=frozenset({"vwap", "volume"}),
+        why_without="needs traded volume, which an index does not have, so an option strategy "
+        "cannot use it",
+        dropped=frozenset({"limits.per_stock", "limits.open", "limits.wait.scope"}),
+    )
 
 
 def _swing_form() -> Form:
@@ -795,6 +832,11 @@ def _swing_form() -> Form:
             distance_pct=replace(EXITS["trail"].fields["distance_pct"], default=3),
             step_pct=replace(EXITS["trail"].fields["step_pct"], default=3),
         ),
+        "to_entry": _with(
+            EXITS["to_entry"],
+            after_pct=replace(EXITS["to_entry"].fields["after_pct"], default=5),
+            extra_pct=replace(EXITS["to_entry"].fields["extra_pct"], default=0.5),
+        ),
         "time_limit": _with(
             EXITS["time_limit"],
             minutes=_count("After", 15, 1, 365, "days"),
@@ -813,7 +855,14 @@ def _swing_form() -> Form:
     )
     times = {"first_entry": _time("Review and enter at", "09:20")}
     return Form(
-        entry, exits, limits, QUANTITY, times, without_rules=frozenset({"opening_range", "vwap"})
+        entry,
+        exits,
+        limits,
+        QUANTITY,
+        times,
+        _partial(5),
+        without_rules=frozenset({"opening_range", "vwap"}),
+        why_without="needs candles within the day, so a swing strategy cannot use it",
     )
 
 
@@ -836,13 +885,7 @@ KEEP = Group(
 
 Kind = Literal["stock", "option", "swing"]
 FORMS: dict[str, Form] = {
-    "stock": Form(ENTRY, {**EXITS, "keep": KEEP}, LIMITS, QUANTITY, TIMES),
+    "stock": Form(ENTRY, {**EXITS, "keep": KEEP}, LIMITS, QUANTITY, TIMES, _partial(1)),
     "option": _option_form(),
     "swing": _swing_form(),
-}
-
-#: One part of a partial exit.
-PARTIAL_FIELDS = {
-    "at_pct": _number("Gain", 1, 0.01, 100, "%"),
-    "share_pct": _count("Part to sell", 50, 1, 99, "%"),
 }

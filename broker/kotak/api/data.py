@@ -294,9 +294,20 @@ class BrokerData:
             # caller. The gate is taken per attempt and released before the
             # backoff sleep: holding a slot while doing nothing would idle a
             # quarter of the budget for the length of the wait.
+            dropped = False
             for attempt in range(QUOTES_MAX_RETRIES + 1):
-                with _quotes_gate:
-                    response = client.get(url, headers=headers, timeout=QUOTES_TIMEOUT)
+                try:
+                    with _quotes_gate:
+                        response = client.get(url, headers=headers, timeout=QUOTES_TIMEOUT)
+                except (httpx.NetworkError, httpx.RemoteProtocolError):
+                    # Kotak closes idle connections without notice, and the next request on one
+                    # fails at once (seen 2026-12-28). A new connection answers, so one more try
+                    # is enough; a real outage is reported to the caller.
+                    if dropped:
+                        raise
+                    dropped = True
+                    logger.info(f"QUOTES API - Connection dropped for {query}, asking once more")
+                    continue
                 if response.status_code != 429:
                     break
                 if attempt == QUOTES_MAX_RETRIES:

@@ -316,6 +316,13 @@ export function NewTest({
                 onChange={(event) => setWorse(event.target.value)}
               />
             </label>
+            <p className="text-text-2 text-sm">
+              Charges use the brokerage you have saved. If your broker charges less, the result is
+              better.{' '}
+              <Link to="/sandbox/commissions" className="underline underline-offset-2">
+                Change it
+              </Link>
+            </p>
           </>
         )}
       </div>
