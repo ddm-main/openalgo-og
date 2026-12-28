@@ -5,7 +5,9 @@ from typing import Any
 import pandas as pd
 
 from database.auth_db import get_auth_token_broker
+from database.price_history_db import Series
 from database.token_db import get_token
+from services import saved_history
 from services.broker_busy import BrokerBusyError, broker_busy_result
 from utils import real_threading
 from utils.broker_backpressure import check_queue_wait
@@ -255,6 +257,7 @@ def get_history(
     broker: str | None = None,
     source: str = "api",
     background: bool = False,
+    save: bool = True,
 ) -> tuple[bool, dict[str, Any], int]:
     """
     Get historical data for a symbol.
@@ -272,6 +275,9 @@ def get_history(
         broker: Direct broker name (for internal calls)
         source: Data source - 'api' (broker, default) or 'db' (DuckDB/Historify).
             Unsupported values return 400 before a provider is called.
+        background: Whether the caller may wait for its turn however long that is.
+        save: Whether finished days are kept in the database and read from it.
+            False for a caller that saves the candles itself.
 
     Returns:
         Tuple containing:
@@ -298,7 +304,52 @@ def get_history(
             end_date=end_date,
         )
 
-    # Source: 'api' (default) - Fetch from broker API
+    # Source: 'api' (default) - the past days that are saved, and the rest from the broker
+    def ask(first: Any, last: Any) -> tuple[bool, dict[str, Any], int]:
+        return _get_history_from_broker(
+            symbol,
+            exchange,
+            interval,
+            first,
+            last,
+            api_key,
+            auth_token,
+            feed_token,
+            broker,
+            background=background,
+        )
+
+    if save:
+        # A saved candle is served only to a caller the broker's would be served to.
+        token, named = auth_token, broker
+        if api_key and not (auth_token and broker):
+            token, named = get_auth_token_broker(api_key)
+        if token and named:
+            result = saved_history.load(
+                Series(named, exchange.upper(), symbol, interval),
+                start_date,
+                end_date,
+                lambda first, last: ask(first.isoformat(), last.isoformat()),
+            )
+            if result is not None:
+                return result
+    return ask(start_date, end_date)
+
+
+def _get_history_from_broker(
+    symbol: str,
+    exchange: str,
+    interval: str,
+    start_date: str,
+    end_date: str,
+    api_key: str | None,
+    auth_token: str | None,
+    feed_token: str | None,
+    broker: str | None,
+    *,
+    background: bool,
+) -> tuple[bool, dict[str, Any], int]:
+    """Download candles from the broker, in this request's turn."""
     # Enforce 3 requests/second rate limit for broker history calls
     try:
         if background:

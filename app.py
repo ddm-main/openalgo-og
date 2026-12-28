@@ -150,6 +150,7 @@ from database.chartink_db import init_db as ensure_chartink_tables_exists
 from database.flow_db import init_db as ensure_flow_tables_exists
 from database.historify_db import init_database as ensure_historify_tables_exists
 from database.latency_db import init_latency_db as ensure_latency_tables_exists
+from database.price_history_db import init_db as ensure_price_history_tables_exists
 from database.sandbox_db import init_db as ensure_sandbox_tables_exists
 from database.scalping_db import init_db as ensure_scalping_tables_exists
 from database.settings_db import init_db as ensure_settings_tables_exists
@@ -853,6 +854,7 @@ def setup_environment(app):
                 ("Scalping DB", ensure_scalping_tables_exists),
                 ("Watchlist DB", ensure_watchlist_tables_exists),
                 ("Stock Filter DB", ensure_stock_filter_tables_exists),
+                ("Price History DB", ensure_price_history_tables_exists),
                 ("Trade Setups DB", ensure_trade_setups_tables_exists),
                 ("Trade Desk DB", ensure_trade_desk_tables_exists),
                 ("Alert Log DB", ensure_alert_log_tables_exists),

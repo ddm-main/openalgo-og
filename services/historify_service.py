@@ -389,6 +389,8 @@ def download_data(
             end_date=end_date,
             api_key=api_key,
             background=True,
+            # Historify keeps its own copy, and a download there is asked for afresh.
+            save=False,
         )
 
         if not success:

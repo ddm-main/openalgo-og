@@ -30,6 +30,14 @@ below that point to them have no file here.
 
 ### Stock Trading and Option Trading sections
 
+- **Past prices are downloaded once and saved in the database.** Charts, option
+  tools, the agent, the API's history and the intraday scan's usual volume now
+  read finished days from there and ask the broker only for today and for days
+  that are not saved yet. Once a day the last saved day is compared with the
+  broker's, and a stock whose prices were rescaled by a split or a bonus is
+  downloaded afresh. Live prices still come from the broker each time. Weekly
+  and monthly candles, and candles of seconds, are not saved. The new table is
+  `saved_price_history`; the app creates it at startup.
 - **Stock Trading, Intraday Stocks** opens on the day's picked stocks. Your
   filters (price, day change, volume, market cap, direction, plus gap, 52-week
   high or low, traded value, moving average, delivery percentage, P/E and F&O

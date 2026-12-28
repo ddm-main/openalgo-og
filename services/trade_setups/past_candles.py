@@ -131,6 +131,8 @@ def _download(stock: tuple[str, str, int], first: date, last: date, api_key: str
         last.isoformat(),
         api_key=api_key,
         background=True,
+        # They are saved here, cleaned and with splits and bonuses looked up.
+        save=False,
     )
     if not ok:
         logger.warning("No candles for %s:%s: %s", exchange, symbol, response.get("message"))
