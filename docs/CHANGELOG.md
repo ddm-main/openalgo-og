@@ -30,6 +30,9 @@ below that point to them have no file here.
 
 ### Stock Trading and Option Trading sections
 
+- **A trailing stop that closed above the entry no longer counts as a stop loss**
+  towards the day's limit when only the charges made the trade a loss.
+- The table of past tests shows every test at full length, with the year.
 - **Improve, for every strategy.** It shows why each trade was taken, how far
   it went, why it won or lost, and every signal that was not traded and why.
   Find improvements then tests the strategy on past days, picks changes from its

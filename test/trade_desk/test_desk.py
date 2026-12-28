@@ -598,6 +598,26 @@ def test_three_stop_losses_end_the_day(world):
     assert len([text for text in world.alerts if "No more new trades" in text]) == 1
 
 
+def test_a_trailing_stop_above_the_entry_is_no_stop_loss_though_charges_took_more(world):
+    setup = plain()
+    setup["exits"]["trail"].update(on=True, type="smooth", start_pct=0.5, distance_pct=0.5)
+    setup["limits"]["stops"].update(on=True, count=1)
+    run_id = start(world, setup)
+    world.price(100)
+    world.signal(run_id, BUY, 100)
+    world.step()
+    world.step()
+    world.price(100.6)
+    world.step()
+    world.price(100.01)
+    world.step()
+    world.step()
+    (trade,) = trades()
+    assert trade["exit_reason"] == "trailing_stop"
+    assert trade["gross"] > 0 > trade["gross"] - trade["charges"]
+    assert state_of(run_id)["ended"] is None
+
+
 def test_a_new_day_starts_afresh_but_keeps_the_weeks_loss(world):
     setup = plain()
     setup["limits"]["stops"].update(on=True, count=1)

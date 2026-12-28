@@ -423,7 +423,7 @@ describe('PastTests', () => {
     serve([past({ id: 6 }), past({ summary })])
     renderWithQuery(<PastTests />, { route: '/stock-trading/past-tests?test=5' })
     const table = await screen.findByRole('table', { name: 'Past tests' })
-    const row = within(table).getByRole('row', { name: /10 Dec to 24 Dec \(10\)/ })
+    const row = within(table).getByRole('row', { name: /10 Dec to 24 Dec 2026 \(10\)/ })
     expect(row).toHaveTextContent('2 of 8 (25%)')
     expect(row).toHaveTextContent('-₹900')
     expect(within(row).getByRole('button')).toHaveAttribute('aria-pressed', 'true')

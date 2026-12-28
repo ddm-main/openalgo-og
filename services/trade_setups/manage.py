@@ -47,6 +47,15 @@ class ExitReason(StrEnum):
 STOP_EXITS = (ExitReason.STOP, ExitReason.TRAILING_STOP)
 
 
+def hit_stop(reason: str, gross: float) -> bool:
+    """Whether an exit counts towards the day's limit of stop losses.
+
+    A trailing stop that ends a trade above its entry has done its work, even when the charges
+    are more than what it made. ``gross`` is what the trade made before charges.
+    """
+    return reason in STOP_EXITS and gross < 0
+
+
 class NoTrade(StrEnum):
     """Why a signal could not become a trade."""
 

@@ -394,7 +394,8 @@ class Walk:
             del self.kept[held.trade.symbol]
             return
         by_stop = exit_.reason in manage.STOP_EXITS
-        self.state = trade_closed(self.state, self.limits, held.trade.symbol, net, by_stop, now)
+        at_loss = manage.hit_stop(exit_.reason, held.gross)
+        self.state = trade_closed(self.state, self.limits, held.trade.symbol, net, at_loss, now)
         count = self.stopped.get(held.trade.symbol, (None, 0))[1]
         self.stopped[held.trade.symbol] = (held.side, count + 1) if by_stop else (None, count)
         del self.open[held.trade.symbol]

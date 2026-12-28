@@ -461,7 +461,7 @@ LIMITS: dict[str, Group] = {
     ),
     "stops": Group(
         "Stop losses hit in the day",
-        "A trailing stop that closes at a loss counts. One that closes in profit does not.",
+        "A trailing stop that closes at a loss before charges counts. One that closes above it does not.",
         {
             "on": _switch("On", True),
             "count": _count("Stop after", 3, 1, 100, "stop losses"),

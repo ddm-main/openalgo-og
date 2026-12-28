@@ -227,7 +227,7 @@ def _finish(ctx: Context, row: Row, reason: str, done: str) -> None:
             ctx.limits(run_id),
             row["signal_symbol"],
             net,
-            reason in manage.STOP_EXITS,
+            manage.hit_stop(reason, row["gross"]),
             ctx.clock(row),
         )
     _end(

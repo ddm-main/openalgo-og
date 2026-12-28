@@ -161,7 +161,7 @@ def _whole(value: float | None) -> int | None:
 def trade_closed(
     state: DayState, limits: DayLimits, symbol: str, net: float, by_stop: bool, now: float
 ) -> DayState:
-    """Count a finished trade. ``net`` is after charges; ``by_stop`` any exit at the stop loss.
+    """Count a finished trade. ``net`` is after charges; ``by_stop`` an exit that counts as a stop.
 
     A stop that closes in profit, as a trailing stop can, is not a stop loss hit.
     """

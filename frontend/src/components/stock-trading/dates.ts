@@ -23,6 +23,12 @@ export const dayText = (date: string): string => long.format(new Date(date))
 export const fullDayText = (date: string): string => full.format(new Date(date))
 /** 24 Dec */
 export const shortDayText = (date: string): string => short.format(new Date(date))
+/** 21 Dec to 24 Dec 2026, with both years when they differ. */
+export function spanText(from: string, to: string): string {
+  const year = (date: string) => date.slice(0, 4)
+  const first = year(from) === year(to) ? shortDayText(from) : `${shortDayText(from)} ${year(from)}`
+  return `${first} to ${shortDayText(to)} ${year(to)}`
+}
 export const monthText = (month: string): string => monthName.format(new Date(`${month}-01`))
 
 export const monthOf = (date: string): string => date.slice(0, 7)
