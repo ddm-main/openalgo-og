@@ -4,7 +4,7 @@
 // so the page reads the desk again rather than assuming a trade has closed.
 
 import { webClient } from './client'
-import type { SetupKind } from './trade-setups'
+import type { DayPrices, LessonGroup, SetupKind, StudiedTrade } from './trade-setups'
 
 const BASE = '/trade-desk/api'
 
@@ -34,6 +34,9 @@ export interface DeskRun {
 export interface DeskTrade {
   id: number
   run_id: number
+  setup_id: number
+  /** What its signal came from: the traded stock, or an option's index. */
+  signal_symbol: string
   /** The strategy that took it. */
   setup: string
   mode: TradeMode
@@ -159,13 +162,109 @@ export interface Review {
   unread: TradeMode[]
 }
 
+/** One line of an indicator over the chart's candles; null where it is not known yet. */
+export interface WatchLine {
+  label: string
+  /** 'price', or the name of the rule whose numbers it shares a lower pane with. */
+  pane: string
+  values: (number | null)[]
+}
+
+export interface WatchSignal {
+  /** The start of its candle, in epoch seconds. */
+  time: number
+  at: string
+  side: 'buy' | 'sell'
+  price: number
+  why: string
+  traded: boolean
+  /** What became of it. */
+  said: string
+}
+
+export interface WatchCondition {
+  label: string
+  /** Whether it is the rule that starts a trade, not one that confirms it. */
+  starts: boolean
+  now: string
+  buy: { needs: string; met: boolean }
+  sell: { needs: string; met: boolean }
+}
+
+/** A stock's chart as one strategy sees it. */
+export interface Watch {
+  symbol: string
+  strategy: string
+  kind: SetupKind
+  minutes: number
+  day: string
+  /** The day's first candle, in epoch seconds; the session before it is drawn too. */
+  day_starts: number
+  candles: DayPrices
+  lines: WatchLine[]
+  signals: WatchSignal[]
+  trades: DeskTrade[]
+  /** The entry rules at the last candle. */
+  conditions: WatchCondition[]
+  /** The side every entry rule agrees with at the last candle. */
+  agrees: 'buy' | 'sell' | null
+  /** The side the day's list has the stock for, or empty when it is not listed. */
+  listed_for: 'buy' | 'sell' | 'both' | ''
+  running: TradeMode[]
+  /** What the next candle has to do for a trade, or null when none can open any more. */
+  next: {
+    /** When it closes; null for daily candles. */
+    closes_at: string | null
+    may_buy: boolean
+    may_sell: boolean
+    buy_above: number | null
+    sell_below: number | null
+  } | null
+  first_entry: string
+  last_entry: string | null
+}
+
 interface Envelope<T> {
   data: T
+}
+
+/** Why a strategy's trades went as they did, and what could be tried. */
+export interface Study {
+  trades: StudiedTrade[]
+  lessons: LessonGroup[]
+  suggestions: { title: string; because: string }[]
+  /** The day's signals that were not traded; null when they cannot be told. */
+  untraded:
+    | {
+        symbol: string
+        at: string
+        side: 'buy' | 'sell'
+        price: number
+        why: string
+        said: string
+      }[]
+    | null
 }
 
 export const tradeDeskApi = {
   desk: async (kinds: SetupKind[]): Promise<Desk> =>
     (await webClient.get<Envelope<Desk>>(`${BASE}/desk?kinds=${kinds.join(',')}`)).data.data,
+
+  /** A stock's chart as a strategy sees it, today unless a day is given. */
+  watch: async (setupId: number, symbol: string, day: string | null): Promise<Watch> =>
+    (
+      await webClient.get<Envelope<Watch>>(`${BASE}/charts/${setupId}`, {
+        params: day === null ? { symbol } : { symbol, day },
+      })
+    ).data.data,
+
+  /** What a strategy's own trades show, on a day, or on every day when none is given. */
+  study: async (setupId: number, mode: TradeMode, day: string | null): Promise<Study> =>
+    (
+      await webClient.get<Envelope<Study>>(`${BASE}/studies/${setupId}`, {
+        params: day === null ? { mode } : { mode, day },
+      })
+    ).data.data,
 
   /** What each day of a month such as 2026-12 made. */
   days: async (kinds: SetupKind[], month: string): Promise<DeskDay[]> =>

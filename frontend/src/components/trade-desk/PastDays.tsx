@@ -1,10 +1,13 @@
 import { useQuery } from '@tanstack/react-query'
+import { CalendarDays } from 'lucide-react'
 import { useState } from 'react'
 import { DESK_KEY, type TradeMode, tradeDeskApi } from '@/api/trade-desk'
 import type { SetupKind } from '@/api/trade-setups'
+import { BAND_BUTTON } from '@/components/books-a/bookStyles'
 import { fullDayText, monthOf } from '@/components/stock-trading/dates'
 import { ResultCalendar } from '@/components/stock-trading/ResultCalendar'
 import { Problem, Section } from '@/components/stock-trading/Section'
+import { Button } from '@/components/ui/button'
 import { Segmented } from '@/components/ui/segmented'
 import { INSET } from '@/lib/classes'
 import { wordsOf } from '@/lib/errorWords'
@@ -18,8 +21,29 @@ const MODES = [
   { value: 'live', label: 'Live' },
 ]
 
-/** What each day of a month made, in Sandbox or in Live, and the chosen day's trades. */
+/** The results of earlier days, out of the way until they are asked for. */
 export function PastDays({ kinds }: { kinds: SetupKind[] }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <>
+      <div className={cn('py-3', INSET)}>
+        <Button
+          variant="outline"
+          className={BAND_BUTTON}
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+        >
+          <CalendarDays aria-hidden />
+          {open ? 'Hide past days' : 'Past days'}
+        </Button>
+      </div>
+      {open ? <Days kinds={kinds} /> : null}
+    </>
+  )
+}
+
+/** What each day of a month made, in Sandbox or in Live, and the chosen day's trades. */
+function Days({ kinds }: { kinds: SetupKind[] }) {
   const thisMonth = monthOf(istDay.format(new Date()))
   const [mode, setMode] = useState<TradeMode>('sandbox')
   const [month, setMonth] = useState(thisMonth)

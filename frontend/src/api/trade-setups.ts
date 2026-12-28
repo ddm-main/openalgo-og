@@ -182,6 +182,38 @@ export interface ComparedRule {
   latest_from: string | null
 }
 
+/** A trade with how far it went and what it shows. */
+export interface StudiedTrade extends TestTrade {
+  /** The furthest the price went for the trade, and against it, in percent of the entry price. */
+  best_pct: number
+  worst_pct: number
+  lesson: string
+  /** The index an option trade followed. */
+  index?: string
+}
+
+/** How many trades taught one lesson, and what they made. */
+export interface LessonGroup {
+  lesson: string
+  trades: number
+  net: number
+}
+
+/** The setup with a change made to it, beside the setup as it is. */
+export interface TriedChange extends ComparedRule {
+  /** What in its trades speaks for the change. */
+  because: string
+  /** Whether it made more than the setup as it is, in the earlier days and in the latest. */
+  better: boolean
+}
+
+export interface Improved {
+  own: TriedChange
+  lessons: LessonGroup[]
+  tried: TriedChange[]
+  untried: { name: string; problem: string }[]
+}
+
 export interface TestResult {
   from: string
   to: string
@@ -191,6 +223,8 @@ export interface TestResult {
   setups: SetupResult[]
   /** One setup with every entry rule, best first. Only in a test that asked for it. */
   compared?: { rules: ComparedRule[]; untried: { name: string; problem: string }[] }
+  /** The changes tried on one setup. Only in a test that looked for improvements. */
+  improved?: Improved
   /** The money and limits the trades shared. Missing in older tests. */
   account?: { money: number; most_open: number; loss: number | null }
   /** All setups at once, sharing the section's money and limits; null with one setup. */
@@ -273,6 +307,8 @@ export interface SetupRecord {
     | null
   sandbox: TradedRecord | null
   live: TradedRecord | null
+  /** What the trades closed today made. */
+  today: { sandbox: TradedRecord | null; live: TradedRecord | null }
   /** The modes it is running in now. */
   running?: ('sandbox' | 'live')[]
 }
@@ -314,6 +350,7 @@ export interface PastTest {
     worse_pct: number
     replay?: boolean
     compare?: boolean
+    improve?: boolean
     kind?: SetupKind
     last_day?: string | null
   }
@@ -352,6 +389,8 @@ export interface TestRequest {
   replay?: boolean
   /** Try the one setup with every entry rule. */
   compare?: boolean
+  /** Try the changes the one setup's own trades speak for. */
+  improve?: boolean
   /** The last day to test, YYYY-MM-DD; null for the last one that is over. */
   last_day?: string | null
 }

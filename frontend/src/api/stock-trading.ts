@@ -64,6 +64,8 @@ export interface ListedStock {
   market_cap: number | null
   /** How far it moved over the Trend filter's days. Swing lists only. */
   trend_pct?: number | null
+  /** How far its price is from the close of a week before; null when that is not known. */
+  week_pct?: number | null
 }
 
 export interface DayStock extends ListedStock {

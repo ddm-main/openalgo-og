@@ -410,8 +410,12 @@ def runs_of(user_id: str) -> dict[int, tuple[str, int, str]]:
     return {row.id: (row.kind, row.setup_id, row.name) for row in rows.filter_by(user_id=user_id)}
 
 
-def records(user_id: str) -> dict[tuple[int, str], dict[str, Any]]:
-    """What each setup has made in each mode, by setup id and mode, from its closed trades."""
+def records(user_id: str, since: datetime | None = None) -> dict[tuple[int, str], dict[str, Any]]:
+    """What each setup has made in each mode, by setup id and mode, from its closed trades.
+
+    ``since`` counts only those closed from a moment on.
+    """
+    closed = [] if since is None else [DeskTrade.closed_at >= since]
     net = DeskTrade.gross - DeskTrade.charges
     rows = (
         db_session.query(
@@ -424,7 +428,7 @@ def records(user_id: str) -> dict[tuple[int, str], dict[str, Any]]:
             func.count(func.date(DeskTrade.closed_at).distinct()).label("days"),
         )
         .join(DeskRun, DeskRun.id == DeskTrade.run_id)
-        .filter(DeskTrade.user_id == user_id, DeskTrade.status == "closed")
+        .filter(DeskTrade.user_id == user_id, DeskTrade.status == "closed", *closed)
         .group_by(DeskRun.setup_id, DeskTrade.mode)
     )
     return {

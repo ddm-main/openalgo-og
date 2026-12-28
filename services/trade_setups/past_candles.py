@@ -155,6 +155,11 @@ def between(candles: Candles, first: date, last: date) -> Candles:
     return _take(candles, (day >= (first - epoch).days) & (day <= (last - epoch).days))
 
 
+def first_of(candles: Candles, count: int) -> Candles:
+    """The first ``count`` candles."""
+    return _take(candles, slice(0, count))
+
+
 def _missing(have: tuple[date, date], first: date, last: date) -> list[tuple[date, date]]:
     """The dates to ask for so that nothing between the saved and the wanted is left out."""
     one = timedelta(days=1)

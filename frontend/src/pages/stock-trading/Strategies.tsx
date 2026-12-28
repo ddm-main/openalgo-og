@@ -1,23 +1,33 @@
 import { useQuery } from '@tanstack/react-query'
+import { ArrowLeft } from 'lucide-react'
 import { useState } from 'react'
+import { useSearchParams } from 'react-router'
 import { RECORDS_KEY, type SetupKind, setupsKey, tradeSetupsApi } from '@/api/trade-setups'
+import { BAND_BUTTON } from '@/components/books-a/bookStyles'
 import { KindSwitch } from '@/components/stock-trading/KindSwitch'
 import { Loading, Problem } from '@/components/stock-trading/Section'
+import { ImproveStrategy } from '@/components/trade-setups/ImproveStrategy'
 import { NewStrategy } from '@/components/trade-setups/NewStrategy'
 import { StrategyPanel } from '@/components/trade-setups/StrategyPanel'
 import { StrategyTable } from '@/components/trade-setups/StrategyTable'
 import { isChanged, type StrategyDraft } from '@/components/trade-setups/setupDraft'
+import { Button } from '@/components/ui/button'
 import { PageHeader } from '@/components/ui/page-header'
 import { INSET, RULE_LINE } from '@/lib/classes'
 import { wordsOf } from '@/lib/errorWords'
 import { cn } from '@/lib/utils'
+import { showToast } from '@/utils/toast'
 
 /** Sandbox and Live results move while a strategy runs. */
 const RECORDS_MS = 30_000
 
 /** Saved strategies with what each has made: intraday and swing for stocks, or options. */
 export default function Strategies({ section }: { section: 'stock' | 'option' }) {
-  const [stockKind, setStockKind] = useState<SetupKind>('stock')
+  // In the address, so a strategy's own page can be opened again and Back leaves it.
+  const [params, setParams] = useSearchParams()
+  const [stockKind, setStockKind] = useState<SetupKind>(
+    params.get('kind') === 'swing' ? 'swing' : 'stock'
+  )
   const [chosenId, setChosenId] = useState<number | null>(null)
   // Kept by strategy, so closing the panel or changing kind loses nothing.
   const [drafts, setDrafts] = useState<Record<number, StrategyDraft | null>>({})
@@ -29,6 +39,34 @@ export default function Strategies({ section }: { section: 'stock' | 'option' })
     refetchInterval: RECORDS_MS,
   })
   const setup = query.data?.setups.find((item) => item.id === chosenId)
+  const improving = query.data?.setups.find((item) => String(item.id) === params.get('improve'))
+  if (query.data && improving) {
+    return (
+      <div data-page-flush className="flex min-w-0 flex-col">
+        <PageHeader
+          title={improving.name}
+          actions={
+            <Button variant="outline" className={BAND_BUTTON} onClick={() => setParams({})}>
+              <ArrowLeft aria-hidden />
+              All strategies
+            </Button>
+          }
+        />
+        <ImproveStrategy
+          key={improving.id}
+          setup={improving}
+          kind={kind}
+          record={records.data?.[improving.id]}
+          onUse={(config) => {
+            setDrafts((all) => ({ ...all, [improving.id]: { name: improving.name, config } }))
+            setChosenId(improving.id)
+            setParams({})
+            showToast.success('The change is in the form. Press Save to use it.')
+          }}
+        />
+      </div>
+    )
+  }
   return (
     <div data-page-flush className="flex min-w-0 flex-col">
       <PageHeader
@@ -76,6 +114,7 @@ export default function Strategies({ section }: { section: 'stock' | 'option' })
             )
           }
           onConfigure={setChosenId}
+          onImprove={(id) => setParams({ improve: String(id), kind })}
         />
       ) : query.isError ? (
         <Problem>

@@ -171,7 +171,7 @@ export default function DayReplay({ section = 'stock' }: { section?: 'stock' | '
   )
   const running = tests.data.tests.find((test) => test.status === 'running')
   const ended = own.filter((test) => test.request.replay && test.status !== 'running')
-  const chosen = ended.find((test) => test.id === chosenId) ?? (running ? undefined : ended[0])
+  const chosen = ended.find((test) => test.id === chosenId)
   const picker = (
     <NativeSelect
       aria-label="Replay to look at"

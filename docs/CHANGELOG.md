@@ -30,6 +30,22 @@ below that point to them have no file here.
 
 ### Stock Trading and Option Trading sections
 
+- **Improve, for every strategy.** It shows why each trade was taken, how far
+  it went, why it won or lost, and every signal that was not traded and why.
+  Find improvements then tests the strategy on past days, picks changes from its
+  trades in the earlier days (a wider stop loss, a nearer target, a sooner
+  trailing stop, one more confirming rule, other hours and so on), tries each,
+  and judges it on the latest days, which it was not picked from. A change that
+  did better can be put into the strategy's form; nothing changes until you
+  press Save. The changes come from fixed rules, not from an AI model.
+- **Each stock's chart shows the strategy.** Open a stock, or a trade, to see
+  the strategy's lines, its signals, where it bought and sold, the stop loss and
+  target, the price that would start the next trade, and why each signal was or
+  was not traded. Charts of today follow the market.
+- **Intraday Stocks shows each stock's change over 7 days**, on the page, in the
+  sort menu and in the Excel file. It is left out after a split or bonus.
+- **Pages open on today.** The list of strategies shows today's result, and past
+  days, past tests and replays open only when you choose one.
 - **Past prices are downloaded once and saved in the database.** Charts, option
   tools, the agent, the API's history and the intraday scan's usual volume now
   read finished days from there and ask the broker only for today and for days

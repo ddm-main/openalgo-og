@@ -22,10 +22,11 @@ from services.risk import Side
 from services.stock_filter.clock import iso, month_of, now_ist, stored
 from services.stock_filter.scan import ScanError
 from services.strategy_module.order_dispatch import resolve_session
-from services.trade_desk import book, checks, history, schedule, settings
+from services.trade_desk import book, checks, history, schedule, settings, studies, watching
 from services.trade_desk.closing import levels_make_sense
 from services.trade_desk.context import judged, open_gain
 from services.trade_desk.history import money, trade_reply
+from services.trade_setups.past_candles import CandlesUnavailable
 from services.trade_setups.saved import setups_of
 from services.trade_setups.settings import FORMS, SetupError, complete, parse_setup
 from utils.logging import get_logger
@@ -38,6 +39,7 @@ trade_desk_bp = Blueprint("trade_desk_bp", __name__, url_prefix="/trade-desk")
 _api_limit = limiter.shared_limit("240 per minute", scope="trade_desk_api")
 
 _RELOAD = "The request could not be read. Reload the page and try again."
+_LONGEST_SYMBOL = 30
 _NO_TRADE = "That trade is no longer open. Reload the page."
 
 
@@ -51,7 +53,8 @@ def _refused(error: SetupError) -> ResponseReturnValue:
 
 
 @trade_desk_bp.errorhandler(ScanError)
-def _not_ready(error: ScanError) -> ResponseReturnValue:
+@trade_desk_bp.errorhandler(CandlesUnavailable)
+def _not_ready(error: ScanError | CandlesUnavailable) -> ResponseReturnValue:
     return _error(str(error), 409)
 
 
@@ -118,6 +121,43 @@ def show_day(day: str) -> ResponseReturnValue:
     return jsonify({"status": "success", "data": history.trades_on(session["user"], kinds, chosen)})
 
 
+@trade_desk_bp.route("/api/charts/<int:setup_id>", methods=["GET"])
+@check_session_validity
+@_api_limit
+def show_chart(setup_id: int) -> ResponseReturnValue:
+    """A stock's chart as a setup sees it (``?symbol=SBIN&day=2026-12-28``), today without a day."""
+    symbol = request.args.get("symbol", "").strip().upper()
+    if not 1 <= len(symbol) <= _LONGEST_SYMBOL:
+        raise SetupError("Choose a stock.")
+    now = now_ist()
+    asked = request.args.get("day")
+    day = now.date() if asked is None else _day(asked)
+    found = watching.view(session["user"], setup_id, symbol, day, now)
+    return jsonify({"status": "success", "data": found})
+
+
+def _day(text: str) -> date:
+    try:
+        return date.fromisoformat(text)
+    except ValueError:
+        raise SetupError("Choose the day again. It could not be read.") from None
+
+
+@trade_desk_bp.route("/api/studies/<int:setup_id>", methods=["GET"])
+@check_session_validity
+@_api_limit
+def show_study(setup_id: int) -> ResponseReturnValue:
+    """What a strategy's own trades show: ``?mode=sandbox`` with ``&day=2026-12-28``, or every day."""
+    mode, asked, now = request.args.get("mode"), request.args.get("day"), now_ist()
+    if mode not in ("sandbox", "live"):
+        raise SetupError(_RELOAD)
+    day = None if asked is None else _day(asked)
+    if day is not None and day > now.date():
+        raise SetupError("Choose a day up to today.")
+    found = studies.study(session["user"], setup_id, mode, day, now)
+    return jsonify({"status": "success", "data": found})
+
+
 @trade_desk_bp.route("/api/desk", methods=["GET"])
 @check_session_validity
 @_api_limit
@@ -135,7 +175,9 @@ def show_desk() -> ResponseReturnValue:
         if row["run_id"] not in ended:
             ended[row["run_id"]] = store.get_run(row["run_id"])
     ids |= {run_id for run_id, run in ended.items() if run is not None and run["kind"] in kinds}
-    names = {run_id: run["name"] for run_id, run in ended.items() if run is not None}
+    names = {
+        run_id: (run["setup_id"], run["name"]) for run_id, run in ended.items() if run is not None
+    }
     setups = [
         {"id": setup["id"], "name": setup["name"], "kind": kind}
         for kind in kinds
@@ -148,10 +190,12 @@ def show_desk() -> ResponseReturnValue:
                 "setups": setups,
                 "runs": [_run_reply(run, active, now.date()) for run in runs],
                 "open": [
-                    trade_reply(row, names[row["run_id"]]) for row in active if row["run_id"] in ids
+                    trade_reply(row, *names[row["run_id"]])
+                    for row in active
+                    if row["run_id"] in ids
                 ],
                 "closed": [
-                    trade_reply(row, names[row["run_id"]])
+                    trade_reply(row, *names[row["run_id"]])
                     for row in reversed(closed)
                     if row["run_id"] in ids
                 ],
@@ -163,7 +207,8 @@ def show_desk() -> ResponseReturnValue:
                         "text": event["text"],
                     }
                     for event in store.list_events(user)
-                    if event["run_id"] is None or event["run_id"] in ids
+                    if event["at"] >= midnight
+                    and (event["run_id"] is None or event["run_id"] in ids)
                 ],
                 "settings": settings.load(user),
                 "overrides": [
@@ -333,7 +378,7 @@ def save_override() -> ResponseReturnValue:
     """A stock's own stop loss, target and quantity for today's new trades; all null removes them."""
     payload = _body("symbol", "stop_pct", "target_pct", "quantity")
     symbol = payload["symbol"]
-    if not isinstance(symbol, str) or not 1 <= len(symbol.strip()) <= 30:  # noqa: PLR2004 - the longest NSE symbol fits
+    if not isinstance(symbol, str) or not 1 <= len(symbol.strip()) <= _LONGEST_SYMBOL:
         raise SetupError("Enter a stock name such as SBIN.")
     values: dict[str, Any] = {name: _price(payload[name], label) for name, label in _OWN.items()}
     if any(value is not None and value > 50 for value in values.values()):  # noqa: PLR2004 - percent

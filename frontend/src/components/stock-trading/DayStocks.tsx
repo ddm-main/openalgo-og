@@ -193,6 +193,7 @@ export function DayStocks({
           label="Stocks"
           isMuted={(stock) => stock.removed}
           columns={columns}
+          chart={{ kind, day: isToday ? null : list.trade_date }}
         />
       ) : list.stocks.length > 0 ? (
         <EmptyState

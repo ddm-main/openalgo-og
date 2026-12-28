@@ -24,13 +24,14 @@ def exit_price(row: Mapping[str, Any]) -> float | None:
     return money(row["entry_price"] + direction(row) * row["gross"] / row["quantity"])
 
 
-def trade_reply(row: Mapping[str, Any], setup: str) -> dict[str, Any]:
-    """One trade with the name of the setup that took it."""
+def trade_reply(row: Mapping[str, Any], setup_id: int, setup: str) -> dict[str, Any]:
+    """One trade with the id and the name of the setup that took it."""
     risk = row["state"].get("risk", {})
     follows, risked = judged(row), risk_of(row)
     return {
         "id": row["id"],
         "run_id": row["run_id"],
+        "setup_id": setup_id,
         "setup": setup,
         "mode": row["mode"],
         "symbol": row["symbol"],
@@ -73,7 +74,7 @@ def trades_on(user_id: str, kinds: Collection[str], day: date) -> list[dict[str,
     runs = store.runs_of(user_id)
     first = _midnight(day)
     return [
-        trade_reply(row, runs[row["run_id"]][2])
+        trade_reply(row, *runs[row["run_id"]][1:])
         for row in store.trades_between(user_id, first, first + timedelta(days=1))
         if row["run_id"] in runs and runs[row["run_id"]][0] in kinds
     ]

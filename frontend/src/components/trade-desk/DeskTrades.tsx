@@ -25,10 +25,26 @@ import {
 } from '@/components/ui/table'
 import { MICRO, MISSING } from '@/lib/classes'
 import { cn } from '@/lib/utils'
+import { ChartSheet } from './ChartSheet'
 import { dayTimeText, priceText, typedNumber } from './format'
 import { ModeBadge } from './ModeBadge'
 import { useDeskAction } from './useDeskAction'
 import { EXITS } from './words'
+
+/** A trade's symbol, which opens the chart its strategy traded on. */
+function ChartButton({ trade }: { trade: DeskTrade }) {
+  const { symbol, signal_symbol, setup, setup_id, opened_at, closed_at } = trade
+  return (
+    <ChartSheet
+      symbol={symbol}
+      signalSymbol={signal_symbol}
+      setupId={setup_id}
+      setupName={setup}
+      // An open trade is watched on today's chart, whenever it was opened.
+      at={opened_at && closed_at ? new Date(opened_at) : null}
+    />
+  )
+}
 
 const price = (value: number | null): ReactNode => (value === null ? MISSING : priceText(value))
 
@@ -216,7 +232,10 @@ export function OpenTrades({ trades }: { trades: DeskTrade[] }) {
         <TableBody>
           {trades.map((trade) => (
             <TableRow key={trade.id}>
-              <TableCell className="font-medium">{trade.symbol}</TableCell>
+              <TableCell>
+                <ChartButton trade={trade} />
+                <span className="text-text-2 block text-xs">{trade.setup}</span>
+              </TableCell>
               <TableCell>
                 <Side trade={trade} />
               </TableCell>
@@ -271,21 +290,20 @@ export function ClosedTrades({
             <TableHead>Entry</TableHead>
             <TableHead>Exit</TableHead>
             <TableHead className="text-right">Profit (₹)</TableHead>
-            <TableHead className="text-right">Charges (₹)</TableHead>
-            <TableHead>Mode</TableHead>
             <TableHead>Why</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
           {trades.map((trade) => (
             <TableRow key={trade.id}>
-              <TableCell className="font-medium">
-                {trade.symbol}
-                <span className="text-text-2 block text-xs font-normal">{trade.setup}</span>
+              <TableCell>
+                <ChartButton trade={trade} />
+                <span className="text-text-2 block text-xs">{trade.setup}</span>
               </TableCell>
               <TableCell>
                 <Side trade={trade} />
                 <span className="text-text-2 block font-mono text-xs">{trade.quantity}</span>
+                <ModeBadge mode={trade.mode} />
               </TableCell>
               <TableCell className="whitespace-nowrap">
                 <span className="font-mono">{price(trade.entry_price)}</span>
@@ -303,10 +321,9 @@ export function ClosedTrades({
               </TableCell>
               <TableCell className={cn('text-right font-mono', signTone(trade.money))}>
                 {priceText(trade.money)}
-              </TableCell>
-              <TableCell className="text-right font-mono">{priceText(trade.charges)}</TableCell>
-              <TableCell>
-                <ModeBadge mode={trade.mode} />
+                <span className="text-text-2 block text-xs">
+                  {priceText(trade.charges)} charges
+                </span>
               </TableCell>
               <TableCell className="min-w-44 whitespace-normal">
                 {/* A closed trade's last note was about watching it, which is over. */}

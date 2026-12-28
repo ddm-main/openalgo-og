@@ -81,9 +81,10 @@ def on_day(user_id: str, kind: str, day: date) -> list[dict[str, Any]]:
     return rows
 
 
-def records(user_id: str, kind: str) -> dict[int, dict[str, Any]]:
-    """Each saved setup's own results: its newest past test, and what it made in Sandbox and Live."""
+def records(user_id: str, kind: str, today: date) -> dict[int, dict[str, Any]]:
+    """Each saved setup's own results: today's, all of them in each mode, and its newest past test."""
     traded = trade_desk_db.records(user_id)
+    of_today = trade_desk_db.records(user_id, datetime.combine(today, datetime.min.time()))
     tests = [pair for pair in finished(user_id, kind) if not pair[0]["request"].get("replay")]
     found = {}
     for setup in store.list_setups(user_id, kind):
@@ -109,5 +110,6 @@ def records(user_id: str, kind: str) -> dict[int, dict[str, Any]]:
             "test": test,
             "sandbox": traded.get((setup["id"], "sandbox")),
             "live": traded.get((setup["id"], "live")),
+            "today": {mode: of_today.get((setup["id"], mode)) for mode in ("sandbox", "live")},
         }
     return found

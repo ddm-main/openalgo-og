@@ -10,7 +10,16 @@ from flask.typing import ResponseReturnValue
 
 from database import stock_filter_db as store
 from limiter import limiter
-from services.stock_filter import delivery, details, fundamentals, nse_daily, scan, schedule, swing
+from services.stock_filter import (
+    delivery,
+    details,
+    fundamentals,
+    nse_daily,
+    scan,
+    schedule,
+    swing,
+    week,
+)
 from services.stock_filter.clock import iso, month_of, now_ist, stored
 from services.stock_filter.filters import (
     FILTERS,
@@ -64,6 +73,7 @@ def _list_reply(found: dict[str, Any] | None) -> dict[str, Any] | None:
         return None
     day, scanned_at = found["trade_date"], found["scanned_at"]
     closes = store.closes_on(day, [stock["symbol"] for stock in found["stocks"]])
+    moved = week.changes(day, {stock["symbol"]: stock["price"] for stock in found["stocks"]})
     return {
         **found,
         "trade_date": day.isoformat(),
@@ -78,6 +88,7 @@ def _list_reply(found: dict[str, Any] | None) -> dict[str, Any] | None:
                 "joined_at": iso(stock["joined_at"]),
                 "removed_at": iso(stock["removed_at"]),
                 "day_close": closes.get(stock["symbol"]),
+                "week_pct": moved.get(stock["symbol"]),
             }
             for stock in found["stocks"]
         ],

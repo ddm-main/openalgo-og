@@ -18,7 +18,7 @@ from services.stock_filter.clock import IST
 from services.trade_desk import contracts
 from services.trade_desk.contracts import NoContract
 from services.trade_desk.market import Price
-from services.trade_setups import option_days, past_candles, simulate
+from services.trade_setups import option_days, past_candles, results, simulate
 from services.trade_setups.data_check import Problem, check_option, session_minutes
 from services.trade_setups.nse_checks import Checks, TestRefused
 from services.trade_setups.option_days import Listed, OptionDay
@@ -225,6 +225,18 @@ class OptionJob(Job):
             self.checks.days_left_out.append(row)
 
     # --- The steps of a test that differ ---
+
+    def _traded(
+        self, symbol: str, trades: Sequence[Mapping[str, Any]], candles: Mapping[str, Candles]
+    ) -> Candles | None:
+        """A contract's own candles, because its price is not its index's."""
+        del candles
+        whole: Candles | None = None
+        for day in sorted({results.day_of(trade) for trade in trades}):
+            found = self.raw_option(symbol, date.fromisoformat(results.date_of(day)))
+            if found is not None:
+                whole = found if whole is None else past_candles.join(whole, found)
+        return whole
 
     def _stocks_of(
         self, setup: Mapping[str, Any], days: Sequence[date], checks: Checks, by_volume: bool

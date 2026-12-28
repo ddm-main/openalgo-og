@@ -1,5 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { SavedSetup, SetupConfig, SetupRecord, SetupVersion } from '@/api/trade-setups'
+import type {
+  SavedSetup,
+  SetupConfig,
+  SetupRecord,
+  SetupVersion,
+  StudiedTrade,
+  Totals,
+  TriedChange,
+} from '@/api/trade-setups'
 import { renderWithQuery } from '@/test/queryRender'
 import { refusal } from '@/test/refusal'
 import { fireEvent, screen, userEvent, waitFor, within } from '@/test/test-utils'
@@ -7,6 +15,10 @@ import Strategies from './Strategies'
 import { savedSetup, settings } from './setupFixture'
 
 const api = vi.hoisted(() => ({
+  today: vi.fn(),
+  tests: vi.fn(),
+  test: vi.fn(),
+  startTest: vi.fn(),
   setups: vi.fn(),
   add: vi.fn(),
   change: vi.fn(),
@@ -15,19 +27,35 @@ const api = vi.hoisted(() => ({
   records: vi.fn(),
   versions: vi.fn(),
 }))
+const desk = vi.hoisted(() => ({ study: vi.fn(), watch: vi.fn() }))
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }))
 
 vi.mock('@/api/trade-setups', async (original) => ({
   ...(await original<typeof import('@/api/trade-setups')>()),
   tradeSetupsApi: api,
 }))
+vi.mock('@/api/trade-desk', async (original) => ({
+  ...(await original<typeof import('@/api/trade-desk')>()),
+  tradeDeskApi: desk,
+}))
+// The calendar of days is not what these tests are about.
+vi.mock('@/components/stock-trading/DayPicker', () => ({
+  DayPicker: ({ onChange }: { onChange: (day: string) => void }) => (
+    <button type="button" onClick={() => onChange('2026-12-24')}>
+      Choose 24 Dec
+    </button>
+  ),
+}))
 vi.mock('@/utils/toast', () => ({ showToast: toast }))
+
+const quietDay = { sandbox: null, live: null }
 
 /** Holds what the page saves, so a reload shows it. */
 let stored: SavedSetup[]
 
 beforeEach(() => {
   vi.clearAllMocks()
+  window.history.replaceState(null, '', '/stock-trading/setups')
   stored = [savedSetup(1, 'First'), savedSetup(2, 'Second')]
   api.records.mockResolvedValue({})
   api.cost.mockReturnValue(new Promise(() => {}))
@@ -44,7 +72,8 @@ beforeEach(() => {
 const type = (name: string, value: string) =>
   fireEvent.change(screen.getByLabelText(name), { target: { value } })
 
-const press = (name: string) => userEvent.click(screen.getByRole('button', { name }))
+const button = (name: string) => screen.getByRole('button', { name })
+const press = (name: string) => userEvent.click(button(name))
 
 /** The page with the first strategy's settings open. */
 async function open(section: 'stock' | 'option' = 'stock') {
@@ -68,7 +97,9 @@ describe('Strategies', () => {
     [['sandbox'], 'Strategy saved. New trades use it from the next candle.'],
     [[], 'Strategy saved. It is not running. Press Run on this page to start it.'],
   ])('says after a save whether the strategy is running: %j', async (running, said) => {
-    api.records.mockResolvedValue({ 1: { test: null, sandbox: null, live: null, running } })
+    api.records.mockResolvedValue({
+      1: { test: null, sandbox: null, live: null, today: quietDay, running },
+    })
     await open()
     type('Start a trade when, Crossover: Fast length', '12')
     await press('Save')
@@ -300,41 +331,25 @@ describe('Strategies', () => {
     await waitFor(() => expect(api.change.mock.calls[0]?.[2].option).toEqual({ steps: 2 }))
   })
 
-  it('shows how often each strategy won, in a past test, in Sandbox and in Live', async () => {
-    const figures = {
-      name: 'First',
-      win_rate: 25,
-      charges: 80,
-      profit_factor: 0.5,
-      largest_fall: 9,
-    }
+  it('shows what each strategy made today, and leaves earlier days to its own page', async () => {
     const record: SetupRecord = {
-      test: {
-        ...figures,
-        id: 4,
-        trades: 4,
-        wins: 1,
-        net: -1234,
-        from: '2026-12-11',
-        to: '2026-12-24',
-        days: 10,
-        changed: true,
-      },
-      sandbox: { trades: 2, wins: 2, net: 500, charges: 40, days: 1 },
+      test: null,
+      sandbox: { trades: 9, wins: 4, net: 7777, charges: 40, days: 5 },
       live: null,
+      today: {
+        sandbox: { trades: 2, wins: 2, net: 500, charges: 40, days: 1 },
+        live: { trades: 1, wins: 0, net: -60, charges: 10, days: 1 },
+      },
       running: ['sandbox'],
     }
-    api.records.mockResolvedValue({ 1: record, 2: { test: null, sandbox: null, live: null } })
+    api.records.mockResolvedValue({ 1: record, 2: { ...record, today: quietDay, running: [] } })
     renderWithQuery(<Strategies section="option" />)
-    const tested = await screen.findByRole('cell', { name: /25%.*1 of 4 won/ })
-    expect(within(tested).getByText('-₹1,234')).toHaveClass('text-loss')
-    const first = within(screen.getByRole('row', { name: /First/ }))
+    const first = within(await screen.findByRole('row', { name: /First.*2 of 2 won/ }))
     expect(first.getByText('₹500')).toHaveClass('text-profit')
+    expect(first.getByText('-₹60')).toHaveClass('text-loss')
+    expect(first.getByText('0 of 1 won, Live')).toBeVisible()
     expect(first.getByText('Crossover + Trend')).toBeVisible()
     expect(first.getByText('Sandbox')).toBeVisible()
-    expect(
-      first.getByRole('link', { name: '11 Dec to 24 Dec, before your changes' })
-    ).toHaveAttribute('href', '/option-trading/past-tests?test=4')
     expect(first.getByRole('link', { name: 'Test First' })).toHaveAttribute(
       'href',
       '/option-trading/past-tests?new=1&kind=option'
@@ -343,6 +358,10 @@ describe('Strategies', () => {
       'href',
       '/option-trading/run?start=1'
     )
+    const second = screen.getByRole('row', { name: /Second/ })
+    expect(second).toHaveTextContent('No trades')
+    expect(second).toHaveTextContent('Not running')
+    expect(screen.queryByText('₹7,777')).toBeNull()
   })
 
   it('shows what each version changed and made, and puts an older one back', async () => {
@@ -420,5 +439,202 @@ describe('Strategies', () => {
     await waitFor(() => expect(api.add).toHaveBeenCalledWith('stock', 'Mine', expected))
     // Its settings open at once, to change the rest.
     expect(await screen.findByLabelText('Name')).toHaveValue('Mine')
+  })
+
+  describe('Improve', () => {
+    const totals = (net: number, trades = 40, wins = 10): Totals => ({
+      trades,
+      net,
+      wins,
+      gross: net + 100,
+      charges: 100,
+      win_rate: 25,
+      average_win: 1,
+      average_loss: -1,
+      profit_factor: 0.5,
+      largest_fall: 9,
+      losing_row: 3,
+    })
+    const trade: StudiedTrade = {
+      symbol: 'SBIN',
+      side: 'buy',
+      entry_time: 1_798_433_712,
+      entry_price: 100,
+      why: 'the averages crossed',
+      quantity: 10,
+      stop: 99,
+      target: 102,
+      exits: [{ time: 1_798_436_896, price: 99, quantity: 10, reason: 'stop' }],
+      gross: -10,
+      charges: 5,
+      net: -15,
+      best_pct: 0.4,
+      worst_pct: -1,
+      lesson: 'came_back',
+    }
+    const change = (rule: string, changes: Partial<TriedChange> = {}): TriedChange => ({
+      rule,
+      name: `Change ${rule}`,
+      own: false,
+      config: savedSetup(1, 'First').config,
+      because: '2 of 5 trades came back.',
+      better: false,
+      doubts: [],
+      without_best: 1,
+      all: totals(100),
+      earlier: totals(60),
+      latest: totals(40),
+      latest_from: '2026-12-15',
+      ...changes,
+    })
+    const wider = savedSetup(1, 'First').config
+    wider.exits.stop = { type: 'percent', value: 3, atr_length: 14 }
+
+    const finished = (tried: TriedChange[]) => {
+      const own = change('own', {
+        own: true,
+        because: '',
+        all: totals(-90),
+        earlier: totals(-50),
+        latest: totals(-40),
+      })
+      const test = {
+        id: 7,
+        status: 'done',
+        problem: null,
+        request: { improve: true, kind: 'stock', setups: [{ name: 'First' }] },
+      }
+      api.tests.mockResolvedValue({ tests: [test] })
+      api.test.mockResolvedValue({
+        ...test,
+        result: {
+          from: '2026-11-12',
+          to: '2026-12-24',
+          setups: [{ name: 'First', trades: [trade] }],
+          improved: {
+            own,
+            tried,
+            untried: [{ name: 'Change x', problem: 'It did not fit.' }],
+            lessons: [{ lesson: 'came_back', trades: 1, net: -15 }],
+          },
+        },
+      })
+    }
+
+    beforeEach(() => {
+      api.today.mockResolvedValue({
+        today: '2026-12-28',
+        trading_day: true,
+        last_trading_day: '2026-12-24',
+      })
+      api.tests.mockResolvedValue({ tests: [] })
+      desk.study.mockResolvedValue({
+        trades: [trade],
+        lessons: [{ lesson: 'came_back', trades: 1, net: -15 }],
+        suggestions: [{ title: 'Stop loss further away', because: 'It came back.' }],
+        untraded: Array.from({ length: 11 }, (_, at) => ({
+          symbol: `S${at}`,
+          at: '2026-12-28T09:35:00+05:30',
+          side: 'sell',
+          price: 50,
+          why: 'it fell',
+          said: 'Not traded: the stock joined the list later, at 10:11.',
+        })),
+      })
+    })
+
+    const openImprove = async () => {
+      renderWithQuery(<Strategies section="stock" />)
+      await userEvent.click(await screen.findByRole('button', { name: 'Improve First' }))
+    }
+
+    it('explains the trades of today first, and of other days when they are chosen', async () => {
+      await openImprove()
+      const each = await screen.findByRole('table', { name: 'Each trade' })
+      expect(desk.study.mock.calls).toEqual([[1, 'sandbox', '2026-12-28']])
+      expect(each).toHaveTextContent('Stopped, then the price came back')
+      expect(each).toHaveTextContent('Opened because the averages crossed')
+      const signals = screen.getByRole('table', { name: 'Signals that were not traded' })
+      expect(within(signals).getAllByRole('row')).toHaveLength(11)
+      await press('Show all')
+      expect(within(signals).getAllByRole('row')).toHaveLength(12)
+      expect(screen.getByText('Stop loss further away')).toBeVisible()
+      await press('Choose 24 Dec')
+      await waitFor(() => expect(desk.study).toHaveBeenLastCalledWith(1, 'sandbox', '2026-12-24'))
+      await press('All days')
+      await waitFor(() => expect(desk.study).toHaveBeenLastCalledWith(1, 'sandbox', null))
+      await userEvent.click(screen.getByRole('radio', { name: 'Live' }))
+      await waitFor(() => expect(desk.study).toHaveBeenLastCalledWith(1, 'live', null))
+    })
+
+    it('says why the trades could not be read', async () => {
+      desk.study.mockRejectedValue(refusal('Log in to your broker.'))
+      await openImprove()
+      expect(await screen.findByText('Log in to your broker.')).toBeVisible()
+    })
+
+    it('starts a search over the days chosen', async () => {
+      api.startTest.mockResolvedValue(9)
+      await openImprove()
+      await userEvent.click(await screen.findByRole('radio', { name: '30 days' }))
+      await waitFor(() => expect(button('Find improvements')).toBeEnabled())
+      await press('Find improvements')
+      await waitFor(() =>
+        expect(api.startTest).toHaveBeenCalledWith({
+          setup_ids: [1],
+          days: 30,
+          symbols: [],
+          worse_pct: 0.05,
+          improve: true,
+        })
+      )
+    })
+
+    it('offers only a change that did better, and puts it in the form to be saved', async () => {
+      finished([
+        change('wide', { better: true, config: wider }),
+        change('few', { better: true, doubts: ['few'] }),
+        change('luck', { latest: totals(-99) }),
+        change('none', { all: totals(0, 0, 0) }),
+      ])
+      await openImprove()
+      const table = await screen.findByRole('table', { name: 'Changes tried' })
+      const row = (name: string) => within(table).getByRole('row', { name: new RegExp(name) })
+      expect(row('Change wide')).toHaveTextContent('Better than now, and it passed every check.')
+      expect(row('Change few')).toHaveTextContent('but it had fewer than 30 trades')
+      expect(row('Change luck')).toHaveTextContent('better in the earlier days only')
+      expect(row('Change none')).toHaveTextContent('it never traded')
+      expect(within(table).getAllByRole('button')).toHaveLength(2)
+      expect(screen.getByText(/1 of 4 changes did better and passed every check/)).toBeVisible()
+      expect(screen.getByText('Change x was not tried. It did not fit.')).toBeVisible()
+      await press('Use this change: Change wide')
+      await userEvent.click(await screen.findByRole('tab', { name: /^Exit/ }))
+      expect(screen.getByLabelText('Stop loss: Distance')).toHaveValue(3)
+      expect(api.change).not.toHaveBeenCalled()
+      await press('Save')
+      await waitFor(() => expect(api.change).toHaveBeenCalledWith(1, 'First', wider))
+    })
+
+    it('does not offer a change to settings that were changed after the test', async () => {
+      stored[0].config.quantity.risk = 900
+      finished([change('wide', { better: true, config: wider })])
+      await openImprove()
+      expect(await screen.findByText(/You changed this strategy after this test/)).toBeVisible()
+      expect(screen.queryByRole('button', { name: /Use this change/ })).toBeNull()
+    })
+
+    it.each([
+      ['stock', 'Looking for improvements'],
+      // An option strategy may have the same name.
+      ['option', 'Another test is running'],
+    ])('names a running search of a %s strategy as its own or another', async (kind, title) => {
+      const request = { improve: true, kind, setups: [{ name: 'First' }] }
+      api.tests.mockResolvedValue({
+        tests: [{ id: 7, status: 'running', problem: null, done: 1, total: 9, request }],
+      })
+      await openImprove()
+      expect(await screen.findByText(title)).toBeVisible()
+      expect(button('Find improvements')).toBeDisabled()
+    })
   })
 })

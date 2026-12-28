@@ -101,9 +101,9 @@ def list_setups() -> ResponseReturnValue:
 @check_session_validity
 @_api_limit
 def show_records() -> ResponseReturnValue:
-    """What each setup of a kind has made: in its newest past test, in Sandbox and in Live."""
+    """What each setup of a kind has made: today, in Sandbox and Live, and in its newest past test."""
     user, kind = session["user"], _kind(request.args.get("kind", "stock"))
-    found = outcomes.records(user, kind)
+    found = outcomes.records(user, kind, now_ist().date())
     for run in trade_desk_db.list_runs(user):
         if run["setup_id"] in found:
             found[run["setup_id"]].setdefault("running", []).append(run["mode"])
@@ -275,7 +275,8 @@ def start_test() -> ResponseReturnValue:
 
     Body: ``{"setup_ids": [...], "days": 20, "symbols": [...], "worse_pct": 0.05}``, and
     optionally ``"last_day": "2026-12-24"``, and ``"replay": true`` to play the days back or
-    ``"compare": true`` to try one setup with every entry rule. With no symbols, each day's
+    ``"compare": true`` to try one setup with every entry rule, or ``"improve": true`` to try the
+    changes one setup's own trades speak for. With no symbols, each day's
     stocks come from the saved Intraday Stocks filters.
     """
     payload, user = _body(), session["user"]

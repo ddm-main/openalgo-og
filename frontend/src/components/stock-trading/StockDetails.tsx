@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
-import { type StockDetails, stockTradingApi } from '@/api/stock-trading'
+import { type ListKind, type StockDetails, stockTradingApi } from '@/api/stock-trading'
+import { StockWatch } from '@/components/trade-desk/StockWatch'
 import { KeyValueList } from '@/components/ui/key-value-list'
 import { Spinner } from '@/components/ui/page-loader'
 import {
@@ -13,6 +14,7 @@ import {
 } from '@/components/ui/sheet'
 import { MICRO } from '@/lib/classes'
 import { wordsOf } from '@/lib/errorWords'
+import { cn } from '@/lib/utils'
 
 const CRORE = 10_000_000
 const whole = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 })
@@ -109,8 +111,14 @@ function Details({ details }: { details: StockDetails }) {
   )
 }
 
-/** A stock's name that opens what is known about it. */
-export function StockDetailsButton({ symbol }: { symbol: string }) {
+/** Which chart stands above a stock's figures: its list's strategies, on a day or today (null). */
+export interface ChartOf {
+  kind: ListKind
+  day: string | null
+}
+
+/** A stock's name that opens its chart and what is known about it. */
+export function StockDetailsButton({ symbol, chart }: { symbol: string; chart?: ChartOf }) {
   const [open, setOpen] = useState(false)
   const query = useQuery({
     queryKey: ['stock-trading', 'details', symbol],
@@ -125,11 +133,14 @@ export function StockDetailsButton({ symbol }: { symbol: string }) {
       >
         {symbol}
       </SheetTrigger>
-      <SheetContent className="w-full overflow-y-auto pb-6 sm:max-w-md">
+      <SheetContent
+        className={cn('w-full overflow-y-auto pb-6', chart ? 'sm:max-w-4xl' : 'sm:max-w-md')}
+      >
         <SheetHeader>
           <SheetTitle>{symbol}</SheetTitle>
           <SheetDescription>{query.data?.nse?.name ?? 'What is known about it'}</SheetDescription>
         </SheetHeader>
+        {chart ? <StockWatch symbol={symbol} kinds={[chart.kind]} day={chart.day} /> : null}
         <div className="flex flex-col gap-5 px-4">
           {query.isError ? (
             <p role="alert" className="text-sm">

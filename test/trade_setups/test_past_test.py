@@ -812,6 +812,48 @@ def test_a_comparison_takes_one_setup(broker):
         wanted.parse_request(raw, setups)
 
 
+# --- Improvements --------------------------------------------------------------
+
+#: It breaks out, falls through a 1% stop loss, then rises to the target.
+SHAKEN_DAY = [100, 100, 100, 101, 101, 99.8, 102, *[103.5] * 68]
+
+
+def test_an_improvement_is_found_in_the_trades_and_tested_on_the_same_days(broker):
+    broker.rows["AAA"] = rising_days(30, SHAKEN_DAY)
+    setup = breakout_setup()
+    setup["limits"]["per_stock"].update(on=True, count=1)
+    raw = {"days": 30, "symbols": ["AAA"], "worse_pct": 0, "improve": True}
+    request = wanted.parse_request(raw, {"A": parse_setup(setup)})
+    assert wanted.restored(request.to_dict()) == request
+    result = run(request)["result"]
+    improved = result["improved"]
+    (found,) = result["setups"]
+    assert improved["own"]["all"] == found["all"]
+    assert found["all"]["net"] < 0
+    assert {trade["lesson"] for trade in found["trades"]} == {"came_back"}
+    (wider,) = [row for row in improved["tried"] if row["rule"] == "wider_stop"]
+    assert wider["better"] is True
+    assert wider["all"]["net"] > 0
+    assert wider["config"]["exits"]["stop"]["value"] == 1.5
+    # The strategy itself stays as it was, and prices are asked for once.
+    assert improved["own"]["config"]["exits"]["stop"]["value"] == 1
+    assert len({tuple(asked) for asked in broker.asked}) == len(broker.asked)
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"days": 4, "improve": True},
+        {"days": 30, "improve": 1},
+        {"days": 30, "improve": True, "compare": True},
+        {"days": 1, "improve": True, "replay": True},
+    ],
+)
+def test_a_search_for_improvements_that_cannot_be_done_is_refused(broker, changes):
+    with pytest.raises(SetupError):
+        ask(**changes)
+
+
 # --- Results -----------------------------------------------------------------
 
 

@@ -1881,6 +1881,18 @@
    "why": "The last day each trader's option prices were saved, one entry a trader; one job reads and writes it, and losing it costs one quick look."
   },
   {
+   "id": "services/trade_desk/watching.py:_today",
+   "role": "cache",
+   "owner": "trade desk charts",
+   "holds": "external",
+   "ttl_s": 90,
+   "maxsize": 64,
+   "lock": "intrinsic",
+   "invalidated_by": [],
+   "crosses_processes": false,
+   "why_no_invalidation": "Today's closed candles of one share; a closed candle never changes, and the newest are read again within 90 seconds."
+  },
+  {
    "id": "services/telegram_bot_service.py:_eventlet_installed",
    "role": "cache",
    "owner": "telegram bot",

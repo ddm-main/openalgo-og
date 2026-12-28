@@ -1,7 +1,6 @@
 import { Link } from 'react-router'
 import type { SavedSetup, SetupKind, SetupRecord, SetupSettings } from '@/api/trade-setups'
 import { BOOK_TABLE, PIN_BODY, PIN_END, PIN_HEAD } from '@/components/books-a/bookStyles'
-import { shortDayText } from '@/components/stock-trading/dates'
 import { Money } from '@/components/stock-trading/FigureBand'
 import { ModeBadge } from '@/components/trade-desk/ModeBadge'
 import { Button } from '@/components/ui/button'
@@ -17,25 +16,24 @@ import { MISSING } from '@/lib/classes'
 import { cn } from '@/lib/utils'
 import { signalOf } from './setupDraft'
 
-/** What a strategy made in one place: how often it won, then the money. */
-function Made({
-  found,
-}: {
-  found: { trades: number; wins: number; net: number } | null | undefined
-}) {
-  if (!found) return MISSING
-  if (found.trades === 0) return <span className="text-text-2">No trades</span>
-  return (
-    <span className="font-mono">
-      {Math.round((found.wins / found.trades) * 100)}% <Money value={found.net} />
+/** What a strategy made today, in each mode it traded in. */
+function Today({ today }: { today: SetupRecord['today'] }) {
+  const made = (['sandbox', 'live'] as const).flatMap((mode) => {
+    const found = today[mode]
+    return found ? [{ mode, ...found }] : []
+  })
+  if (made.length === 0) return <span className="text-text-2">No trades</span>
+  return made.map(({ mode, net, wins, trades }) => (
+    <span key={mode} className="block font-mono">
+      <Money value={net} />
       <span className="text-text-2 block text-xs">
-        {found.wins} of {found.trades} won
+        {wins} of {trades} won{mode === 'live' ? ', Live' : null}
       </span>
     </span>
-  )
+  ))
 }
 
-/** Every saved strategy with what it has made so far. */
+/** Every saved strategy with what it made today. */
 export function StrategyTable({
   kind,
   setups,
@@ -43,6 +41,7 @@ export function StrategyTable({
   records,
   unsaved,
   onConfigure,
+  onImprove,
 }: {
   kind: SetupKind
   setups: SavedSetup[]
@@ -52,6 +51,7 @@ export function StrategyTable({
   /** The strategies with changes that are not saved. */
   unsaved: ReadonlySet<number>
   onConfigure: (id: number) => void
+  onImprove: (id: number) => void
 }) {
   const base = kind === 'option' ? '/option-trading' : '/stock-trading'
   return (
@@ -60,18 +60,15 @@ export function StrategyTable({
         <TableRow>
           <TableHead>Strategy</TableHead>
           <TableHead>Running</TableHead>
-          <TableHead className="text-right">Past test</TableHead>
-          <TableHead className="text-right">Sandbox</TableHead>
-          <TableHead className="text-right">Live</TableHead>
-          <TableHead className={cn('w-28 sm:w-56', PIN_END, PIN_HEAD)}>
-            <span className="sr-only">Configure, test or run</span>
+          <TableHead className="text-right">Today</TableHead>
+          <TableHead className={cn('w-28 sm:w-72', PIN_END, PIN_HEAD)}>
+            <span className="sr-only">Configure, improve, test or run</span>
           </TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
         {setups.map((setup) => {
           const record = records?.[setup.id]
-          const test = record?.test
           return (
             <TableRow key={setup.id}>
               <TableCell className="min-w-56 font-medium whitespace-normal max-sm:max-w-56">
@@ -80,12 +77,6 @@ export function StrategyTable({
                   {signalOf(setup.config, settings.rules)}
                   {unsaved.has(setup.id) ? '. Changes not saved' : null}
                 </span>
-                {/* A phone has no room beside the buttons for the column of its own. */}
-                {test ? (
-                  <span aria-hidden className="mt-1 block text-xs font-normal sm:hidden">
-                    Past test: <Made found={test} />
-                  </span>
-                ) : null}
               </TableCell>
               <TableCell>
                 {record?.running?.length ? (
@@ -99,24 +90,9 @@ export function StrategyTable({
                 )}
               </TableCell>
               <TableCell className="text-right">
-                <Made found={test} />
-                {test ? (
-                  <Link
-                    to={`${base}/past-tests?test=${test.id}`}
-                    className="text-text-2 hover:text-foreground block text-xs underline-offset-2 hover:underline"
-                  >
-                    {shortDayText(test.from)} to {shortDayText(test.to)}
-                    {test.changed ? ', before your changes' : null}
-                  </Link>
-                ) : null}
+                {record ? <Today today={record.today} /> : MISSING}
               </TableCell>
-              <TableCell className="text-right">
-                <Made found={record?.sandbox} />
-              </TableCell>
-              <TableCell className="text-right">
-                <Made found={record?.live} />
-              </TableCell>
-              <TableCell className={cn('w-28 sm:w-56', PIN_END, PIN_BODY)}>
+              <TableCell className={cn('w-28 sm:w-72', PIN_END, PIN_BODY)}>
                 <span className="flex justify-end gap-2 max-sm:flex-col">
                   <Button
                     variant="outline"
@@ -125,6 +101,14 @@ export function StrategyTable({
                     onClick={() => onConfigure(setup.id)}
                   >
                     Configure
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    aria-label={`Improve ${setup.name}`}
+                    onClick={() => onImprove(setup.id)}
+                  >
+                    Improve
                   </Button>
                   <Button asChild variant="outline" size="sm">
                     <Link

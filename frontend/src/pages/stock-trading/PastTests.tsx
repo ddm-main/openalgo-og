@@ -64,7 +64,7 @@ export default function PastTests({ section = 'stock' }: { section?: 'stock' | '
       !request.replay &&
       status !== 'running'
   )
-  const chosen = ended.find((test) => test.id === idIn(params, 'test')) ?? ended[0]
+  const chosen = ended.find((test) => test.id === idIn(params, 'test'))
   const choose = (id: number) => setParams({ test: String(id) }, { replace: true })
   return (
     <div data-page-flush className="flex min-w-0 flex-col">
@@ -98,7 +98,7 @@ export default function PastTests({ section = 'stock' }: { section?: 'stock' | '
         />
       ) : null}
       {ended.length > 0 ? (
-        <TestTable tests={ended} chosenId={chosen.id} onChoose={choose} />
+        <TestTable tests={ended} chosenId={chosen?.id ?? null} onChoose={choose} />
       ) : running ? null : (
         <EmptyState
           icon={FlaskConical}

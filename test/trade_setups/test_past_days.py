@@ -358,7 +358,12 @@ def test_a_strategys_record_says_when_it_was_changed_since_its_test(client):
     found = client.get(f"{BASE}/records?kind=stock").json["data"]
     assert (found[str(same)]["test"]["net"], found[str(same)]["test"]["changed"]) == (100, False)
     assert found[str(changed)]["test"]["changed"] is True
-    assert found[str(never)] == {"test": None, "sandbox": None, "live": None}
+    assert found[str(never)] == {
+        "test": None,
+        "sandbox": None,
+        "live": None,
+        "today": {"sandbox": None, "live": None},
+    }
 
 
 def test_a_strategys_record_keeps_sandbox_and_live_apart(client):

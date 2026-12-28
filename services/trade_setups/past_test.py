@@ -24,7 +24,16 @@ from services.stock_filter import delivery, nse_daily, price_bands, scan, swing
 from services.stock_filter.clock import now_ist, stored
 from services.stock_filter.filters import FilterConfig, FilterConfigError, days_back
 from services.trade_desk import settings as desk_settings
-from services.trade_setups import comparison, day_lists, keeping, past_candles, results, simulate
+from services.trade_setups import (
+    comparison,
+    day_lists,
+    improving,
+    keeping,
+    lessons,
+    past_candles,
+    results,
+    simulate,
+)
 from services.trade_setups import request as asked
 from services.trade_setups.cost import charges
 from services.trade_setups.data_check import check_day, session_minutes
@@ -32,7 +41,7 @@ from services.trade_setups.nse_checks import Checks, TestRefused, Truth
 from services.trade_setups.replay import story
 from services.trade_setups.request import MOST_DAYS, TestRequest, day_number, trading_days
 from services.trade_setups.rules import MARKET_OPEN, Candles, larger
-from services.trade_setups.settings import split_symbols
+from services.trade_setups.settings import SetupError, split_symbols
 from utils.db_sessions import remove_all_scoped_sessions
 from utils.logging import get_logger
 from utils.trading_calendar import prev_trading_day
@@ -120,6 +129,8 @@ class Job:
         self.checks = Checks()
         self.truth = Truth(self.last_day)
         self._bands: dict[str, float] | None = None
+        #: Whether NIFTY was up at each candle, once a tried change asks.
+        self._market: dict[int, bool] = {}
 
     def progress(self, stage: str, done: int = 0, total: int = 0) -> None:
         if not trade_setups_db.note_progress(self.test_id, stage, done, total):
@@ -291,6 +302,9 @@ class Job:
         """Whether NIFTY was above its last close at each candle's close."""
         if not any(cfg["entry"].get("with_nifty") for cfg in self.request.setups.values()):
             return {}
+        return self._nifty_of(days)
+
+    def _nifty_of(self, days: Sequence[date]) -> dict[int, bool]:
         candles = past_candles.load(
             (*NIFTY, self.minutes), days[0] - timedelta(days=10), days[-1], self.api_key
         )
@@ -542,11 +556,107 @@ class Job:
             "cautions": self.cautions,
         }
 
+    def _studied(
+        self, trades: Iterable[Mapping[str, Any]], candles: Mapping[str, Candles]
+    ) -> list[dict[str, Any]]:
+        """Each trade with how far it went and what it shows, read a stock at a time."""
+        by_symbol: dict[str, list[Mapping[str, Any]]] = {}
+        for trade in trades:
+            by_symbol.setdefault(trade["symbol"], []).append(trade)
+        found = []
+        for symbol, own in by_symbol.items():
+            whole = self._traded(symbol, own, candles)
+            for trade in own:
+                last = _EPOCH + timedelta(days=results.day_of({"entry_time": _closed(trade)}))
+                first = _EPOCH + timedelta(days=results.day_of(trade))
+                part = None if whole is None else past_candles.between(whole, first, last)
+                found.append(lessons.study(trade, part))
+            time.sleep(0)  # Lets other requests run between two stocks.
+        return found
+
+    def _traded(
+        self, symbol: str, trades: Sequence[Mapping[str, Any]], candles: Mapping[str, Candles]
+    ) -> Candles | None:
+        """The candles of what was traded, over the days of its trades."""
+        del trades
+        return candles[symbol] if symbol in candles else None
+
+    def _improve(self, days: Sequence[date]) -> dict[str, Any]:
+        """The one setup as it is, then with each change its earlier trades speak for.
+
+        The latest days are kept out of choosing the changes, so what they make there is news.
+        """
+        ((name, setup),) = self.request.setups.items()
+        own_setup, kind = dict(setup), self.request.kind
+        stocks: set[str] = set()
+        rough = 0
+
+        def trade(
+            config: Mapping[str, Any], checks: Checks
+        ) -> tuple[simulate.Walk, Mapping[str, Candles], list[int]]:
+            nonlocal rough
+            by_volume = _reads_volume([config])
+            candles, lists = self._stocks_of(config, days, checks, by_volume)
+            stocks.update(stock.symbol for watched in lists.values() for stock in watched)
+            index = {}
+            if config["entry"].get("with_nifty"):
+                if not self._market:
+                    self._market = self._nifty_of(days)
+                index = self._market
+            ready = self._prepare(config, candles, lists, index)
+            (walk,) = self._trade([ready], list(lists))
+            rough += walk.rough
+            return walk, candles, [day_number(day) for day in lists]
+
+        self.progress(f"Testing {name}"[:80])
+        walk, candles, numbers = trade(own_setup, self.checks)
+        studied = self._studied(walk.trades, candles)
+        as_it_is = lessons.Suggestion("own", name, "", lambda config: config)
+        own = improving.judged(as_it_is, own_setup, walk.trades, numbers)
+        tried, untried = [], []
+
+        def attempt(change: lessons.Suggestion) -> None:
+            self.progress(f"Testing: {change.title}"[:80])
+            try:
+                config = lessons.changed(own_setup, kind, change)
+                # A rule that reads volume needs a stricter check, which must not fail the others.
+                stricter = _reads_volume([config]) and not _reads_volume([own_setup])
+                found, _candles, counted = trade(config, Checks() if stricter else self.checks)
+            except (SetupError, TestRefused) as error:
+                untried.append({"name": change.title, "problem": str(error)})
+                return
+            tried.append(improving.judged(change, config, found.trades, counted, own))
+
+        suggestions = lessons.suggest(own_setup, kind, improving.earlier(studied, numbers))
+        for each in suggestions:
+            attempt(each)
+        helped = improving.worth_joining(suggestions, tried, own)
+        if len(helped) > 1:
+            attempt(lessons.together(helped))
+        summary = results.summarise(studied, numbers, walk.ended, walk.missed)
+        return {
+            "from": days[0].isoformat(),
+            "to": days[-1].isoformat(),
+            "days": len(numbers),
+            "stocks": len(stocks),
+            "setups": [{"name": name, **summary}],
+            "improved": {
+                "own": own,
+                "lessons": lessons.groups(studied),
+                "tried": comparison.ranked(tried),
+                "untried": untried,
+            },
+            "checks": {**self.checks.to_dict(), "rough": rough},
+            "cautions": self.cautions,
+        }
+
     def run(self) -> dict[str, Any]:
         days = trading_days(self.request.days, now_ist(), self.request.last_day)
         self.first_day, self.last_day = days[0], days[-1]
         if self.request.compare:
             return self._compare(days)
+        if self.request.improve:
+            return self._improve(days)
         nifty = self._nifty(days)
         found: list[dict[str, Any]] = []
         checks = self.checks
@@ -589,6 +699,10 @@ class Job:
             "checks": {**checks.to_dict(), "rough": rough},
             "cautions": self.cautions,
         }
+
+
+def _closed(trade: Mapping[str, Any]) -> int:
+    return int(trade["exits"][-1]["time"])
 
 
 def _reads_volume(setups: Iterable[Mapping[str, Any]]) -> bool:

@@ -13,7 +13,7 @@ import {
 } from '@/components/ui/table'
 import { MISSING } from '@/lib/classes'
 import { cn } from '@/lib/utils'
-import { StockDetailsButton } from './StockDetails'
+import { type ChartOf, StockDetailsButton } from './StockDetails'
 import { type StockSort, startOf } from './stockSort'
 
 const CRORE = 10_000_000
@@ -106,14 +106,18 @@ export function StockTable<T extends ListedStock>({
   isMuted,
   columns = [],
   sorting,
+  chart,
 }: {
   stocks: T[]
   label: string
   isMuted?: (stock: T) => boolean
   columns?: StockColumn<T>[]
   sorting?: Sorting
+  /** Whether a stock opens with its chart, and which one. */
+  chart?: ChartOf
 }) {
   const trends = stocks.some((stock) => typeof stock.trend_pct === 'number')
+  const weeks = stocks.some((stock) => stock.week_pct !== undefined)
   return (
     <Table className={BOOK_TABLE} aria-label={label}>
       <TableHeader>
@@ -123,6 +127,7 @@ export function StockTable<T extends ListedStock>({
           <Heading title="Price" by="price" right sorting={sorting} />
           {trends ? <Heading title="Trend" by="trend" right sorting={sorting} /> : null}
           <Heading title="Day change" by="change" right sorting={sorting} />
+          {weeks ? <Heading title="7 days" by="week" right sorting={sorting} /> : null}
           <Heading title="Volume" by="volume" right sorting={sorting} />
           <Heading title="Market cap (Cr)" by="market_cap" right sorting={sorting} />
           {columns.map((column) =>
@@ -146,7 +151,7 @@ export function StockTable<T extends ListedStock>({
         {stocks.map((stock) => (
           <TableRow key={stock.symbol} className={cn(isMuted?.(stock) && 'opacity-50')}>
             <TableCell>
-              <StockDetailsButton symbol={stock.symbol} />
+              <StockDetailsButton symbol={stock.symbol} chart={chart} />
               <span className="text-text-3 block max-w-56 truncate text-xs">{stock.name}</span>
             </TableCell>
             <TableCell>
@@ -163,6 +168,11 @@ export function StockTable<T extends ListedStock>({
             <TableCell className={cn('text-right font-mono', signTone(stock.change_pct))}>
               {signed(stock.change_pct)}
             </TableCell>
+            {weeks ? (
+              <TableCell className={cn('text-right font-mono', signTone(stock.week_pct ?? 0))}>
+                {typeof stock.week_pct === 'number' ? signed(stock.week_pct) : MISSING}
+              </TableCell>
+            ) : null}
             <TableCell className="text-right">
               <Volume stock={stock} />
             </TableCell>

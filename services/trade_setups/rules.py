@@ -223,13 +223,19 @@ def _supertrend(candles: Candles, values: Values) -> Signal:
     return _signal(up, ~up, ~np.isnan(line))
 
 
-def _vwap(candles: Candles, values: Values) -> Signal:
+def vwap(candles: Candles) -> Floats:
+    """The day's average price so far, weighted by volume."""
     typical = (candles.high + candles.low + candles.close) / 3
     line = np.full(len(candles), np.nan)
     for day in _per_day(candles):
         traded = np.cumsum(candles.volume[day])
         paid = np.cumsum(typical[day] * candles.volume[day])
         line[day] = np.divide(paid, traded, out=np.full(len(traded), np.nan), where=traded > 0)
+    return line
+
+
+def _vwap(candles: Candles, values: Values) -> Signal:
+    line = vwap(candles)
     extra = values["extra_pct"] / 100
     up, down = candles.close > line * (1 + extra), candles.close < line * (1 - extra)
     return _signal(up, down, ~np.isnan(line), candles.day)
@@ -242,36 +248,55 @@ def _rsi(candles: Candles, values: Values) -> Signal:
     return _signal(line > values["buy"], line < values["sell"], ~np.isnan(line))
 
 
-def _macd(candles: Candles, values: Values) -> Signal:
+def _blank(candles: Candles) -> Floats:
+    return np.full(len(candles), np.nan)
+
+
+def macd(candles: Candles, values: Values) -> tuple[Floats, Floats]:
+    """The MACD line and its signal line."""
     warm_up = values["slow"] + values["signal"]
     if not _enough(candles, warm_up):
-        return _silent(candles)
+        return _blank(candles), _blank(candles)
     line, signal, _bars = ta.macd(candles.close, values["fast"], values["slow"], values["signal"])
-    line = _settled(line, warm_up)
+    return _settled(line, warm_up), _settled(signal, 0)
+
+
+def _macd(candles: Candles, values: Values) -> Signal:
+    line, signal = macd(candles, values)
     return _signal(line > signal, line < signal, ~np.isnan(line) & ~np.isnan(signal))
 
 
+def adx(candles: Candles, length: int) -> Floats:
+    if not _enough(candles, 2 * length):
+        return _blank(candles)
+    _plus, _minus, line = ta.adx(candles.high, candles.low, candles.close, length)
+    return _settled(line, 2 * length)
+
+
 def _adx(candles: Candles, values: Values) -> Signal:
-    if not _enough(candles, 2 * values["length"]):
-        return _silent(candles)
-    _plus, _minus, line = ta.adx(candles.high, candles.low, candles.close, values["length"])
-    line = _settled(line, 2 * values["length"])
+    line = adx(candles, values["length"])
     strong = line > values["above"]
     return _signal(strong, strong, ~np.isnan(line))
 
 
-def _bollinger(candles: Candles, values: Values) -> Signal:
+def bollinger(candles: Candles, values: Values) -> tuple[Floats, Floats]:
+    """The upper and the lower Bollinger Band."""
     if not _enough(candles, values["length"]):
-        return _silent(candles)
+        return _blank(candles), _blank(candles)
     upper, _middle, lower = ta.bbands(candles.close, values["length"], float(values["width"]))
-    upper = _settled(upper, values["length"] - 1)
+    return _settled(upper, values["length"] - 1), _settled(lower, values["length"] - 1)
+
+
+def _bollinger(candles: Candles, values: Values) -> Signal:
+    upper, lower = bollinger(candles, values)
     return _signal(candles.close > upper, candles.close < lower, ~np.isnan(upper))
 
 
-def _stochastic(candles: Candles, values: Values) -> Signal:
+def stochastic(candles: Candles, values: Values) -> tuple[Floats, Floats]:
+    """The Stochastic line and its signal line."""
     warm_up = values["length"] + values["smooth"] + values["signal"]
     if not _enough(candles, warm_up):
-        return _silent(candles)
+        return _blank(candles), _blank(candles)
     main, signal = ta.stochastic(
         candles.high,
         candles.low,
@@ -280,7 +305,11 @@ def _stochastic(candles: Candles, values: Values) -> Signal:
         values["smooth"],
         values["signal"],
     )
-    main = _settled(main, warm_up)
+    return _settled(main, warm_up), _settled(signal, 0)
+
+
+def _stochastic(candles: Candles, values: Values) -> Signal:
+    main, signal = stochastic(candles, values)
     known = ~np.isnan(main) & ~np.isnan(signal)
     above = _signal(main > signal, main < signal, known)
     may_buy, may_sell = main < values["buy"], main > values["sell"]
@@ -293,42 +322,60 @@ def _stochastic(candles: Candles, values: Values) -> Signal:
     )
 
 
-def _sar(candles: Candles, values: Values) -> Signal:
+def sar(candles: Candles, values: Values) -> tuple[Floats, Floats]:
+    """The Parabolic SAR line, and its trend: above zero while it is up."""
     if not _enough(candles, 2):
-        return _silent(candles)
-    _line, trend = ta.psar(
+        return _blank(candles), _blank(candles)
+    line, trend = ta.psar(
         candles.high, candles.low, float(values["step"]), float(values["maximum"]), True
     )
-    trend = _settled(trend, 1)
+    return _settled(line, 1), _settled(trend, 1)
+
+
+def _sar(candles: Candles, values: Values) -> Signal:
+    _line, trend = sar(candles, values)
     return _signal(trend > 0, trend < 0, ~np.isnan(trend))
 
 
-def _donchian(candles: Candles, values: Values) -> Signal:
-    if not _enough(candles, values["length"]):
-        return _silent(candles)
-    top, _middle, bottom = ta.donchian(candles.high, candles.low, values["length"])
+def donchian(candles: Candles, length: int) -> tuple[Floats, Floats]:
+    """The highest and the lowest price of the candles before each one."""
+    if not _enough(candles, length):
+        return _blank(candles), _blank(candles)
+    top, _middle, bottom = ta.donchian(candles.high, candles.low, length)
     # The channel of the candles before this one; its own high would always contain it.
     upper = np.concatenate(([np.nan], np.asarray(top, dtype=np.float64)[:-1]))
     lower = np.concatenate(([np.nan], np.asarray(bottom, dtype=np.float64)[:-1]))
+    return upper, lower
+
+
+def _donchian(candles: Candles, values: Values) -> Signal:
+    upper, lower = donchian(candles, values["length"])
     return _signal(candles.close > upper, candles.close < lower, ~np.isnan(upper))
 
 
+def cci(candles: Candles, length: int) -> Floats:
+    if not _enough(candles, length):
+        return _blank(candles)
+    return _settled(ta.cci(candles.high, candles.low, candles.close, length), length - 1)
+
+
 def _cci(candles: Candles, values: Values) -> Signal:
-    if not _enough(candles, values["length"]):
-        return _silent(candles)
-    line = _settled(
-        ta.cci(candles.high, candles.low, candles.close, values["length"]), values["length"] - 1
-    )
+    line = cci(candles, values["length"])
     return _signal(line > values["buy"], line < values["sell"], ~np.isnan(line))
 
 
-def _volume(candles: Candles, values: Values) -> Signal:
-    length = values["length"]
+def usual_volume(candles: Candles, length: int) -> Floats:
+    """The average volume of the candles before each one."""
     if not _enough(candles, length):
-        return _silent(candles)
+        return _blank(candles)
     totals = np.concatenate(([0.0], np.cumsum(candles.volume)))
     usual = np.full(len(candles), np.nan)
     usual[length:] = (totals[length:-1] - totals[: -length - 1]) / length
+    return usual
+
+
+def _volume(candles: Candles, values: Values) -> Signal:
+    usual = usual_volume(candles, values["length"])
     known = ~np.isnan(usual) & (usual > 0)
     heavy = candles.volume >= usual * values["times"]
     return _signal(heavy, heavy, known)

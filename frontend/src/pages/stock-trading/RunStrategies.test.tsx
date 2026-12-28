@@ -117,7 +117,7 @@ beforeEach(() => {
 async function open(changes: Partial<Desk> = {}, section: 'stock' | 'option' = 'stock') {
   api.desk.mockResolvedValue({ ...base, ...changes })
   renderWithQuery(<RunStrategies section={section} />)
-  await screen.findByRole('region', { name: 'Result of each day' })
+  await screen.findByRole('button', { name: 'Past days' })
 }
 
 /** The same page, with one of its two panels open. */
@@ -454,6 +454,8 @@ describe('RunStrategies', () => {
     }
     api.day.mockResolvedValue([closed, { ...closed, id: 10, mode: 'live', symbol: 'TCS' }])
     await open()
+    expect(api.days).not.toHaveBeenCalled()
+    await userEvent.click(button('Past days'))
     await userEvent.click(await screen.findByRole('button', { name: /^1 .*profit of ₹1,234/ }))
     const row = await screen.findByRole('row', { name: /SBIN/ })
     expect(row).toHaveTextContent('112.50')

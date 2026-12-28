@@ -19,12 +19,12 @@ def date_of(day: int) -> str:
     return (_EPOCH + timedelta(days=day)).isoformat()
 
 
-def day_of(trade: Trade) -> int:
+def day_of(trade: Mapping[str, Any]) -> int:
     """The day a trade opened, counted as candles count days."""
     return int((trade["entry_time"] + 19_800) // 86_400)
 
 
-def hour_of(trade: Trade) -> int:
+def hour_of(trade: Mapping[str, Any]) -> int:
     """The hour of the day in IST that a trade opened in: 9 for 09:15 to 09:59."""
     return int((trade["entry_time"] + 19_800) % 86_400 // 3_600)
 

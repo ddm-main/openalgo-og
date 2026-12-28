@@ -165,6 +165,12 @@ beforeEach(() => {
 const press = (name: string) => userEvent.click(screen.getByRole('button', { name }))
 
 /** The page with the form of a new replay open. */
+/** The page with its one replay chosen. */
+async function openReplay() {
+  renderWithQuery(<DayReplay />)
+  await userEvent.selectOptions(await screen.findByLabelText('Replay to look at'), '8')
+}
+
 async function openForm(section: 'stock' | 'option' = 'stock') {
   renderWithQuery(<DayReplay section={section} />)
   await userEvent.click(await screen.findByRole('button', { name: 'New replay' }))
@@ -172,7 +178,7 @@ async function openForm(section: 'stock' | 'option' = 'stock') {
 
 describe('DayReplay', () => {
   it('starts the day empty and adds each decision as its minute closes', async () => {
-    renderWithQuery(<DayReplay />)
+    await openReplay()
     expect(await screen.findByText('Nothing has happened yet.')).toBeVisible()
     expect(screen.getByText('No trades are open.')).toBeVisible()
 
@@ -197,7 +203,7 @@ describe('DayReplay', () => {
   })
 
   it('plays by itself until paused', async () => {
-    renderWithQuery(<DayReplay />)
+    await openReplay()
     await screen.findByText('Nothing has happened yet.')
     await userEvent.click(screen.getByRole('radio', { name: '300x' }))
     await press('Play')
@@ -207,7 +213,7 @@ describe('DayReplay', () => {
   })
 
   it('stops at the close', async () => {
-    renderWithQuery(<DayReplay />)
+    await openReplay()
     await screen.findByText('Nothing has happened yet.')
     fireEvent.change(screen.getByRole('slider', { name: 'Time of day' }), {
       target: { value: '375' },
@@ -256,7 +262,7 @@ describe('DayReplay', () => {
       ...replay({ request: swing }),
       result: { ...result, setups: [{ ...setup, replay: days, trades }] },
     })
-    renderWithQuery(<DayReplay />)
+    await openReplay()
     await userEvent.click(await screen.findByRole('button', { name: 'Next day' }))
     const decisions = screen.getByRole('table', { name: 'Decisions' })
     expect(within(decisions).getByRole('row', { name: /24 Dec SBIN Buy 100/ })).toBeVisible()

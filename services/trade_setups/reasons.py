@@ -125,6 +125,12 @@ _AGREES: dict[str, Callable[[Values, bool], str]] = {
 }
 
 
+def needs(rule: Mapping[str, Any]) -> tuple[str, str]:
+    """What a rule needs to agree with a buy, and with a sell."""
+    words = _AGREES[rule["rule"]]
+    return words(rule["values"], True), words(rule["values"], False)
+
+
 def usual_volume_times(candles: Candles) -> rules.Floats:
     """How many times its usual volume each candle traded, blank where that is not known."""
     times = np.full(len(candles), np.nan)
@@ -188,4 +194,4 @@ def why(
     return reasons_for(entry, base, [(index, side)], {index} if crossed else ())[index]
 
 
-__all__ = ["AGAIN", "LATE", "reasons_for", "usual_volume_times", "why"]
+__all__ = ["AGAIN", "LATE", "needs", "reasons_for", "usual_volume_times", "why"]

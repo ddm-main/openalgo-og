@@ -150,6 +150,8 @@ jobs:
             test/trade_setups/test_way_in.py \
             test/trade_setups/test_versions.py \
             test/trade_setups/test_index_moves.py \
+            test/trade_setups/test_lessons.py \
+            test/trade_setups/test_chart.py \
             test/test_stock_extra_data.py \
             test/test_stock_price_bands.py \
             test/trade_desk/test_buying_more.py \
@@ -162,6 +164,7 @@ jobs:
             test/trade_desk/test_routes.py \
             test/trade_desk/test_same_as_past_test.py \
             test/trade_desk/test_sections.py \
+            test/trade_desk/test_watching.py \
             test/test_core_credential_logging.py \
             test/test_multi_option_greeks_regression.py \
             test/test_history_format.py \

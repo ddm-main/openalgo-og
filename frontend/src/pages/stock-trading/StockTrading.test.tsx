@@ -518,7 +518,7 @@ describe('StockTrading', () => {
       'intraday-trades-2026-12-23.csv',
     ])
     const [stocks, trades] = await Promise.all(files.map((file) => file.lines()))
-    expect(stocks[1]).toBe('ABC,ABC LTD,Sell,2026-12-24 09:30,94,-6,150000,120000,2000,,No,,0,')
+    expect(stocks[1]).toBe('ABC,ABC LTD,Sell,2026-12-24 09:30,94,-6,,150000,120000,2000,,No,,0,')
     // A name a spreadsheet would run is made plain text.
     expect(stocks[2]).toContain("'=XYZ")
     expect(stocks[2]).toMatch(/,Yes,2026-12-24 10:30,1,-25$/)

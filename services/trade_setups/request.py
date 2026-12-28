@@ -17,6 +17,10 @@ MOST_REPLAY_DAYS = 5
 MOST_REPLAY_SWING_DAYS = 60
 #: Fewer days than this leave too few to keep apart when entry rules are compared.
 FEWEST_COMPARED_DAYS = 30
+#: Fewer days than this leave too few trades to learn from. Option prices are kept only since the
+#: last expiry, so an option setup has fewer still.
+FEWEST_IMPROVED_DAYS = 10
+FEWEST_OPTION_DAYS = 3
 #: A swing test reads one candle a day, so it can go back further.
 MOST_SWING_DAYS = 500
 MOST_SETUPS = 4
@@ -54,6 +58,8 @@ class TestRequest:
     replay: bool = False
     #: Whether the one setup is tried with every entry rule.
     compare: bool = False
+    #: Whether changes its own trades speak for are tried on the one setup.
+    improve: bool = False
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -66,6 +72,7 @@ class TestRequest:
             "last_day": None if self.last_day is None else self.last_day.isoformat(),
             "replay": self.replay,
             "compare": self.compare,
+            "improve": self.improve,
         }
 
 
@@ -86,6 +93,7 @@ def restored(stored: Mapping[str, Any]) -> TestRequest:
         None if last_day is None else date.fromisoformat(last_day),
         stored["replay"],
         stored["compare"],
+        stored.get("improve", False),
     )
 
 
@@ -127,13 +135,23 @@ def parse_request(
             f"Choose one strategy and at least {FEWEST_COMPARED_DAYS} trading days to try every "
             "entry rule."
         )
+    improve = raw.get("improve", False)
+    if not isinstance(improve, bool) or (improve and (replay or compare)):
+        raise SetupError("The request could not be read. Reload the page and try again.")
+    fewest = FEWEST_OPTION_DAYS if kind == "option" else FEWEST_IMPROVED_DAYS
+    if improve and (len(setups) != 1 or days < fewest):
+        raise SetupError(
+            f"Choose one strategy and at least {fewest} trading days to look for improvements."
+        )
     last_day = _last_day(raw.get("last_day"), days, now or now_ist())
     symbols = parse_symbols(raw.get("symbols"))
     if kind == "option" and symbols:
         raise SetupError(
             "An option strategy trades the index it names, so no stocks can be chosen."
         )
-    return TestRequest(setups, days, symbols, float(worse), kind, last_day, replay, compare)
+    return TestRequest(
+        setups, days, symbols, float(worse), kind, last_day, replay, compare, improve
+    )
 
 
 def _last_day(raw: Any, days: int, now: datetime) -> date | None:

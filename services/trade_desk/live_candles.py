@@ -307,7 +307,8 @@ class _Seed:
 class Newest:
     """Each stock's candles up to now: the broker's, then live ones until the broker's are read again.
 
-    Used by the one scheduler job that reads signals, so it needs no lock.
+    Used by the one scheduler job that reads signals, so it needs no lock. Only ``look`` is
+    called from elsewhere, and it writes nothing.
     """
 
     def __init__(self, feed: LiveCandles) -> None:
@@ -337,6 +338,21 @@ class Newest:
             return None
         seed.built = built
         return join(seed.candles, built)
+
+    def look(self, instrument: Instrument, minutes: int, closed_by: int) -> Candles | None:
+        """The candles up to a moment for a page to show, or None when they are not all here.
+
+        Unlike ``read`` it changes nothing, so any thread may call it.
+        """
+        seed = self._seeds.get((instrument, minutes))
+        if seed is None or self._distrusted.get(instrument) == day_of(closed_by):
+            return None
+        size = minutes * 60
+        end = seed.until + (closed_by - seed.until) // size * size
+        if end <= seed.until:
+            return seed.candles
+        built = self.feed.candles(instrument, minutes, seed.until, end)
+        return None if built is None else join(seed.candles, built)
 
     def unchecked(self, most: int) -> list[tuple[Instrument, int]]:
         """Stocks with live candles nobody has checked, the longest waiting first."""

@@ -8,7 +8,7 @@ import pytest
 
 from database import stock_filter_db as store
 from database import trade_desk_db
-from services.stock_filter import filters, nse_daily, scan, schedule
+from services.stock_filter import filters, nse_daily, scan, schedule, week
 from services.stock_filter.clock import IST
 
 USER = "stock_filter_user"
@@ -614,6 +614,34 @@ def test_scan_refused_on_a_holiday(broker):
     broker.now = datetime(2026, 12, 26, 10, tzinfo=IST)
     scan.run_scan(USER, first=True)
     assert "closed today" in day_list_of(date(2026, 12, 26))["problem"]
+
+
+def save_close(day, **closes):
+    rows = [share(symbol, close=close) for symbol, close in closes.items()]
+    store.save_day(day, rows, datetime(2026, 12, 24, 20, 0))
+
+
+def test_a_week_is_counted_from_the_last_close_seven_days_before():
+    # The 17th is seven days before the 24th; a later close is not used.
+    save_close(date(2026, 12, 16), ABC=50.0)
+    save_close(date(2026, 12, 17), ABC=100.0, GONE=10.0)
+    save_close(date(2026, 12, 18), ABC=200.0)
+    prices = {"ABC": 90.0, "NEW": 5.0}
+    assert week.changes(date(2026, 12, 24), prices) == {"ABC": -10}
+    # The market was closed on the 19th and the 20th.
+    assert week.changes(date(2026, 12, 27), prices) == {"ABC": -55}
+    assert week.changes(date(2026, 12, 24), {}) == {}
+
+
+def test_a_week_is_not_told_across_a_split_or_from_too_long_ago():
+    save_close(date(2026, 12, 10), ABC=100.0, XYZ=100.0)
+    prices = {"ABC": 50.0, "XYZ": 50.0}
+    store.db_session.add(
+        store.NsePriceChange(symbol="ABC", ex_date=date(2026, 12, 15), purpose="SPLIT")
+    )
+    store.db_session.commit()
+    assert week.changes(date(2026, 12, 24), prices) == {"XYZ": -50}
+    assert week.changes(date(2026, 12, 25), prices) == {}
 
 
 def candles(day, volumes):
