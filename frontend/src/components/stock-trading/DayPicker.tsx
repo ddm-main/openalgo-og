@@ -1,7 +1,7 @@
 import { useQueries, useQueryClient } from '@tanstack/react-query'
 import { CalendarDays, ChevronLeft, ChevronRight } from 'lucide-react'
 import { useState } from 'react'
-import { DAYS_KEY, type ListKind, stockTradingApi } from '@/api/stock-trading'
+import { DAYS_KEY, stockTradingApi } from '@/api/stock-trading'
 import { BAND_BUTTON } from '@/components/books-a/bookStyles'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -12,11 +12,11 @@ import { type CalendarDay, MonthCalendar } from './MonthCalendar'
 const MONTHS_KEY = [...DAYS_KEY, 'month'] as const
 
 /** The trading days of some months, the oldest first, with how many stocks each lists. */
-function useTradingDays(kind: ListKind, months: string[]) {
+function useTradingDays(months: string[]) {
   return useQueries({
     queries: months.map((month) => ({
-      queryKey: [...MONTHS_KEY, kind, month],
-      queryFn: () => stockTradingApi.days(kind, month),
+      queryKey: [...MONTHS_KEY, month],
+      queryFn: () => stockTradingApi.days(month),
     })),
     combine: (results) => results.flatMap((result) => result.data ?? []),
   })
@@ -24,13 +24,13 @@ function useTradingDays(kind: ListKind, months: string[]) {
 
 /** The day being looked at: one step back or on, or any trading day from a calendar. */
 export function DayPicker({
-  kind,
+  counts = false,
   value,
   today,
   onChange,
 }: {
-  /** Whose lists the calendar counts, or null for the trading days alone. */
-  kind: ListKind | null
+  /** Whether the calendar says how many stocks each day listed. */
+  counts?: boolean
   value: string
   today: string
   onChange: (date: string) => void
@@ -42,14 +42,14 @@ export function DayPicker({
   const around = [-1, 0, 1]
     .map((by) => shiftMonth(monthOf(value), by))
     .filter((each) => each <= latest)
-  const near = useTradingDays(kind ?? 'stock', around)
-  const shown = useTradingDays(kind ?? 'stock', [month])
+  const near = useTradingDays(around)
+  const shown = useTradingDays([month])
   const before = near.filter((day) => day.date < value).at(-1)?.date
   const after = near.find((day) => day.date > value)?.date
   const days = new Map<string, CalendarDay>(
     shown.map(({ date, listed }) => [
       date,
-      listed === null || kind === null ? {} : { note: listed, said: `${listed} stocks listed` },
+      listed === null || !counts ? {} : { note: listed, said: `${listed} stocks listed` },
     ])
   )
   return (

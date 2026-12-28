@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
-import { type ListKind, type StockDetails, stockTradingApi } from '@/api/stock-trading'
+import { type Hold, type StockDetails, stockTradingApi } from '@/api/stock-trading'
 import { StockWatch } from '@/components/trade-desk/StockWatch'
 import { KeyValueList } from '@/components/ui/key-value-list'
 import { Spinner } from '@/components/ui/page-loader'
@@ -15,6 +15,7 @@ import {
 import { MICRO } from '@/lib/classes'
 import { wordsOf } from '@/lib/errorWords'
 import { cn } from '@/lib/utils'
+import { KINDS_OF } from './holds'
 
 const CRORE = 10_000_000
 const whole = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 })
@@ -104,21 +105,26 @@ function Details({ details }: { details: StockDetails }) {
         />
       ) : (
         <p className="text-text-2 text-sm">
-          Upload a company figures file on the Intraday Stocks page to see P/E and other figures.
+          Upload a company figures file in Settings, under Data, to see P/E and other figures.
         </p>
       )}
     </>
   )
 }
 
-/** Which chart stands above a stock's figures: its list's strategies, on a day or today (null). */
-export interface ChartOf {
-  kind: ListKind
+/** The day whose chart stands above a stock's figures; null for today. */
+export interface ChartDay {
   day: string | null
 }
 
 /** A stock's name that opens its chart and what is known about it. */
-export function StockDetailsButton({ symbol, chart }: { symbol: string; chart?: ChartOf }) {
+export function StockDetailsButton({
+  stock: { symbol, hold },
+  chart,
+}: {
+  stock: { symbol: string; hold: Hold }
+  chart?: ChartDay
+}) {
   const [open, setOpen] = useState(false)
   const query = useQuery({
     queryKey: ['stock-trading', 'details', symbol],
@@ -140,7 +146,7 @@ export function StockDetailsButton({ symbol, chart }: { symbol: string; chart?: 
           <SheetTitle>{symbol}</SheetTitle>
           <SheetDescription>{query.data?.nse?.name ?? 'What is known about it'}</SheetDescription>
         </SheetHeader>
-        {chart ? <StockWatch symbol={symbol} kinds={[chart.kind]} day={chart.day} /> : null}
+        {chart ? <StockWatch symbol={symbol} kinds={KINDS_OF[hold]} day={chart.day} /> : null}
         <div className="flex flex-col gap-5 px-4">
           {query.isError ? (
             <p role="alert" className="text-sm">

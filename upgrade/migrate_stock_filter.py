@@ -19,7 +19,8 @@ database:
 On an install that already has the lists, it adds stock_day_items.removed_at,
 which says when an update took a stock off, and changes saved filters that still
 update the list every 15 minutes to every hour. The filters are changed only
-together with that column, so a later choice of 15 minutes is kept.
+together with that column, so a later choice of 15 minutes is kept. It also adds
+swing_day_items.removed_at, which says when today's price took a swing stock off.
 
 The tables are new, so there is nothing else to backfill. The app creates them at
 startup too; this script reaches installs that upgrade before restarting, and
@@ -138,6 +139,22 @@ def missing_tables(engine: "Engine") -> list[str]:
     return [table for table in TABLES if table not in present]
 
 
+def show_status(missing: list[str], hourly: bool, checks: bool) -> None:
+    """Print what the migration would change, changing nothing."""
+    print("Stock Trading tables")
+    print("-" * 62)
+    for table in TABLES:
+        print(f"  {table:<24} {'missing' if table in missing else 'present'}")
+    if missing:
+        print(f"Would create {len(missing)} table(s).")
+    if hourly:
+        print("Would add stock_day_items.removed_at and update lists every hour.")
+    if checks:
+        print("Would add swing_day_items.removed_at.")
+    if not missing and not hourly and not checks:
+        print("Nothing to change.")
+
+
 def main() -> int:
     """Entry point.
 
@@ -168,17 +185,9 @@ def main() -> int:
 
         missing = missing_tables(engine)
         hourly = stock_filter_db.needs_hourly_updates(engine)
+        checks = stock_filter_db.needs_swing_checks(engine)
         if args.status:
-            print("Stock Trading tables")
-            print("-" * 62)
-            for table in TABLES:
-                print(f"  {table:<24} {'missing' if table in missing else 'present'}")
-            if missing:
-                print(f"Would create {len(missing)} table(s).")
-            if hourly:
-                print("Would add stock_day_items.removed_at and update lists every hour.")
-            if not missing and not hourly:
-                print("Nothing to change.")
+            show_status(missing, hourly, checks)
             return 0
 
         print("=" * 62)
@@ -186,6 +195,8 @@ def main() -> int:
         print("=" * 62)
         if stock_filter_db.ensure_hourly_updates(engine):
             print("  [OK] The intraday list is updated every hour")
+        if stock_filter_db.ensure_swing_checks(engine):
+            print("  [OK] Swing stocks are held to the day's prices")
         if not missing:
             print("  [SKIP] The tables already exist")
             return 0

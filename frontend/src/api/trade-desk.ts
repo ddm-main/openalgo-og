@@ -22,6 +22,8 @@ export interface DeskRun {
   mode: TradeMode
   status: string
   note: string
+  /** Whether the note says why it cannot trade now. */
+  blocked: boolean
   started_at: string
   /** Today's money after charges, open trades included. */
   money: number
@@ -125,6 +127,8 @@ export interface StockValues {
 }
 
 export interface Desk {
+  /** Whether the market has closed for the day. */
+  over: boolean
   setups: { id: number; name: string; kind: SetupKind }[]
   runs: DeskRun[]
   open: DeskTrade[]

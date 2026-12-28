@@ -222,6 +222,9 @@ class SwingDayItem(_DayItem, Base):
     )
     #: How far it had moved over the days of the Trend filter, or null when that filter is off.
     trend_pct: Mapped[float | None] = mapped_column(Float)
+    #: When today's price took it off the list, or null. It comes back when the price recovers. It
+    #: stays set when the trader puts the stock back, so a later check leaves it there.
+    removed_at: Mapped[datetime | None] = mapped_column(DateTime)
 
 
 @dataclass(frozen=True, slots=True)
@@ -244,6 +247,32 @@ def init_db() -> None:
 
     init_db_with_logging(Base, engine, "Stock Filter DB", logger)
     ensure_hourly_updates()
+    ensure_swing_checks()
+
+
+def needs_swing_checks(target_engine: Engine | None = None) -> bool:
+    """Whether the swing lists were made before they were held to today's prices."""
+    inspector = inspect(target_engine or engine)
+    table = SwingDayItem.__tablename__
+    return table in inspector.get_table_names() and "removed_at" not in {
+        column["name"] for column in inspector.get_columns(table)
+    }
+
+
+def ensure_swing_checks(target_engine: Engine | None = None) -> bool:
+    """Add ``swing_day_items.removed_at``. Run at startup and by upgrade/migrate_stock_filter.py.
+
+    A stock already off a list was taken off by the trader, which is what null means.
+
+    Returns:
+        Whether anything was changed.
+    """
+    target_engine = target_engine or engine
+    if not needs_swing_checks(target_engine):
+        return False
+    with target_engine.begin() as conn:
+        conn.execute(text("ALTER TABLE swing_day_items ADD COLUMN removed_at DATETIME"))
+    return True
 
 
 #: How often the list was updated before it was every hour, in minutes.
@@ -539,9 +568,38 @@ def save_settings(
         raise
 
 
-def users_with_daily_scan(kind: str = "stock") -> list[str]:
-    table = _TABLES[kind].settings
-    return [user_id for (user_id,) in db_session.query(table.user_id).filter_by(enabled=True)]
+def save_both_settings(
+    user_id: str, configs: Mapping[str, Mapping[str, Any]], enabled: bool, now: datetime
+) -> None:
+    """Save the filters of both lists, and whether they are made every day, together."""
+    try:
+        for kind, config in configs.items():
+            table = _TABLES[kind].settings
+            db_session.merge(
+                table(user_id=user_id, config=dict(config), enabled=enabled, updated_at=now)
+            )
+        db_session.commit()
+    except Exception:
+        db_session.rollback()
+        raise
+
+
+def users_with_daily_lists() -> list[str]:
+    """The traders whose lists are made every trading day. One switch turns both lists on."""
+    return sorted(
+        {
+            user_id
+            for tables in _TABLES.values()
+            for (user_id,) in db_session.query(tables.settings.user_id).filter_by(enabled=True)
+        }
+    )
+
+
+def makes_daily_lists(user_id: str) -> bool:
+    return any(
+        db_session.query(tables.settings.user_id).filter_by(user_id=user_id, enabled=True).first()
+        for tables in _TABLES.values()
+    )
 
 
 # --- The day's list --------------------------------------------------------
@@ -595,11 +653,7 @@ def save_list(  # noqa: PLR0913 - a day's list is these values
         old = db_session.query(table).filter_by(list_id=row.id).all()
         kept = {item.symbol for item in old if item.symbol in keep}
         # One an update took off is judged afresh, because the trader asked for a new list.
-        removed = {
-            item.symbol
-            for item in old
-            if item.removed and getattr(item, "removed_at", None) is None
-        }
+        removed = {item.symbol for item in old if item.removed and item.removed_at is None}
         joined = {item.symbol: item.joined_at for item in old if not item.removed}
         db_session.query(table).filter(table.list_id == row.id, table.symbol.not_in(kept)).delete(
             synchronize_session=False
@@ -618,8 +672,61 @@ def save_list(  # noqa: PLR0913 - a day's list is these values
             ],
         )
         row.scanned_at = row.checked_at = row.attempted_at = now
+        if kind == "swing":
+            row.checked_at = _not_checked(trade_date)
         row.problem = None
         row.checked, row.not_checked = counts
+        db_session.commit()
+    except Exception:
+        db_session.rollback()
+        raise
+
+
+def _not_checked(trade_date: date) -> datetime:
+    """The checking time of a swing list no live price has been held to yet: before the day began."""
+    return datetime.combine(trade_date, datetime.min.time())
+
+
+def is_checked(found: Mapping[str, Any]) -> bool:
+    """Whether a swing list has been held to its own day's prices."""
+    at = found["checked_at"]
+    return at is not None and at > _not_checked(found["trade_date"])
+
+
+def check_swing_list(  # noqa: PLR0913 - a check is these values
+    user_id: str,
+    trade_date: date,
+    falling: Collection[str],
+    moves: Mapping[str, tuple[float, float]],
+    traded: Collection[str],
+    now: datetime,
+) -> None:
+    """Take falling stocks off the day's swing list, and put back those that have recovered.
+
+    Args:
+        user_id: The trader.
+        trade_date: The day.
+        falling: Stocks whose price no longer agrees.
+        moves: The price and the day's change in percent of every stock that has a price. The
+            first check of a day replaces the closing figures each stock was listed with.
+        traded: Stocks with a trade today, open or closed, which stay.
+        now: When.
+    """
+    try:
+        row = _day_row(user_id, trade_date, now, "swing")
+        first = row.checked_at is None or row.checked_at <= _not_checked(trade_date)
+        for item in db_session.query(SwingDayItem).filter_by(list_id=row.id):
+            if first and item.symbol in moves:
+                item.price, item.change_pct = moves[item.symbol]
+            # A check sets both or neither. Only the trader leaves one without the other.
+            by_trader = item.removed == (item.removed_at is None)
+            if by_trader or item.symbol not in moves:
+                continue
+            off = item.symbol in falling and item.symbol not in traded
+            if off != item.removed:
+                item.removed, item.removed_at = off, now if off else None
+        row.checked_at = row.attempted_at = now
+        row.problem = None
         db_session.commit()
     except Exception:
         db_session.rollback()
@@ -714,7 +821,7 @@ def get_list(user_id: str, trade_date: date, kind: str = "stock") -> dict[str, A
                 "market_cap": item.market_cap,
                 "joined_at": item.joined_at,
                 "removed": item.removed,
-                "removed_at": item.removed_at if isinstance(item, StockDayItem) else None,
+                "removed_at": item.removed_at,
                 "trend_pct": item.trend_pct if isinstance(item, SwingDayItem) else None,
             }
             for item in items
@@ -755,43 +862,47 @@ def save_past_list(  # noqa: PLR0913 - a day's list is these values
         raise
 
 
-def listed_between(
-    user_id: str, first: date, last: date, kind: str = "stock"
-) -> dict[date, tuple[int, datetime]]:
-    """How many stocks each day's list holds and when it was made, for the days that have one."""
-    lists, items = _TABLES[kind].lists, _TABLES[kind].items
-    rows = (
-        db_session.query(lists.trade_date, lists.scanned_at, func.count(items.id))
-        .outerjoin(items, (items.list_id == lists.id) & items.removed.is_(False))
-        .filter(
-            lists.user_id == user_id,
-            lists.trade_date >= first,
-            lists.trade_date <= last,
-            lists.scanned_at.is_not(None),
+def listed_between(user_id: str, first: date, last: date) -> dict[date, int]:
+    """How many stocks each day lists, a stock on both lists once, for the days that have a list."""
+    found: dict[date, set[str]] = {}
+    for tables in _TABLES.values():
+        lists, items = tables.lists, tables.items
+        rows = (
+            db_session.query(lists.trade_date, items.symbol)
+            .outerjoin(items, (items.list_id == lists.id) & items.removed.is_(False))
+            .filter(
+                lists.user_id == user_id,
+                lists.trade_date >= first,
+                lists.trade_date <= last,
+                lists.scanned_at.is_not(None),
+            )
         )
-        .group_by(lists.id)
-    )
-    return {day: (count, made) for day, made, count in rows}
+        for day, symbol in rows:
+            found.setdefault(day, set()).update(() if symbol is None else (symbol,))
+    return {day: len(symbols) for day, symbols in found.items()}
 
 
-def set_removed(user_id: str, item_id: int, removed: bool, kind: str = "stock") -> bool:
-    """Take a stock off its list or put it back. False when it is not this trader's."""
-    lists, items = _TABLES[kind].lists, _TABLES[kind].items
+def set_removed(user_id: str, trade_date: date, symbol: str, removed: bool) -> bool:
+    """Take a stock off a day's lists or put it back. False when no list of the day has it."""
     try:
-        item = (
-            db_session.query(items)
-            .join(lists, items.list_id == lists.id)
-            .filter(items.id == item_id, lists.user_id == user_id)
-            .first()
-        )
-        if item is None:
-            return False
-        item.removed = removed
-        if removed and isinstance(item, StockDayItem):
-            # Off because the trader said so, whatever an update had said before.
-            item.removed_at = None
+        found = [
+            item
+            for tables in _TABLES.values()
+            for item in db_session.query(tables.items)
+            .join(tables.lists, tables.items.list_id == tables.lists.id)
+            .filter(
+                tables.items.symbol == symbol,
+                tables.lists.user_id == user_id,
+                tables.lists.trade_date == trade_date,
+            )
+        ]
+        for item in found:
+            item.removed = removed
+            if removed:
+                # Off because the trader said so, whatever an update had said before.
+                item.removed_at = None
         db_session.commit()
-        return True
+        return bool(found)
     except Exception:
         db_session.rollback()
         raise

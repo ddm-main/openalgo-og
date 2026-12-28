@@ -16,6 +16,7 @@ from services.stock_filter.clock import IST, now_ist, stored
 from services.stock_filter.filters import (
     AVERAGE_DAYS,
     MIN_HISTORY_DAYS,
+    SHARED,
     DailyFigures,
     FilterConfig,
     FilterConfigError,
@@ -36,6 +37,8 @@ from utils.trading_calendar import is_trading_day, prev_trading_day
 logger = get_logger(__name__)
 
 _MARKET_OPENS_MINUTE = 9 * 60 + 15
+#: The first minute a live scan may run, once prices have settled a little.
+FIRST_SCAN_MINUTE = _MARKET_OPENS_MINUTE + 5
 _MARKET_CLOSES_MINUTE = 15 * 60 + 30
 
 #: More stocks than this without a price means the list would mislead.
@@ -81,7 +84,7 @@ def claim(job: str) -> Iterator[bool]:
 
 
 def running_job() -> str | None:
-    """``load``, ``scan``, ``recheck`` or ``swing`` while one runs."""
+    """``load``, ``scan``, ``recheck``, ``swing`` or ``check`` while one runs."""
     return _job
 
 
@@ -89,15 +92,23 @@ def running_job() -> str | None:
 
 
 def settings_for(user_id: str, kind: Kind = "stock") -> tuple[FilterConfig, bool]:
-    """The trader's filters and whether the daily list is on; the starting set when never saved."""
+    """The filters of one list, and whether the lists are made every trading day.
+
+    The starting set when never saved. One switch turns both lists on, and it is
+    stored with each, so either of them being on counts.
+    """
+    enabled = store.makes_daily_lists(user_id)
     found = store.get_settings(user_id, kind)
     if found is None:
-        return default_config(kind), False
-    stored_config, enabled = found
+        return default_config(kind), enabled
+    stored_config = found[0]
     start = default_config(kind).to_dict()
     # A filter added in an update is absent from settings saved before it, and
     # takes its starting value.
     filters = {**start["filters"], **stored_config["filters"]}
+    if kind == "swing" and (day := store.get_settings(user_id)) is not None:
+        # Saved by a version that kept a set for each list: the intraday one counts for both.
+        filters.update({key: day[0]["filters"][key] for key in SHARED if key in day[0]["filters"]})
     return parse_config({**start, **stored_config, "filters": filters}, kind), enabled
 
 
@@ -167,7 +178,7 @@ def _quote(data: Any) -> Quote | None:
     return Quote(price, previous_close, _positive(data.get("open")), traded)
 
 
-def _live_quotes(symbols: list[str], api_key: str) -> dict[str, Quote]:
+def live_quotes(symbols: list[str], api_key: str) -> dict[str, Quote]:
     from services.quotes_service import get_multiquotes, quote_rows
 
     ok, response, code = get_multiquotes(
@@ -349,7 +360,7 @@ def _build(
     if not wanted:
         return _Found([], failed, (0, 0))
     listed = broker_stocks()
-    quotes = _live_quotes([daily.symbol for daily in wanted if daily.symbol in listed], api_key)
+    quotes = live_quotes([daily.symbol for daily in wanted if daily.symbol in listed], api_key)
     unpriced = len(wanted) - len(quotes)
     if unpriced > len(wanted) * _MOST_UNPRICED:
         raise ScanError(
@@ -378,7 +389,7 @@ def _build(
     return _Found(items, failed, (len(wanted) - unpriced, unpriced))
 
 
-def _traded_on(user_id: str, day: date) -> set[str]:
+def traded_on(user_id: str, day: date) -> set[str]:
     """The stocks with a trade on a day, open or closed, or with one being opened now."""
     midnight = datetime.combine(day, datetime.min.time())
     rows = trade_desk_db.trades_between(user_id, midnight, midnight + timedelta(days=1))
@@ -389,7 +400,7 @@ def _refuse_outside_market(now: datetime) -> None:
     if not is_trading_day(now.date()):
         raise ScanError("The market is closed today. Use Try on the last trading day instead.")
     minute = now.hour * 60 + now.minute
-    if not _MARKET_OPENS_MINUTE + 5 <= minute < _MARKET_CLOSES_MINUTE:
+    if not FIRST_SCAN_MINUTE <= minute < _MARKET_CLOSES_MINUTE:
         raise ScanError("Live scans run from 9:20 AM to 3:30 PM on trading days.")
 
 
@@ -416,7 +427,7 @@ def run_scan(user_id: str, *, first: bool) -> None:
             None if first else {row["symbol"]: row["side"] for row in rows if not row["removed"]},
             {row["symbol"] for row in rows if row["removed"]},
         )
-        traded = _traded_on(user_id, today)
+        traded = traded_on(user_id, today)
     except (ScanError, FilterConfigError, nse_daily.NseDataError) as error:
         store.record_failure(user_id, today, str(error), stored(now_ist()))
         return

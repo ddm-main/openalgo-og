@@ -15,7 +15,7 @@ from utils.trading_calendar import is_trading_day
 
 #: Longer than this between two ticks of a clock that ticks every minute is an absence.
 LONGEST_GAP = timedelta(minutes=3)
-_OPENS, _CLOSES = clock_time(9, 15), clock_time(15, 30)
+_OPENS, CLOSES = clock_time(9, 15), clock_time(15, 30)
 
 
 @dataclass(slots=True)
@@ -48,7 +48,7 @@ def market_part(day: date, since: datetime, until: datetime) -> tuple[datetime, 
     if not is_trading_day(day):
         return None
     start = max(since, datetime.combine(day, _OPENS))
-    end = min(until, datetime.combine(day, _CLOSES))
+    end = min(until, datetime.combine(day, CLOSES))
     return (start, end) if end - start > LONGEST_GAP else None
 
 

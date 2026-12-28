@@ -1,7 +1,8 @@
 """The day's list of stocks to keep for days, from NSE's closing figures of the day before.
 
-Nothing here needs a live price, so the list of any loaded day can be worked
-out again, and a past test sees what the list held that morning.
+Making it needs no live price, so the list of any loaded day can be worked out
+again, and a past test sees what the list held that morning. While the market is
+open ``check`` holds it to today's prices, which a past test does not do.
 """
 
 from __future__ import annotations
@@ -16,6 +17,7 @@ from services.stock_filter.clock import now_ist, stored
 from services.stock_filter.filters import (
     FilterConfig,
     FilterConfigError,
+    day_change_pct,
     days_back,
     swing_side,
     trend_pct,
@@ -55,6 +57,11 @@ def at_close(
         items.append({**row, "trend_pct": None if moved is None else round(moved, 2)})
     items.sort(key=_strength, reverse=True)
     return items, len(judged)
+
+
+def strongest(config: FilterConfig, items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The first of a list that is in order of strength, as many as the filters keep."""
+    return items[: int(config.number("strongest", "most"))] if config.on("strongest") else items
 
 
 def _strength(item: dict[str, Any]) -> float:
@@ -102,10 +109,62 @@ def make(user_id: str) -> None:
         logger.exception("The swing list could not be made")
         store.record_failure(user_id, today, scan.FAULT, stored(now_ist()), "swing")
         return
-    items = [item for item in found if item["symbol"] in listed]
-    counts = (checked, len(found) - len(items))
-    store.save_list(user_id, today, items, counts, stored(now_ist()), "swing")
+    known = [item for item in found if item["symbol"] in listed]
+    counts = (checked, len(found) - len(known))
+    items = strongest(config, known)
+    traded = scan.traded_on(user_id, today)
+    store.save_list(user_id, today, items, counts, stored(now_ist()), "swing", keep=traded)
     logger.info("Swing list: %d stock(s)", len(items))
+
+
+def check(user_id: str) -> None:
+    """Hold today's list to today's prices: a stock that falls too far is off it until it recovers.
+
+    So is one the intraday list has for a sell, because one stock cannot be both.
+    Stocks with a trade today, and those the trader took off or put back, stay as
+    they are. The outcome, good or bad, is stored on the list for the page to show.
+    """
+    now = now_ist()
+    today = now.date()
+    found = store.get_list(user_id, today, "swing")
+    if found is None or found["scanned_at"] is None:
+        return
+    try:
+        config, _enabled = scan.settings_for(user_id, "swing")
+        quotes = scan.live_quotes(
+            [row["symbol"] for row in found["stocks"]], scan.api_key_for(user_id)
+        )
+        if found["stocks"] and not quotes:
+            raise scan.ScanError(
+                "Your broker sent no price for the swing stocks, so they could not be checked. "
+                "OpenAlgo tries again by itself."
+            )
+        most = config.number("falling_today", "max_pct") if config.on("falling_today") else None
+        sells = _sold_today(user_id, today)
+        falling = {
+            symbol
+            for symbol, quote in quotes.items()
+            if symbol in sells or (most is not None and day_change_pct(quote) < -most)
+        }
+        moves = {
+            symbol: (quote.price, round(day_change_pct(quote), 2))
+            for symbol, quote in quotes.items()
+        }
+        store.check_swing_list(
+            user_id, today, falling, moves, scan.traded_on(user_id, today), stored(now_ist())
+        )
+    except (scan.ScanError, FilterConfigError) as error:
+        store.record_failure(user_id, today, str(error), stored(now_ist()), "swing")
+    except Exception:
+        logger.exception("The swing list could not be checked")
+        store.record_failure(user_id, today, scan.FAULT, stored(now_ist()), "swing")
+
+
+def _sold_today(user_id: str, today: date) -> set[str]:
+    """The stocks on today's intraday list for a sell."""
+    found = store.get_list(user_id, today)
+    rows = [] if found is None else found["stocks"]
+    return {row["symbol"] for row in rows if row["side"] == "sell" and not row["removed"]}
 
 
 def try_on_last_day(config: FilterConfig, now: datetime) -> dict[str, Any]:
@@ -117,5 +176,6 @@ def try_on_last_day(config: FilterConfig, now: datetime) -> dict[str, Any]:
     """
     loaded = store.loaded_dates()
     newest = scan.newest_loaded(loaded, now)
-    items, checked = at_close(config, newest, loaded)
+    found, checked = at_close(config, newest, loaded)
+    items = strongest(config, found)
     return {"trade_date": newest.isoformat(), "checked": checked, "stocks": items}

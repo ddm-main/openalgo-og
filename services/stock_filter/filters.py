@@ -74,7 +74,7 @@ FILTERS: dict[str, FilterRule] = {
         "Near the 52-week high or low", False, {"within_pct": Field(5, 0, 100)}
     ),
     "traded_value": FilterRule(
-        "Average traded value", False, {"min_crore": Field(10, 0, 1_000_000)}
+        "Average traded value", True, {"min_crore": Field(10, 0, 1_000_000)}
     ),
     "moving_average": FilterRule(
         "Moving average", False, {"days": Field(20, 2, MOST_DAYS_BACK, whole=True)}
@@ -89,12 +89,26 @@ FILTERS: dict[str, FilterRule] = {
     "fno_only": FilterRule("F&O stocks only", False, {}),
 }
 
+#: What only a swing list asks, because it is made from the last close and then held to today's price.
+SWING_FILTERS: dict[str, FilterRule] = {
+    "strongest": FilterRule("Only the strongest", True, {"most": Field(20, 1, 200, whole=True)}),
+    "falling_today": FilterRule("Falling today", True, {"max_pct": Field(5, 0.1, 100)}),
+}
+
+#: These say which companies to look at, not how they move, so both lists use the same ones.
+SHARED = ("price", "market_cap", "traded_value", "delivery", "pe", "fno_only")
+
+
+def rules_for(kind: Kind) -> dict[str, FilterRule]:
+    """The filters of one list, in the order the page shows them."""
+    return {**FILTERS, **SWING_FILTERS} if kind == "swing" else FILTERS
+
+
 #: A swing list starts from a stock that has been rising for weeks, not from one day's jump.
 _SWING_START: dict[str, dict[str, Any]] = {
     "day_change": {"on": False},
     "volume": {"on": False},
     "year_range": {"on": True, "within_pct": 10},
-    "traded_value": {"on": True},
     "moving_average": {"on": True, "days": 50},
     "trend": {"on": True, "min_pct": 10},
 }
@@ -110,8 +124,9 @@ _LATEST = "15:15"
 class FilterConfig:
     """The checked settings: what to filter on, and when.
 
-    A swing list is made once, from the closing prices of the day before, and
-    only to buy, so its times are not used.
+    A swing list is made from the closing prices of the day before and only to
+    buy. It is held to today's price when the intraday list is updated, so its
+    own times are not used.
     """
 
     filters: Mapping[str, Mapping[str, Any]]
@@ -145,7 +160,7 @@ def default_config(kind: Kind = "stock") -> FilterConfig:
                 **{name: field.default for name, field in rule.fields.items()},
                 **start.get(key, {}),
             }
-            for key, rule in FILTERS.items()
+            for key, rule in rules_for(kind).items()
         },
         direction="buy" if kind == "swing" else "both",
         scan_time="09:30",
@@ -174,8 +189,7 @@ def _time(value: Any, label: str, place: str) -> str:
     return value
 
 
-def _filter(key: str, raw: Any) -> dict[str, Any]:
-    rule = FILTERS[key]
+def _filter(key: str, rule: FilterRule, raw: Any) -> dict[str, Any]:
     if not isinstance(raw, dict) or set(raw) != {"on", *rule.fields}:
         raise FilterConfigError(f"The {rule.label} filter is incomplete. Reload the page.")
     if not isinstance(raw["on"], bool):
@@ -198,11 +212,11 @@ def parse_config(raw: Any, kind: Kind = "stock") -> FilterConfig:
     expected = {"filters", "direction", "scan_time", "last_entry_time", "recheck_minutes"}
     if not isinstance(raw, dict) or set(raw) != expected:
         raise FilterConfigError("The filter settings are incomplete. Reload the page.")
-    given = raw["filters"]
-    if not isinstance(given, dict) or set(given) != set(FILTERS):
+    given, rules = raw["filters"], rules_for(kind)
+    if not isinstance(given, dict) or set(given) != set(rules):
         raise FilterConfigError("The list of filters is incomplete. Reload the page.")
-    filters = {key: _filter(key, given[key]) for key in FILTERS}
-    if not any(value["on"] for value in filters.values()):
+    filters = {key: _filter(key, rule, given[key]) for key, rule in rules.items()}
+    if not any(filters[key]["on"] for key in FILTERS):
         raise FilterConfigError("Turn on at least one filter.")
     if filters["price"]["min"] > filters["price"]["max"]:
         raise FilterConfigError("The lowest price is above the highest price.", "price.min")
@@ -221,6 +235,28 @@ def parse_config(raw: Any, kind: Kind = "stock") -> FilterConfig:
         "recheck_minutes",
     )
     return FilterConfig(filters, raw["direction"], scan_time, last_entry_time, int(minutes))
+
+
+def parse_both(raw: Any) -> dict[Kind, FilterConfig]:
+    """Check the settings of both lists as the page sends them: ``{"stock": ..., "swing": ...}``.
+
+    Raises:
+        FilterConfigError: Naming the setting that is wrong, a swing list's own as
+            ``swing.trend.days``.
+    """
+    if not isinstance(raw, dict) or set(raw) != set(KINDS):
+        raise FilterConfigError("The filter settings are incomplete. Reload the page.")
+    day = parse_config(raw["stock"])
+    try:
+        swing = parse_config(raw["swing"], "swing")
+    except FilterConfigError as error:
+        field = None if error.field is None else f"swing.{error.field}"
+        raise FilterConfigError(str(error), field) from None
+    if any(day.filters[key] != swing.filters[key] for key in SHARED):
+        raise FilterConfigError(
+            "The filters for every stock must be the same for both lists. Reload the page."
+        )
+    return {"stock": day, "swing": swing}
 
 
 def days_back(config: FilterConfig) -> int:

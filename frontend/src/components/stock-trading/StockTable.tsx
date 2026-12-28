@@ -13,7 +13,8 @@ import {
 } from '@/components/ui/table'
 import { MISSING } from '@/lib/classes'
 import { cn } from '@/lib/utils'
-import { type ChartOf, StockDetailsButton } from './StockDetails'
+import { HOLD_WORDS } from './holds'
+import { type ChartDay, StockDetailsButton } from './StockDetails'
 import { type StockSort, startOf } from './stockSort'
 
 const CRORE = 10_000_000
@@ -44,6 +45,8 @@ export interface StockColumn<T> {
   /** Read out in place of a title that is not drawn. */
   hidden?: boolean
   right?: boolean
+  /** Drawn right after the stock, not after its values. */
+  early?: boolean
   /** The order its heading sorts by. */
   sort?: StockSort['key']
   of: (stock: T) => ReactNode
@@ -113,52 +116,62 @@ export function StockTable<T extends ListedStock>({
   isMuted?: (stock: T) => boolean
   columns?: StockColumn<T>[]
   sorting?: Sorting
-  /** Whether a stock opens with its chart, and which one. */
-  chart?: ChartOf
+  /** Given when a stock opens with its chart. */
+  chart?: ChartDay
 }) {
   const trends = stocks.some((stock) => typeof stock.trend_pct === 'number')
   const weeks = stocks.some((stock) => stock.week_pct !== undefined)
+  const first = columns.filter((column) => column.early)
+  const last = columns.filter((column) => !column.early)
+  const headOf = (column: StockColumn<T>) =>
+    column.hidden ? (
+      <TableHead key={column.title}>
+        <span className="sr-only">{column.title}</span>
+      </TableHead>
+    ) : (
+      <Heading
+        key={column.title}
+        title={column.title}
+        by={column.sort}
+        right={column.right}
+        sorting={sorting}
+      />
+    )
+  const cellOf = (column: StockColumn<T>, stock: T) => (
+    <TableCell key={column.title} className={cn(column.right && 'text-right')}>
+      {column.of(stock)}
+    </TableCell>
+  )
   return (
     <Table className={BOOK_TABLE} aria-label={label}>
       <TableHeader>
         <TableRow>
           <Heading title="Stock" by="name" sorting={sorting} />
           <Heading title="For" by="side" sorting={sorting} />
+          {first.map(headOf)}
           <Heading title="Price" by="price" right sorting={sorting} />
           {trends ? <Heading title="Trend" by="trend" right sorting={sorting} /> : null}
           <Heading title="Day change" by="change" right sorting={sorting} />
           {weeks ? <Heading title="7 days" by="week" right sorting={sorting} /> : null}
           <Heading title="Volume" by="volume" right sorting={sorting} />
           <Heading title="Market cap (Cr)" by="market_cap" right sorting={sorting} />
-          {columns.map((column) =>
-            column.hidden ? (
-              <TableHead key={column.title}>
-                <span className="sr-only">{column.title}</span>
-              </TableHead>
-            ) : (
-              <Heading
-                key={column.title}
-                title={column.title}
-                by={column.sort}
-                right={column.right}
-                sorting={sorting}
-              />
-            )
-          )}
+          {last.map(headOf)}
         </TableRow>
       </TableHeader>
       <TableBody>
         {stocks.map((stock) => (
           <TableRow key={stock.symbol} className={cn(isMuted?.(stock) && 'opacity-50')}>
             <TableCell>
-              <StockDetailsButton symbol={stock.symbol} chart={chart} />
+              <StockDetailsButton stock={stock} chart={chart} />
               <span className="text-text-3 block max-w-56 truncate text-xs">{stock.name}</span>
             </TableCell>
             <TableCell>
               <Badge variant="outline" className={stock.side === 'buy' ? 'text-buy' : 'text-sell'}>
                 {stock.side === 'buy' ? 'Buy' : 'Sell'}
               </Badge>
+              <span className="text-text-2 block text-xs">{HOLD_WORDS[stock.hold]}</span>
             </TableCell>
+            {first.map((column) => cellOf(column, stock))}
             <TableCell className="text-right font-mono">{paise.format(stock.price)}</TableCell>
             {trends ? (
               <TableCell className={cn('text-right font-mono', signTone(stock.trend_pct ?? 0))}>
@@ -179,11 +192,7 @@ export function StockTable<T extends ListedStock>({
             <TableCell className="text-right font-mono">
               {stock.market_cap === null ? MISSING : whole.format(stock.market_cap / CRORE)}
             </TableCell>
-            {columns.map((column) => (
-              <TableCell key={column.title} className={cn(column.right && 'text-right')}>
-                {column.of(stock)}
-              </TableCell>
-            ))}
+            {last.map((column) => cellOf(column, stock))}
           </TableRow>
         ))}
       </TableBody>

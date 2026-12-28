@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { useQueries, useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { DESK_KEY, type DeskTrade, type TradeMode, tradeDeskApi } from '@/api/trade-desk'
 import {
@@ -40,20 +40,28 @@ export interface DayTraded {
 }
 
 export function useDayTrades(
-  kind: SetupKind,
+  kinds: SetupKind[],
   date: string,
   isToday: boolean
 ): { traded: DayTraded | null; error: unknown } {
   const [asked, choose] = useState<Source | null>(null)
   const desk = useQuery({
-    queryKey: [...DESK_KEY, 'day', kind, date],
-    queryFn: () => tradeDeskApi.day([kind], date),
+    queryKey: [...DESK_KEY, 'day', ...kinds, date],
+    queryFn: () => tradeDeskApi.day(kinds, date),
     refetchInterval: isToday ? TODAY_MS : false,
   })
-  const tests = useQuery({
-    queryKey: [...TESTED_DAY_KEY, kind, date],
-    queryFn: () => tradeSetupsApi.testedDay(kind, date),
-    enabled: !isToday,
+  const tests = useQueries({
+    queries: kinds.map((kind) => ({
+      queryKey: [...TESTED_DAY_KEY, kind, date],
+      queryFn: () => tradeSetupsApi.testedDay(kind, date),
+      enabled: !isToday,
+    })),
+    combine: (results) => ({
+      data: results.every((result) => result.data)
+        ? results.flatMap((result) => result.data ?? [])
+        : undefined,
+      error: results.find((result) => result.error)?.error ?? null,
+    }),
   })
   if (!desk.data || (!isToday && !tests.data)) {
     return { traded: null, error: desk.error ?? tests.error }

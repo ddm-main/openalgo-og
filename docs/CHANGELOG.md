@@ -30,6 +30,20 @@ below that point to them have no file here.
 
 ### Stock Trading and Option Trading sections
 
+- **Intraday Stocks and Swing Stocks are one page, Today.** One table shows every stock with what
+  it can be traded for: Same day, Swing, or both. The page also shows what each stock is doing now
+  (waiting, traded, closed, or why a signal was not traded), the open and closed trades, and
+  whatever keeps a strategy from trading. A past day opens on the same page. The old address of
+  Swing Stocks opens Today.
+- **The filters are set once.** Price, market cap, traded value, delivery, P/E and futures and
+  options now hold for both kinds of trade; only what differs stays apart. Every setting is behind
+  one Settings button with three parts: Stocks, Money and limits, Data. One switch finds both kinds
+  of stock every trading day.
+- **Swing stocks follow today's price.** Only the strongest 20 are kept (a number you can change).
+  After each update a swing stock that falls more than 5% on the day, or that is listed to sell, is
+  taken off until it recovers. Swing strategies wait for the first check of the day. A past test
+  uses the strongest stocks too, but not the check during the day.
+- Average traded value is now on for swing stocks too, at the value set for same-day stocks.
 - **A trailing stop that closed above the entry no longer counts as a stop loss**
   towards the day's limit when only the charges made the trade a loss.
 - The table of past tests shows every test at full length, with the year.

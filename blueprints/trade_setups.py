@@ -277,7 +277,7 @@ def start_test() -> ResponseReturnValue:
     optionally ``"last_day": "2026-12-24"``, and ``"replay": true`` to play the days back or
     ``"compare": true`` to try one setup with every entry rule, or ``"improve": true`` to try the
     changes one setup's own trades speak for. With no symbols, each day's
-    stocks come from the saved Intraday Stocks filters.
+    stocks come from the saved intraday filters.
     """
     payload, user = _body(), session["user"]
     ids = payload.get("setup_ids")

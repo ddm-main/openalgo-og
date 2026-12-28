@@ -61,6 +61,16 @@ def test_a_setup_starts_once_and_is_shown(client, world):
     assert client.get("/trade-desk/api/desk?kinds=option").json["data"]["runs"] == []
 
 
+@pytest.mark.parametrize(
+    ("note", "blocked"), [("Not trading: Log in first.", True), ("No fresh candles for 1.", False)]
+)
+def test_the_page_is_told_when_something_keeps_a_run_from_trading(client, world, note, blocked):
+    client.post("/trade-desk/api/runs", json={"setup_id": saved(world), "mode": "sandbox"})
+    store.change_run(store.list_runs(USER)[0]["id"], note=note)
+    (run,) = client.get("/trade-desk/api/desk?kinds=stock").json["data"]["runs"]
+    assert (run["note"], run["blocked"]) == (note, blocked)
+
+
 def test_a_setup_that_is_not_ready_does_not_start(client, world, monkeypatch):
     monkeypatch.setattr(
         checks, "run_checks", lambda _asked: [checks.Check("Broker", False, "Log in first.")]
@@ -106,6 +116,13 @@ def test_starting_again_the_same_day_keeps_the_days_counts(client, world):
     assert len(trades()) == 1
     (run,) = client.get("/trade-desk/api/desk?kinds=stock").json["data"]["runs"]
     assert run["ended"] == "stops"
+
+
+@pytest.mark.parametrize(("clock", "over"), [("15:29", False), ("15:30", True)])
+def test_the_page_is_told_when_the_market_has_closed(client, world, clock, over):
+    hour, minute = map(int, clock.split(":"))
+    world.now = world.now.replace(hour=hour, minute=minute, second=0)
+    assert client.get("/trade-desk/api/desk?kinds=stock").json["data"]["over"] is over
 
 
 def test_an_open_trade_is_shown_with_its_money(client, world):

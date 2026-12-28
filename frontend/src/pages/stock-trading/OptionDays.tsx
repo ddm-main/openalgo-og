@@ -1,7 +1,13 @@
 import { useQuery } from '@tanstack/react-query'
 import { SlidersHorizontal } from 'lucide-react'
 import { Link } from 'react-router'
-import { type IndexMove, indexesKey, TODAY_KEY, tradeSetupsApi } from '@/api/trade-setups'
+import {
+  type IndexMove,
+  indexesKey,
+  type SetupKind,
+  TODAY_KEY,
+  tradeSetupsApi,
+} from '@/api/trade-setups'
 import { BAND_BUTTON, signTone } from '@/components/books-a/bookStyles'
 import { DayPicker } from '@/components/stock-trading/DayPicker'
 import { DaySummary, DayTrades } from '@/components/stock-trading/DayTrades'
@@ -17,6 +23,7 @@ import { wordsOf } from '@/lib/errorWords'
 import { cn } from '@/lib/utils'
 
 const TITLE = 'Option days'
+const OPTION: SetupKind[] = ['option']
 /** Today's index prices, and whether a new day has begun. */
 const LIVE_MS = 60_000
 
@@ -44,7 +51,7 @@ function indexFigure(move: IndexMove): BandFigure {
 }
 
 function Day({ date, isToday }: { date: string; isToday: boolean }) {
-  const { traded, error } = useDayTrades('option', date, isToday)
+  const { traded, error } = useDayTrades(OPTION, date, isToday)
   const indexes = useQuery({
     queryKey: indexesKey(date),
     queryFn: () => tradeSetupsApi.indexes(date),
@@ -64,7 +71,7 @@ function Day({ date, isToday }: { date: string; isToday: boolean }) {
     <>
       <DaySummary traded={traded} first={(indexes.data?.indexes ?? []).map(indexFigure)} />
       {problem ? <Problem>{problem}</Problem> : null}
-      <DayTrades kind="option" date={date} over={!isToday} traded={traded} />
+      <DayTrades section="option" date={date} over={!isToday} traded={traded} />
     </>
   )
 }
@@ -78,7 +85,7 @@ function OptionDaysDesk({
   return (
     <>
       <div className={cn('flex flex-wrap items-center gap-2 border-b py-3', RULE_LINE, INSET)}>
-        <DayPicker kind={null} value={date} today={now.today} onChange={setDate} />
+        <DayPicker value={date} today={now.today} onChange={setDate} />
         {now.trading_day && date !== now.today ? (
           <Button variant="outline" className={BAND_BUTTON} onClick={() => setDate(null)}>
             Today

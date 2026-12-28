@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Desk, DeskDay, DeskRun, DeskTrade } from '@/api/trade-desk'
+import type { Desk, DeskDay, DeskTrade } from '@/api/trade-desk'
 import { renderWithQuery } from '@/test/queryRender'
 import { fireEvent, screen, userEvent, waitFor, within } from '@/test/test-utils'
+import { base, run, trade } from './deskFixture'
 import RunStrategies from './RunStrategies'
 
 const api = vi.hoisted(() => ({
@@ -26,80 +27,6 @@ vi.mock('@/api/trade-desk', async (original) => ({
   tradeDeskApi: api,
 }))
 vi.mock('@/utils/toast', () => ({ showToast: toast }))
-
-const run: DeskRun = {
-  id: 5,
-  kind: 'stock',
-  setup_id: 1,
-  name: 'Opening range',
-  mode: 'sandbox',
-  status: 'on',
-  note: '',
-  started_at: '2026-12-24T09:20:00+05:30',
-  money: -120.5,
-  trades: 2,
-  stops: 1,
-  ended: null,
-}
-const trade: DeskTrade = {
-  id: 9,
-  run_id: 5,
-  mode: 'sandbox',
-  symbol: 'SBIN',
-  exchange: 'NSE',
-  action: 'BUY',
-  judged_on: 'SBIN',
-  status: 'open',
-  quantity: 100,
-  held: 100,
-  entry_price: 100,
-  last_price: 101,
-  amount: 10_000,
-  risked: 100,
-  why: 'Supertrend turned up',
-  added: 0,
-  stop: 99,
-  target: 102,
-  money: 99,
-  charges: 1,
-  exit_price: null,
-  exit_reason: null,
-  setup: 'Opening range',
-  note: '',
-  closing: false,
-  opened_at: '2026-12-24T10:00:00+05:30',
-  closed_at: null,
-}
-const base: Desk = {
-  setups: [
-    { id: 1, name: 'Opening range', kind: 'stock' },
-    { id: 2, name: 'Daily trend', kind: 'swing' },
-  ],
-  runs: [],
-  open: [],
-  closed: [],
-  events: [],
-  settings: {
-    total_on: true,
-    total_loss: 1500,
-    review_on: true,
-    review_exit: false,
-    total_close: false,
-    live_stock: false,
-    live_days: 10,
-    live_profit: true,
-    live_option: false,
-    stock_money: 100_000,
-    stock_open: 5,
-    option_money: 100_000,
-    option_open: 5,
-    save_options: true,
-    day_message: true,
-    live_candles: true,
-    skip_held: false,
-  },
-  overrides: [],
-}
 
 const good = { label: 'Broker', ok: true, words: 'Logged in.', needed: true }
 

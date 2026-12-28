@@ -195,7 +195,7 @@ class Job:
         ]
 
     def _swing_filtered(self, days: Sequence[date]) -> Stocks:
-        """The stocks the saved Swing Stocks filters find at each day's close.
+        """The stocks the saved swing filters find at each day's close.
 
         They are the next morning's list, and a swing setup reads its signals at the close.
         """
@@ -218,7 +218,7 @@ class Job:
         for number, day in enumerate(sessions):
             self.progress("Finding each day's stocks", number, len(sessions))
             rows, _checked = swing.at_close(config, day, loaded)
-            found[day] = [row["symbol"] for row in rows[:most]]
+            found[day] = [row["symbol"] for row in swing.strongest(config, rows)[:most]]
             time.sleep(0)  # Lets other requests run between two days.
         candles: dict[str, Candles] = {}
         symbols = dict.fromkeys(symbol for listed in found.values() for symbol in listed)
@@ -234,7 +234,7 @@ class Job:
         }
 
     def _filtered(self, days: Sequence[date]) -> Stocks:
-        """The stocks the saved Intraday Stocks filters would have listed each day."""
+        """The stocks the saved intraday filters would have listed each day."""
         config, _enabled = scan.settings_for(self.user_id)
         self._caution(config)
         self.progress("Loading NSE's daily figures")

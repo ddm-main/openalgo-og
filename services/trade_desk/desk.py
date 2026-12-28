@@ -60,7 +60,7 @@ def start_day(ctx: Context) -> None:
             setup = signals.setup_of(run)
         except SetupError as error:
             # Its trades keep the settings they were opened with, so they are still managed.
-            store.change_run(run_id, note=f"Not trading: {error}"[:500])
+            store.change_run(run_id, note=f"{signals.NOT_TRADING}{error}"[:500])
             setup = None
         if run["day"] != today:
             week = store.net_between(ctx.user_id, run["setup_id"], run["mode"], monday, midnight)

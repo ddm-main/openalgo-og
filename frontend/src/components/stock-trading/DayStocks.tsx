@@ -1,11 +1,10 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { ListFilter } from 'lucide-react'
-import { useState } from 'react'
+import { type ReactNode, useState } from 'react'
 import {
   DAYS_KEY,
   type DayList,
   type DayStock,
-  type ListKind,
   STOCK_TRADING_KEY,
   type StockDay,
   type StockTradingState,
@@ -15,6 +14,7 @@ import { BAND_BUTTON } from '@/components/books-a/bookStyles'
 import { timeText } from '@/components/trade-desk/format'
 import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/empty-state'
+import { NativeSelect } from '@/components/ui/native-select'
 import { Progress } from '@/components/ui/progress'
 import { Segmented } from '@/components/ui/segmented'
 import { INSET, MISSING } from '@/lib/classes'
@@ -24,74 +24,87 @@ import { showToast } from '@/utils/toast'
 import { DownloadButton } from './DownloadButton'
 import { saveStocks } from './downloads'
 import { Money } from './FigureBand'
-import { LIST_WORDS } from './listWords'
 import { Problem, Section } from './Section'
 import { SortMenu } from './SortMenu'
 import { ByTheClose, type StockColumn, StockTable } from './StockTable'
 import { type StockSort, sortStocks } from './stockSort'
 import type { Counted } from './useDayTrades'
 
-function listDetail(kind: ListKind, list: DayList): string {
-  const missed = list.not_checked > 0 ? ` ${list.not_checked} ${LIST_WORDS[kind].missed}.` : ''
+/** Whether any stocks were looked for on the day. */
+export const isMade = (list: DayList | null | undefined): list is DayList =>
+  Boolean(list && (list.scanned_at || list.swing_at || list.problems.length > 0))
+
+function listDetail(list: DayList, scanTime: string): string {
   if (list.made_later) {
-    return `Worked out afterwards from that day's prices, with the filters saved at that time.${missed}`
+    return "Worked out afterwards from that day's prices, with the filters saved at that time."
   }
-  if (!list.scanned_at || !list.checked_at) return ''
-  return kind === 'swing'
-    ? `Made at ${timeText(list.scanned_at)} from the last closing prices, the strongest first.${missed}`
-    : `Scanned at ${timeText(list.scanned_at)}, last updated at ${timeText(list.checked_at)}.${missed}`
+  const words = []
+  if (list.scanned_at && list.checked_at) {
+    words.push(`Scanned at ${timeText(list.scanned_at)}, updated at ${timeText(list.checked_at)}.`)
+  } else if (scanTime) {
+    words.push(`Stocks for the same day are found at ${scanTime}.`)
+  }
+  if (list.swing_at) words.push(`Swing stocks found at ${timeText(list.swing_at)}.`)
+  if (list.not_checked > 0) words.push(`${list.not_checked} had no price.`)
+  return words.join(' ')
 }
 
-/** The day's stocks: what was listed, and what trading them made. */
+const HOLDS = [
+  { value: 'all', label: 'All' },
+  { value: 'day', label: 'Same day' },
+  { value: 'swing', label: 'Swing' },
+]
+
+/** The day's stocks: what each can be traded for, and what became of it. */
 export function DayStocks({
-  kind,
   list,
   isToday,
+  scanTime = '',
   trades,
+  nowOf,
 }: {
-  kind: ListKind
   list: DayList
   isToday: boolean
+  /** When today's scan runs, while it has not. */
+  scanTime?: string
   trades: Counted[]
+  /** What is happening with a stock now. Today only. */
+  nowOf?: (stock: DayStock) => ReactNode
 }) {
   const queryClient = useQueryClient()
+  const [hold, setHold] = useState('all')
   const [shown, setShown] = useState('all')
   const [sort, setSort] = useState<StockSort | null>(null)
   const setRemoved = useMutation({
-    mutationFn: (stock: DayStock) => stockTradingApi.setRemoved(kind, stock.id, !stock.removed),
+    mutationFn: (stock: DayStock) => stockTradingApi.setRemoved(stock.symbol, !stock.removed),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: DAYS_KEY }),
     onError: (error) =>
       showToast.error(wordsOf(error, 'The list could not be changed. Try again.')),
   })
   const own = (stock: DayStock) => trades.filter((trade) => trade.symbol === stock.symbol)
-  const removed = list.stocks.filter((stock) => stock.removed)
-  const listed = list.stocks.filter((stock) => !stock.removed)
+  const isFor = (stock: DayStock, value: string) =>
+    value === 'all' || stock.hold === value || stock.hold === 'both'
+  const wanted = list.stocks.filter((stock) => isFor(stock, hold))
+  const removed = wanted.filter((stock) => stock.removed)
+  const listed = wanted.filter((stock) => !stock.removed)
   const groups = [
     { value: 'all', label: 'On the list', stocks: listed },
-    ...(trades.length > 0
-      ? [
-          {
-            value: 'traded',
-            label: 'Traded',
-            stocks: list.stocks.filter((s) => own(s).length > 0),
-          },
-          { value: 'not', label: 'Not traded', stocks: listed.filter((s) => own(s).length === 0) },
-        ]
-      : []),
-    ...(removed.length > 0 ? [{ value: 'removed', label: 'Removed', stocks: removed }] : []),
-  ]
+    { value: 'traded', label: 'Traded', stocks: wanted.filter((stock) => own(stock).length > 0) },
+    { value: 'not', label: 'Not traded', stocks: listed.filter((stock) => !own(stock).length) },
+    { value: 'removed', label: 'Removed', stocks: removed },
+  ].filter(({ value, stocks }) =>
+    value === 'not' ? trades.length > 0 : value === 'all' || stocks.length > 0
+  )
   // A group can empty while it is shown, such as when its last stock is put back.
   const group = groups.find(({ value }) => value === shown) ?? groups[0]
   const { stocks } = group
   const columns: StockColumn<DayStock>[] = []
-  // A swing list is made at one moment, which stands above it.
-  if (kind === 'stock') {
-    columns.push({
-      title: 'Listed at',
-      sort: 'joined_at',
-      of: (stock) => <span className="font-mono">{timeText(stock.joined_at)}</span>,
-    })
-  }
+  if (nowOf) columns.push({ title: 'Now', early: true, of: nowOf })
+  columns.push({
+    title: 'Listed at',
+    sort: 'joined_at',
+    of: (stock) => <span className="font-mono">{timeText(stock.joined_at)}</span>,
+  })
   if (stocks.some((stock) => stock.removed_at && stock.removed)) {
     columns.push({
       title: 'Removed at',
@@ -112,20 +125,21 @@ export function DayStocks({
   }
   if (trades.length > 0) {
     columns.push({
-      title: 'Trades',
-      right: true,
-      of: (stock) => <span className="font-mono">{own(stock).length || MISSING}</span>,
-    })
-    columns.push({
       title: 'Profit',
+      early: true,
       right: true,
-      of: (stock) => (
-        <span className="font-mono">
-          <Money
-            value={own(stock).length ? own(stock).reduce((sum, trade) => sum + trade.net, 0) : null}
-          />
-        </span>
-      ),
+      of: (stock) => {
+        const made = own(stock)
+        if (made.length === 0) return MISSING
+        return (
+          <span className="font-mono">
+            <Money value={made.reduce((sum, trade) => sum + trade.net, 0)} />
+            <span className="text-text-3 block text-xs">
+              {made.length} {made.length === 1 ? 'trade' : 'trades'}
+            </span>
+          </span>
+        )
+      },
     })
   }
   if (isToday) {
@@ -146,46 +160,49 @@ export function DayStocks({
       ),
     })
   }
+  const onList = list.stocks.filter((stock) => !stock.removed)
   return (
     <Section
       title="Stocks"
-      detail={listDetail(kind, list)}
+      detail={listDetail(list, scanTime)}
       actions={
-        <>
-          {groups.length > 1 ? (
+        list.stocks.length > 0 ? (
+          <>
             <Segmented
-              aria-label="Stocks to show"
-              value={group.value}
-              options={groups.map(({ value, label, stocks: { length } }) => ({
+              aria-label="Stocks for"
+              value={hold}
+              options={HOLDS.map(({ value, label }) => ({
                 value,
-                label: `${label} ${length}`,
+                label: `${label} ${onList.filter((stock) => isFor(stock, value)).length}`,
               }))}
-              onValueChange={setShown}
+              onValueChange={setHold}
             />
-          ) : null}
-          {stocks.length > 1 ? (
-            <SortMenu
-              sort={sort}
-              without={kind === 'swing' ? 'joined_at' : 'trend'}
-              onChange={setSort}
-            />
-          ) : null}
-          {list.stocks.length > 0 ? (
+            {groups.length > 1 ? (
+              <NativeSelect
+                aria-label="Stocks to show"
+                className="h-11 w-auto md:h-9 xl:h-8"
+                value={group.value}
+                onChange={(event) => setShown(event.target.value)}
+              >
+                {groups.map(({ value, label, stocks: { length } }) => (
+                  <option key={value} value={value}>
+                    {label} {length}
+                  </option>
+                ))}
+              </NativeSelect>
+            ) : null}
+            {stocks.length > 1 ? <SortMenu sort={sort} onChange={setSort} /> : null}
             <DownloadButton
               what="the stocks"
-              onSave={() =>
-                saveStocks(
-                  `${kind === 'swing' ? 'swing' : 'intraday'}-stocks-${list.trade_date}`,
-                  list,
-                  trades
-                )
-              }
+              onSave={() => saveStocks(`stocks-${list.trade_date}`, list, trades)}
             />
-          ) : null}
-        </>
+          </>
+        ) : null
       }
     >
-      {list.problem ? <Problem>{list.problem}</Problem> : null}
+      {list.problems.map((words) => (
+        <Problem key={words}>{words}</Problem>
+      ))}
       {stocks.length > 0 ? (
         <StockTable
           stocks={sortStocks(stocks, sort)}
@@ -193,46 +210,35 @@ export function DayStocks({
           label="Stocks"
           isMuted={(stock) => stock.removed}
           columns={columns}
-          chart={{ kind, day: isToday ? null : list.trade_date }}
+          chart={{ day: isToday ? null : list.trade_date }}
         />
       ) : list.stocks.length > 0 ? (
         <EmptyState
           icon={ListFilter}
           title="No stock is here now"
-          description="The stocks that were listed earlier are under the other headings above."
+          description="Choose All, or another list above, to see the day's other stocks."
         />
       ) : list.scanned_at ? (
         <EmptyState
           icon={ListFilter}
           title="No stock passed your filters"
-          description="To see more stocks, open Configure and lower a number or turn a filter off."
+          description="To see more stocks, open Settings and lower a number or turn a filter off."
         />
       ) : null}
     </Section>
   )
 }
 
-/** Today without a list: what the list is for, and the buttons that make it. */
-function NoListToday({
-  kind,
-  state,
-  onMake,
-}: {
-  kind: ListKind
-  state: StockTradingState
-  /** Null while a list cannot be made. */
-  onMake: (() => void) | null
-}) {
+/** Today before any stock was looked for. */
+function NoListToday({ state }: { state: StockTradingState }) {
   const queryClient = useQueryClient()
-  const words = LIST_WORDS[kind]
   const daily = useMutation({
-    mutationFn: () => stockTradingApi.save(kind, state.config, true),
+    mutationFn: () => stockTradingApi.save(state.configs, true),
     onSuccess: () => {
-      showToast.success(words.dailyOn)
+      showToast.success('Stocks are now found every trading day.')
       return queryClient.invalidateQueries({ queryKey: STOCK_TRADING_KEY })
     },
-    onError: (error) =>
-      showToast.error(wordsOf(error, 'The daily list could not be turned on. Try again.')),
+    onError: (error) => showToast.error(wordsOf(error, 'This could not be turned on. Try again.')),
   })
   if (!state.trading_day) {
     return (
@@ -243,53 +249,36 @@ function NoListToday({
       />
     )
   }
-  const when = kind === 'swing' ? 'at 8:00 am' : `at ${state.config.scan_time}`
   return (
     <EmptyState
       icon={ListFilter}
-      title="No list yet today"
-      description={`${words.about} ${
+      title="No stocks yet today"
+      description={
         state.enabled
-          ? `It is made by itself ${when} while OpenAlgo is running.`
-          : 'Make it now, or have it made every trading day.'
-      }`}
+          ? `Swing stocks are found at 8:00 am, and stocks for the same day at ${state.configs.stock.scan_time}, while OpenAlgo is running.`
+          : 'Press Scan now to find them, or have them found every trading day.'
+      }
       action={
-        <div className="flex flex-wrap justify-center gap-2">
-          <Button className={BAND_BUTTON} disabled={onMake === null} onClick={() => onMake?.()}>
-            {words.make}
+        state.enabled ? null : (
+          <Button
+            variant="outline"
+            className={BAND_BUTTON}
+            disabled={daily.isPending}
+            onClick={() => daily.mutate()}
+          >
+            Find stocks every trading day
           </Button>
-          {state.enabled ? null : (
-            <Button
-              variant="outline"
-              className={BAND_BUTTON}
-              disabled={daily.isPending}
-              onClick={() => daily.mutate()}
-            >
-              Run every trading day
-            </Button>
-          )}
-        </div>
+        )
       }
     />
   )
 }
 
-/** What a day without a list offers: making it now, or working it out from past prices. */
-export function NoList({
-  kind,
-  state,
-  day,
-  onMake,
-}: {
-  kind: ListKind
-  state: StockTradingState
-  day: StockDay
-  onMake: (() => void) | null
-}) {
+/** What a day without stocks offers: how today's are found, or working them out from past prices. */
+export function NoList({ state, day }: { state: StockTradingState; day: StockDay }) {
   const queryClient = useQueryClient()
-  const words = LIST_WORDS[kind]
   const make = useMutation({
-    mutationFn: () => stockTradingApi.makeList(kind, day.date),
+    mutationFn: () => stockTradingApi.makeList(day.date),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: DAYS_KEY }),
     onError: (error) =>
       showToast.error(wordsOf(error, 'The list could not be started. Try again.')),
@@ -312,9 +301,7 @@ export function NoList({
       </Section>
     )
   }
-  if (day.date === state.today) {
-    return <NoListToday kind={kind} state={state} onMake={onMake} />
-  }
+  if (day.date === state.today) return <NoListToday state={state} />
   return (
     <>
       {day.making?.problem && day.making.date === day.date ? (
@@ -322,8 +309,8 @@ export function NoList({
       ) : null}
       <EmptyState
         icon={ListFilter}
-        title={words.noList}
-        description={words.howFound}
+        title="No stocks were found on this day"
+        description="OpenAlgo can work out which stocks your filters would have listed, from the real prices of that day."
         action={
           <Button
             className={BAND_BUTTON}

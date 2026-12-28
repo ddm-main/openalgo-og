@@ -3,6 +3,7 @@ import type { DeskTrade } from '@/api/trade-desk'
 import type { TestTrade } from '@/api/trade-setups'
 import { EXITS } from '@/components/trade-desk/words'
 import { type CsvCell, saveCsv } from '@/lib/saveCsv'
+import { HOLD_WORDS } from './holds'
 import type { Counted } from './useDayTrades'
 
 const CRORE = 10_000_000
@@ -92,16 +93,16 @@ export const saveDeskTrades = (name: string, trades: DeskTrade[]): void =>
 
 /** A day's list, with what trading each stock made. */
 export function saveStocks(name: string, list: DayList, trades: Counted[]): void {
-  const swing = list.stocks.some((stock) => typeof stock.trend_pct === 'number')
   saveCsv(
     name,
     [
       'Symbol',
       'Name',
       'For',
+      'Trade',
       'Listed at',
       'Price',
-      ...(swing ? ['Trend %'] : []),
+      'Trend %',
       'Day change %',
       '7-day change %',
       'Volume',
@@ -119,9 +120,10 @@ export function saveStocks(name: string, list: DayList, trades: Counted[]): void
         stock.symbol,
         stock.name,
         stock.side === 'buy' ? 'Buy' : 'Sell',
+        HOLD_WORDS[stock.hold],
         stamp(stock.joined_at),
         stock.price,
-        ...(swing ? [stock.trend_pct] : []),
+        stock.trend_pct,
         stock.change_pct,
         stock.week_pct,
         stock.volume,

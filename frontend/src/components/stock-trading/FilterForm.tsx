@@ -5,7 +5,8 @@ import { Switch } from '@/components/ui/switch'
 import { INSET, MICRO, RULE_LINE } from '@/lib/classes'
 import { cn } from '@/lib/utils'
 import { Marked, More } from './FormParts'
-import { draftFrom, type FilterDraft } from './filterDraft'
+import { draftsFrom, type FilterDrafts, filterOf, type OneDraft } from './filterDraft'
+import { Section } from './Section'
 
 /**
  * Each number's words: what stands before the field, after it, and its full
@@ -48,6 +49,14 @@ const WORDS: Record<FilterKey, Record<string, { before: string; after: string; n
   },
   pe: { max: { before: 'At most', after: 'in your company figures file', name: 'Highest P/E' } },
   fno_only: {},
+  strongest: { most: { before: 'The best', after: 'stocks', name: 'Most swing stocks' } },
+  falling_today: {
+    max_pct: {
+      before: 'Leave out a stock down more than',
+      after: '% today',
+      name: 'Largest fall today',
+    },
+  },
 }
 
 const DIRECTIONS = [
@@ -61,12 +70,14 @@ const FIELD = 'h-11 md:h-9 xl:h-8'
 /** One filter: its switch, and its numbers while it is on. */
 function FilterRow({
   rule,
+  place,
   filter,
   onChange,
 }: {
   rule: FilterRule
-  filter: FilterDraft['filters'][FilterKey]
-  onChange: (change: Partial<FilterDraft['filters'][FilterKey]>) => void
+  place: string
+  filter: OneDraft
+  onChange: (change: Partial<OneDraft>) => void
 }) {
   const { on, values } = filter
   return (
@@ -86,7 +97,7 @@ function FilterRow({
           {Object.entries(WORDS[rule.id]).map(([name, words]) => (
             <Marked
               key={name}
-              field={`${rule.id}.${name}`}
+              field={`${place}.${name}`}
               className="flex flex-wrap items-center gap-2"
             >
               {words.before}
@@ -112,101 +123,160 @@ function FilterRow({
   )
 }
 
-export function FilterForm({
+type Saved = Record<ListKind, FilterConfig>
+
+/** Some of the filters: those that are on, and the rest behind one line. */
+function FilterRows({
   kind,
   rules,
   saved,
-  draft,
+  drafts,
+  more,
   onChange,
 }: {
   kind: ListKind
   rules: FilterRule[]
   /** As last saved, so a filter stays where it is while it is turned on and off. */
-  saved: FilterConfig
-  draft: FilterDraft
-  onChange: (draft: FilterDraft) => void
+  saved: Saved
+  drafts: FilterDrafts
+  /** The name of the line the others are behind. */
+  more: string
+  onChange: (drafts: FilterDrafts) => void
 }) {
-  const setFilter = (key: FilterKey, change: Partial<FilterDraft['filters'][FilterKey]>) => {
-    const next = { ...draft.filters[key], ...change }
+  const setFilter = (rule: FilterRule, change: Partial<OneDraft>) => {
+    const next = { ...filterOf(drafts[kind], rule.id), ...change }
     // Its numbers are out of sight while it is off, so a wrong one must not wait there.
-    if (change.on === false) next.values = draftFrom(saved).filters[key].values
-    onChange({ ...draft, filters: { ...draft.filters, [key]: next } })
+    if (change.on === false) next.values = filterOf(draftsFrom(saved)[kind], rule.id).values
+    const put = (each: ListKind) => ({
+      ...drafts[each],
+      filters: { ...drafts[each].filters, [rule.id]: next },
+    })
+    onChange(
+      rule.shared ? { stock: put('stock'), swing: put('swing') } : { ...drafts, [kind]: put(kind) }
+    )
   }
+  const placeOf = (id: FilterKey) => (kind === 'swing' ? `swing.${id}` : id)
   const rowOf = (rule: FilterRule) => (
     <FilterRow
       key={rule.id}
       rule={rule}
-      filter={draft.filters[rule.id]}
-      onChange={(change) => setFilter(rule.id, change)}
+      place={placeOf(rule.id)}
+      filter={filterOf(drafts[kind], rule.id)}
+      onChange={(change) => setFilter(rule, change)}
     />
   )
-  const off = rules.filter(({ id }) => !saved.filters[id].on)
-  const turnedOn = off.filter(({ id }) => draft.filters[id].on).length
-
+  const off = rules.filter(({ id }) => !saved[kind].filters[id]?.on)
+  const turnedOn = off.filter(({ id }) => filterOf(drafts[kind], id).on).length
   return (
-    <div>
+    <>
       <ul>{rules.filter((rule) => !off.includes(rule)).map(rowOf)}</ul>
       {off.length > 0 ? (
         <More
-          title="More filters"
+          title={more}
           note={turnedOn > 0 ? `${turnedOn} on` : `${off.length}, all off`}
-          places={off.map(({ id }) => id)}
+          places={off.map(({ id }) => placeOf(id))}
         >
           <ul>{off.map(rowOf)}</ul>
         </More>
       ) : null}
-      {kind === 'stock' ? (
-        <div
-          className={cn('flex flex-wrap items-end gap-x-6 gap-y-3 border-t py-3', RULE_LINE, INSET)}
-        >
-          <div className="flex flex-col gap-1">
-            <span className={MICRO}>List stocks to</span>
-            <Segmented
-              aria-label="List stocks to"
-              value={draft.direction}
-              options={DIRECTIONS}
-              onValueChange={(value) =>
-                onChange({ ...draft, direction: value as FilterDraft['direction'] })
-              }
-            />
-          </div>
-          <Marked field="scan_time" className="flex flex-col gap-1">
-            <label className="flex flex-col gap-1">
-              <span className={MICRO}>Scan at</span>
-              <Input
-                type="time"
-                className={cn(FIELD, 'w-32')}
-                value={draft.scan_time}
-                onChange={(event) => onChange({ ...draft, scan_time: event.target.value })}
-              />
-            </label>
-          </Marked>
-          <Marked field="recheck_minutes" className="flex flex-col gap-1">
-            <label className="flex flex-col gap-1">
-              <span className={MICRO}>Update the list every (minutes)</span>
-              <Input
-                type="number"
-                min={5}
-                max={120}
-                className={cn(FIELD, 'w-32 font-mono')}
-                value={draft.recheck_minutes}
-                onChange={(event) => onChange({ ...draft, recheck_minutes: event.target.value })}
-              />
-            </label>
-          </Marked>
-          <Marked field="last_entry_time" className="flex flex-col gap-1">
-            <label className="flex flex-col gap-1">
-              <span className={MICRO}>Last update at</span>
-              <Input
-                type="time"
-                className={cn(FIELD, 'w-32')}
-                value={draft.last_entry_time}
-                onChange={(event) => onChange({ ...draft, last_entry_time: event.target.value })}
-              />
-            </label>
-          </Marked>
-        </div>
-      ) : null}
+    </>
+  )
+}
+
+/** The side, and when the stocks for the same day are found. */
+function ScanTimes({
+  times,
+  onChange,
+}: {
+  times: FilterDrafts['stock']
+  onChange: (times: FilterDrafts['stock']) => void
+}) {
+  return (
+    <div className={cn('flex flex-wrap items-end gap-x-6 gap-y-3 border-t py-3', RULE_LINE, INSET)}>
+      <div className="flex flex-col gap-1">
+        <span className={MICRO}>List stocks to</span>
+        <Segmented
+          aria-label="List stocks to"
+          value={times.direction}
+          options={DIRECTIONS}
+          onValueChange={(value) =>
+            onChange({ ...times, direction: value as FilterDrafts['stock']['direction'] })
+          }
+        />
+      </div>
+      <Marked field="scan_time" className="flex flex-col gap-1">
+        <label className="flex flex-col gap-1">
+          <span className={MICRO}>Scan at</span>
+          <Input
+            type="time"
+            className={cn(FIELD, 'w-32')}
+            value={times.scan_time}
+            onChange={(event) => onChange({ ...times, scan_time: event.target.value })}
+          />
+        </label>
+      </Marked>
+      <Marked field="recheck_minutes" className="flex flex-col gap-1">
+        <label className="flex flex-col gap-1">
+          <span className={MICRO}>Update the list every (minutes)</span>
+          <Input
+            type="number"
+            min={5}
+            max={120}
+            className={cn(FIELD, 'w-32 font-mono')}
+            value={times.recheck_minutes}
+            onChange={(event) => onChange({ ...times, recheck_minutes: event.target.value })}
+          />
+        </label>
+      </Marked>
+      <Marked field="last_entry_time" className="flex flex-col gap-1">
+        <label className="flex flex-col gap-1">
+          <span className={MICRO}>Last update at</span>
+          <Input
+            type="time"
+            className={cn(FIELD, 'w-32')}
+            value={times.last_entry_time}
+            onChange={(event) => onChange({ ...times, last_entry_time: event.target.value })}
+          />
+        </label>
+      </Marked>
     </div>
+  )
+}
+
+/** Every filter once: those for all stocks, then what each kind of trade needs besides. */
+export function FilterForm({
+  rules,
+  saved,
+  drafts,
+  onChange,
+}: {
+  rules: Record<ListKind, FilterRule[]>
+  saved: Saved
+  drafts: FilterDrafts
+  onChange: (drafts: FilterDrafts) => void
+}) {
+  const same = { saved, drafts, onChange }
+  const own = (kind: ListKind) => rules[kind].filter((rule) => !rule.shared)
+  return (
+    <>
+      <Section title="Every stock">
+        <FilterRows
+          {...same}
+          kind="stock"
+          rules={rules.stock.filter((rule) => rule.shared)}
+          more="More for every stock"
+        />
+      </Section>
+      <Section title="Same day" detail="For trades closed the same day.">
+        <FilterRows {...same} kind="stock" rules={own('stock')} more="More for same day" />
+        <ScanTimes times={drafts.stock} onChange={(stock) => onChange({ ...drafts, stock })} />
+      </Section>
+      <Section
+        title="Swing"
+        detail="For trades kept for some days. Found at 8:00 am, then checked against today's prices."
+      >
+        <FilterRows {...same} kind="swing" rules={own('swing')} more="More for swing" />
+      </Section>
+    </>
   )
 }

@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { CirclePlay, FlaskConical } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
-import { type SetupKind, setupsKey, TESTS_KEY, tradeSetupsApi } from '@/api/trade-setups'
+import { setupsKey, TESTS_KEY, tradeSetupsApi } from '@/api/trade-setups'
 import { BAND_BUTTON } from '@/components/books-a/bookStyles'
 import { ClosedTrades } from '@/components/trade-desk/DeskTrades'
 import { RunningTest } from '@/components/trade-setups/TestForm'
@@ -67,8 +67,10 @@ export function DaySummary({ traded, first }: { traded: DayTraded; first: BandFi
   )
 }
 
+type TradeSection = 'stock' | 'option'
+
 /** Starts a test of the trader's strategies on one day. A swing trade needs more days than that. */
-function TestThisDay({ kind, date }: { kind: Exclude<SetupKind, 'swing'>; date: string }) {
+function TestThisDay({ kind, date }: { kind: TradeSection; date: string }) {
   const queryClient = useQueryClient()
   const list = useQuery({ queryKey: TESTS_KEY, queryFn: tradeSetupsApi.tests })
   const setups = useQuery({
@@ -103,11 +105,9 @@ function TestThisDay({ kind, date }: { kind: Exclude<SetupKind, 'swing'>; date: 
   )
 }
 
-const NOTHING: Record<SetupKind, string> = {
+const NOTHING: Record<TradeSection, string> = {
   stock:
     'Test your strategies on it to see which stocks they would have traded, and the profit of each.',
-  swing:
-    'A swing trade is kept for days, so test your strategies over several days to see what they would have bought.',
   option:
     'Test your strategies on it to see which options they would have bought, and the profit of each.',
 }
@@ -126,18 +126,18 @@ function Testing({ children }: { children: ReactNode }) {
 
 /** The trades of the day, and a way to test the strategies on it when there are none. */
 export function DayTrades({
-  kind,
+  section,
   date,
   over,
   traded,
 }: {
-  kind: SetupKind
+  section: TradeSection
   date: string
   over: boolean
   traded: DayTraded
 }) {
   const { desk, tests, tested, own, source } = traded
-  const file = `${kind === 'stock' ? 'intraday' : kind}-trades-${date}`
+  const file = `${section}-trades-${date}`
   return (
     <>
       {tested.length > 0 ? (
@@ -159,7 +159,7 @@ export function DayTrades({
           title="Trades"
           actions={<DownloadButton what="the trades" onSave={() => saveDeskTrades(file, own)} />}
         />
-      ) : kind === 'option' && !over ? (
+      ) : section === 'option' && !over ? (
         <EmptyState
           icon={CirclePlay}
           title="No option was traded yet today"
@@ -177,16 +177,8 @@ export function DayTrades({
             <EmptyState
               icon={FlaskConical}
               title="Nothing was traded on this day"
-              description={NOTHING[kind]}
-              action={
-                kind === 'swing' ? (
-                  <Button variant="outline" className={BAND_BUTTON} asChild>
-                    <Link to="/stock-trading/past-tests?kind=swing">Open Past Tests</Link>
-                  </Button>
-                ) : (
-                  <TestThisDay kind={kind} date={date} />
-                )
-              }
+              description={NOTHING[section]}
+              action={<TestThisDay kind={section} date={date} />}
             />
           ) : null}
         </Testing>

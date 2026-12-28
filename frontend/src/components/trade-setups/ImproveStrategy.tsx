@@ -77,7 +77,7 @@ export function ImproveStrategy({
       {record ? (
         <SoFar record={record} base={kind === 'option' ? '/option-trading' : '/stock-trading'} />
       ) : null}
-      <OwnTrades setup={setup} kind={kind} today={calendar.data.today} />
+      <OwnTrades setup={setup} today={calendar.data.today} />
       <Improvements setup={setup} kind={kind} onUse={onUse} />
     </>
   )

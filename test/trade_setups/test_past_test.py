@@ -350,7 +350,7 @@ def nse_share(symbol, **changes):
         "open": 100.0,
         "close": 100.0,
         "volume": 1000,
-        "traded_value": 1e5,
+        "traded_value": 20.0 * filters.CRORE,
         "high_52w": 200.0,
         "low_52w": 10.0,
         "market_cap": 2000.0 * filters.CRORE,

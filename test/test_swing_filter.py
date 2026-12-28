@@ -14,7 +14,7 @@ from database import stock_filter_db as store
 from database import trade_desk_db, trade_setups_db
 from limiter import limiter
 from services import history_service
-from services.stock_filter import filters, nse_daily, scan, schedule, swing
+from services.stock_filter import filters, nse_daily, scan, schedule, swing, together
 from services.stock_filter.clock import IST
 from services.trade_desk import checks, signals
 from services.trade_setups import past_candles, past_list, past_test
@@ -101,6 +101,10 @@ def load(closes: dict[str, list[float]], last: date = CLOSED, count: int = 70) -
 
 def symbols(found: tuple[list[dict[str, Any]], int]) -> list[str]:
     return [item["symbol"] for item in found[0]]
+
+
+def at(hour: int, minute: int) -> datetime:
+    return datetime(2026, 12, 28, hour, minute)
 
 
 # --- The rules -------------------------------------------------------------------
@@ -210,9 +214,7 @@ def test_a_removed_stock_stays_off_when_the_list_is_made_again(morning):
     swing.make(USER)
     found = store.get_list(USER, MONDAY, "swing")
     assert found is not None
-    item = found["stocks"][0]["id"]
-    assert store.set_removed(USER, item, True) is False, "it is not on an intraday list"
-    assert store.set_removed(USER, item, True, "swing") is True
+    assert store.set_removed(USER, MONDAY, "UP", True) is True
     swing.make(USER)
     again = store.get_list(USER, MONDAY, "swing")
     assert again is not None and [row["removed"] for row in again["stocks"]] == [True]
@@ -240,11 +242,171 @@ def test_no_list_is_made_on_a_day_the_market_is_closed(morning, monkeypatch):
     assert found is not None and "closed today" in found["problem"]
 
 
+def swing_day() -> dict[str, Any]:
+    found = store.get_list(USER, MONDAY, "swing")
+    assert found is not None
+    return found
+
+
+def off() -> dict[str, bool]:
+    return {row["symbol"]: row["removed"] for row in swing_day()["stocks"]}
+
+
+def test_only_the_strongest_the_broker_has_are_kept(morning):
+    # GONE is stronger than both, but the broker does not list it.
+    prices = {"GONE": 140, "OLD": 118, "TOP": 125, "UP": 112}
+    load({symbol: [last, *[105] * 19, 100] for symbol, last in prices.items()})
+    store.save_settings(
+        USER, config(strongest={"most": 2}).to_dict(), True, MORNING.replace(tzinfo=None), "swing"
+    )
+    swing.make(USER)
+    assert list(off()) == ["TOP", "OLD"]
+
+
+@pytest.fixture
+def opened(morning, monkeypatch: pytest.MonkeyPatch) -> dict[str, float]:
+    """A swing list of UP and TOP, and today's prices, which the test sets."""
+    load({"UP": [112, *[105] * 19, 100], "TOP": [125, *[105] * 19, 100]})
+    swing.make(USER)
+    prices = {"UP": 113.0, "TOP": 126.0}
+    before = {"UP": 112.0, "TOP": 125.0}
+
+    def quotes(symbols: list[str], _key: str) -> dict[str, filters.Quote]:
+        return {
+            name: filters.Quote(prices[name], before[name], None, 1)
+            for name in symbols
+            if name in prices
+        }
+
+    monkeypatch.setattr(scan, "live_quotes", quotes)
+    monkeypatch.setattr(scan, "api_key_for", lambda _user: "key")
+    return prices
+
+
+def test_a_stock_that_falls_is_off_the_list_until_it_recovers(opened):
+    opened["UP"] = 112 * 0.94
+    swing.check(USER)
+    assert off() == {"TOP": False, "UP": True}
+    assert next(row for row in swing_day()["stocks"] if row["symbol"] == "UP")["price"] == (
+        pytest.approx(105.28)
+    )
+    opened["UP"] = 112 * 0.96
+    swing.check(USER)
+    assert off() == {"TOP": False, "UP": False}
+
+
+def test_a_stock_for_a_sell_today_is_not_a_swing_stock(opened):
+    sold = {
+        **dict.fromkeys(("volume",), 1000),
+        **{"symbol": "TOP", "name": "X", "side": "sell", "price": 1.0, "change_pct": -6.0},
+        **{"compared_volume": None, "volume_rule": "off", "market_cap": None},
+    }
+    store.save_list(USER, MONDAY, [sold], (1, 0), at(9, 30))
+    swing.check(USER)
+    assert off() == {"TOP": True, "UP": False}
+
+
+@pytest.mark.parametrize("by_trader", [True, False])
+def test_the_traders_own_choice_outlasts_a_check(opened, by_trader):
+    opened["UP"] = 112 * 0.94
+    if by_trader:
+        store.set_removed(USER, MONDAY, "TOP", True)
+    swing.check(USER)
+    store.set_removed(USER, MONDAY, "UP", False)
+    swing.check(USER)
+    assert off() == {"TOP": by_trader, "UP": False}
+
+
+def test_a_traded_stock_stays_and_one_without_a_price_is_left_as_it_is(opened, monkeypatch):
+    opened["UP"] = 112 * 0.9
+    del opened["TOP"]
+    monkeypatch.setattr(trade_desk_db, "active_trades", lambda _user: [{"signal_symbol": "UP"}])
+    swing.check(USER)
+    assert off() == {"TOP": False, "UP": False}
+
+
+def test_nothing_is_bought_from_the_list_before_it_was_checked(opened):
+    run = {"user_id": USER, "kind": "swing"}
+    assert signals._allowed(run, swing_setup(), MONDAY) == {}
+    assert signals._allowed(run, swing_setup("chosen"), MONDAY) == {("OLD", "NSE"): "both"}
+    opened["UP"] = 100
+    swing.check(USER)
+    assert signals._allowed(run, swing_setup(), MONDAY) == {("TOP", "NSE"): "buy"}
+
+
+def test_a_check_without_prices_says_so_and_is_tried_again(opened):
+    opened.clear()
+    swing.check(USER)
+    found = swing_day()
+    assert "sent no price" in found["problem"]
+    assert store.is_checked(found) is False
+    failed = {**found, "attempted_at": at(9, 16)}
+    assert schedule.check_due(failed, at(9, 17)) is False
+    assert schedule.check_due(failed, at(9, 18)) is True
+
+
+@pytest.mark.parametrize(
+    ("checked", "now", "due"),
+    [
+        (at(0, 0), at(9, 15), False),
+        (at(0, 0), at(9, 16), True),
+        (at(0, 0), at(15, 30), False),
+        (at(9, 16), at(9, 17), False),
+    ],
+)
+def test_when_the_first_check_is_due(checked, now, due):
+    today = {"trade_date": MONDAY, "scanned_at": at(8, 0), "checked_at": checked}
+    assert schedule.check_due({**today, "problem": None, "attempted_at": at(8, 0)}, now) is due
+
+
+def test_an_older_install_gets_the_new_column_once(tmp_path):
+    from sqlalchemy import text
+
+    from database.engine_factory import create_db_engine
+
+    engine = create_db_engine(f"sqlite:///{tmp_path}/old.db")
+    assert store.needs_swing_checks(engine) is False
+    store.Base.metadata.create_all(engine)
+    with engine.begin() as conn:
+        conn.execute(text("ALTER TABLE swing_day_items DROP COLUMN removed_at"))
+    assert store.ensure_swing_checks(engine) is True
+    assert store.ensure_swing_checks(engine) is False
+    engine.dispose()
+
+
+# --- One list from the two ---------------------------------------------------------
+
+
+def row(symbol: str, side: str = "buy", removed: bool = False, **more: Any) -> dict[str, Any]:
+    return {"symbol": symbol, "side": side, "removed": removed, "trend_pct": None, **more}
+
+
+def test_a_stock_on_both_lists_is_one_row():
+    day = [row("A", price=1), row("B", "sell"), row("C", removed=True), row("D")]
+    day.append(row("F", "sell"))
+    swings = [
+        row("A", price=2, trend_pct=9.0),
+        row("B", removed=True, trend_pct=8.0),
+        row("C", trend_pct=7.0),
+        row("E", trend_pct=6.0),
+        # Not yet checked against today's prices.
+        row("F", trend_pct=5.0),
+    ]
+    found = {each["symbol"]: each for each in together.rows(day, swings)}
+    assert {name: each["hold"] for name, each in found.items()} == {
+        "A": "both",
+        "B": "day",
+        "C": "swing",
+        "D": "day",
+        "E": "swing",
+        "F": "day",
+    }
+    assert (found["A"]["price"], found["A"]["trend_pct"]) == (1, 9.0)
+    assert found["C"]["removed"] is False
+    assert found["B"]["side"] == "sell"
+
+
 # --- The clock -------------------------------------------------------------------
-
-
-def at(hour: int, minute: int) -> datetime:
-    return datetime(2026, 12, 28, hour, minute)
 
 
 @pytest.mark.parametrize(
@@ -262,30 +424,23 @@ def test_when_the_swing_list_is_due(today, now, due):
     assert schedule.swing_due(today, now) is due
 
 
-def test_each_daily_list_runs_only_when_it_is_on(monkeypatch):
+@pytest.mark.parametrize("saved", filters.KINDS)
+def test_one_switch_makes_both_lists(monkeypatch, saved):
     jobs: list[tuple[str, str]] = []
     monkeypatch.setattr(schedule, "run_job", lambda job, user: jobs.append((job, user)))
     monkeypatch.setattr(schedule, "now_ist", lambda: MORNING + timedelta(hours=1))
-    stamp = at(8, 0)
     schedule.tick()
     assert jobs == []
-    store.save_settings(USER, config().to_dict(), True, stamp, "swing")
-    schedule.tick()
-    assert jobs == [("load", USER), ("swing", USER)]
-    jobs.clear()
-    store.save_settings(USER, filters.default_config().to_dict(), True, stamp)
+    # An older version could turn on only one of them.
+    store.save_settings(USER, filters.default_config(saved).to_dict(), True, at(8, 0), saved)
     schedule.tick()
     assert jobs == [("load", USER), ("swing", USER), ("scan", USER)]
 
 
-def test_the_days_loaded_cover_every_list_that_is_on():
-    stamp = at(8, 0)
-    assert schedule.days_needed(USER) == 31
-    assert schedule.days_needed(USER, "swing") == 51
-    store.save_settings(USER, config(trend={"days": 40}).to_dict(), False, stamp, "swing")
-    assert schedule.days_needed(USER) == 31
-    store.save_settings(USER, config(trend={"days": 40}).to_dict(), True, stamp, "swing")
-    assert schedule.days_needed(USER) == 41
+def test_the_days_loaded_cover_both_lists():
+    assert schedule.days_needed(USER) == 51
+    store.save_settings(USER, config(trend={"days": 60}).to_dict(), False, at(8, 0), "swing")
+    assert schedule.days_needed(USER) == 61
 
 
 # --- The page --------------------------------------------------------------------
@@ -314,48 +469,27 @@ def data(client: FlaskClient, path: str) -> Any:
     return reply["data"]
 
 
-def test_the_two_lists_keep_their_own_filters(client):
-    load({"UP": [112, *[105] * 19, 100]}, count=40)
-    raw = config().to_dict()
-    reply = client.put(f"{API}/settings?kind=swing", json={"config": raw, "enabled": True})
+def test_both_lists_are_saved_and_tried_together(client):
+    load({"UP": [112, *[105] * 19, 100], "TOP": [125, *[105] * 19, 100]}, count=40)
+    day = filters.default_config().to_dict()
+    swinging = config().to_dict()
+    for key in filters.SHARED:
+        day["filters"][key] = swinging["filters"][key]
+    day["filters"]["volume"]["on"] = False
+    configs = {"stock": day, "swing": swinging}
+    reply = client.put(f"{API}/settings", json={"configs": configs, "enabled": True})
     assert reply.status_code == 200
-    swinging, intraday = data(client, "state?kind=swing"), data(client, "state")
-    assert (swinging["config"], swinging["enabled"]) == (raw, True)
-    assert intraday["config"] == filters.default_config().to_dict()
-    assert intraday["enabled"] is False
-    # 31 days are enough for both; a 50-day average needs more.
-    assert (swinging["nse"]["ready"], swinging["nse"]["days_needed"]) == (True, 31)
-    raw["filters"]["moving_average"]["days"] = 50
-    client.put(f"{API}/settings?kind=swing", json={"config": raw, "enabled": True})
-    nse = data(client, "state?kind=swing")["nse"]
-    assert (nse["ready"], nse["days"], nse["days_needed"]) == (False, 40, 51)
-
-
-@pytest.mark.parametrize(
-    ("method", "path"),
-    [
-        ("get", "state"),
-        ("get", "days/2026-12-24"),
-        ("post", "days/2026-12-24/list"),
-        ("put", "settings"),
-        ("post", "try"),
-        ("post", "scan"),
-        ("post", "load"),
-        ("patch", "stocks/1"),
-    ],
-)
-def test_a_list_that_does_not_exist_is_refused(client, method, path):
-    reply = getattr(client, method)(f"{API}/{path}?kind=both", json={})
-    assert reply.status_code == 400
-    assert "intraday or swing" in reply.json["message"]
-
-
-def test_the_filters_can_be_tried_before_they_are_saved(client):
-    load({"UP": [112, *[105] * 19, 100], "TOP": [125, *[105] * 19, 100]})
-    reply = client.post(f"{API}/try?kind=swing", json={"config": config().to_dict()})
-    found = reply.json["data"]
+    state = data(client, "state")
+    assert (state["configs"], state["enabled"]) == (configs, True)
+    assert (state["nse"]["ready"], state["nse"]["days_needed"]) == (True, 31)
+    assert store.users_with_daily_lists() == [USER]
+    found = client.post(f"{API}/try", json={"configs": configs}).json["data"]
     assert found["trade_date"] == "2026-12-24"
-    assert [row["symbol"] for row in found["stocks"]] == ["TOP", "UP"]
+    # Both rose that day, and both have the trend.
+    assert [(row["symbol"], row["hold"]) for row in found["stocks"]] == [
+        ("TOP", "both"),
+        ("UP", "both"),
+    ]
 
 
 class Later:
@@ -384,18 +518,25 @@ def test_a_past_days_list_comes_from_the_close_before_it(client, monkeypatch):
         raise nse_daily.NotPublished("NSE's file is not out yet.")
 
     monkeypatch.setattr(nse_daily, "fetch_file", no_file)
-    assert client.post(f"{API}/days/2026-12-24/list?kind=swing").status_code == 202
-    assert data(client, "days/2026-12-24?kind=swing")["making"]["stage"] == "Starting"
-    assert data(client, "days/2026-12-24")["making"] is None
+    assert client.post(f"{API}/days/2026-12-24/list").status_code == 202
+    assert data(client, "days/2026-12-24")["making"]["stage"] == "Starting"
     ((job, args),) = later.jobs
     job(*args)
-    day = data(client, "days/2026-12-24?kind=swing")
-    assert day["making"] is None
+    day = data(client, "days/2026-12-24")
     (row,) = day["list"]["stocks"]
     assert (row["symbol"], row["price"], row["joined_at"][11:16]) == ("UP", 112, "08:00")
     assert day["list"]["made_later"] is True
-    listed = {row["date"]: row["listed"] for row in data(client, "days?month=2026-12&kind=swing")}
+    listed = {row["date"]: row["listed"] for row in data(client, "days?month=2026-12")}
     assert (listed["2026-12-24"], listed["2026-12-23"]) == (1, None)
+
+
+def test_filters_for_every_stock_count_for_both_lists_though_saved_apart():
+    day = filters.default_config().to_dict()
+    day["filters"]["price"].update(min=200)
+    store.save_settings(USER, day, True, at(8, 0))
+    store.save_settings(USER, config().to_dict(), False, at(8, 0), "swing")
+    found, _enabled = scan.settings_for(USER, "swing")
+    assert (found.number("price", "min"), found.number("moving_average", "days")) == (200, 20)
 
 
 # --- Who uses it -----------------------------------------------------------------
@@ -428,13 +569,11 @@ def test_a_running_swing_strategy_watches_the_swing_list():
 
 @pytest.mark.parametrize(("enabled", "ok"), [(False, False), (True, True)])
 def test_a_swing_strategy_starts_only_when_its_list_is_made_every_day(enabled, ok):
-    # The intraday scan being on does not help a swing strategy.
-    store.save_settings(USER, filters.default_config().to_dict(), True, at(8, 0))
     store.save_settings(USER, config().to_dict(), enabled, at(8, 0), "swing")
     asked = checks.Asked(USER, "swing", 1, swing_setup(), "sandbox", MORNING, "key")
     found = checks._stocks(asked)
     assert found.ok is ok
-    assert ("Swing Stocks page" in found.words) is not ok
+    assert ("in Settings, under Stocks" in found.words) is not ok
 
 
 class Broker:

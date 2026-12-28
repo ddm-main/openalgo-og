@@ -20,7 +20,7 @@ from apscheduler.triggers.date import DateTrigger
 from database import stock_filter_db
 from services.stock_filter import nse_daily, scan, swing
 from services.stock_filter.clock import now_ist, stored
-from services.stock_filter.filters import FilterConfig, FilterConfigError, Kind
+from services.stock_filter.filters import KINDS, FilterConfig, FilterConfigError, Kind
 from services.stock_filter.schedule import SWING_FROM
 from services.trade_setups import day_lists, past_candles
 from services.trade_setups.nse_checks import TestRefused
@@ -48,7 +48,6 @@ class Progress:
 
     user_id: str
     day: date
-    kind: Kind = "stock"
     stage: str = "Starting"
     done: int = 0
     total: int = 0
@@ -69,11 +68,10 @@ def _note(progress: Progress | None) -> None:
         _latest = progress
 
 
-def progress_of(user_id: str, kind: Kind = "stock") -> Progress | None:
-    """The trader's list of a kind that is being worked out, or the one that could not be."""
+def progress_of(user_id: str) -> Progress | None:
+    """The trader's day that is being worked out, or the one that could not be."""
     found = _latest
-    mine = found is not None and found.user_id == user_id and found.kind == kind
-    return found if mine else None
+    return found if found is not None and found.user_id == user_id else None
 
 
 class _DayJob(Job):
@@ -86,7 +84,7 @@ class _DayJob(Job):
         self.looked_at = 0
 
     def progress(self, stage: str, done: int = 0, total: int = 0) -> None:
-        _note(Progress(self.user_id, self.day, "stock", stage, done, total))
+        _note(Progress(self.user_id, self.day, stage, done, total))
 
     def _listed(
         self,
@@ -123,7 +121,7 @@ class _DayJob(Job):
 def _swing_items(user_id: str, day: date) -> tuple[list[dict[str, Any]], tuple[int, int]]:
     """A day's swing rows, from the closing figures of the day before."""
     config, _enabled = scan.settings_for(user_id, "swing")
-    _note(Progress(user_id, day, "swing", "Loading NSE's daily figures"))
+    _note(Progress(user_id, day, "Loading NSE's daily figures"))
     closed = prev_trading_day(day)
     back = sum(known >= closed for known in trading_days(MOST_DAYS + 1, now_ist()))
     with scan.claim("load") as won:
@@ -135,26 +133,41 @@ def _swing_items(user_id: str, day: date) -> tuple[list[dict[str, Any]], tuple[i
     return [{**row, "joined_at": morning} for row in rows], (checked, 0)
 
 
-def _make(user_id: str, day: date, kind: Kind) -> None:
-    """Work the list out and store it. Runs on a scheduler thread."""
-    problem = None
+def _make_one(user_id: str, day: date, kind: Kind) -> str | None:
+    """Work one list out and store it. Returns why it could not be, or None."""
     try:
         rows, counts = (
             _swing_items(user_id, day) if kind == "swing" else _DayJob(user_id, day).items()
         )
         stock_filter_db.save_past_list(user_id, day, rows, counts, stored(now_ist()), kind)
     except _KNOWN as error:
-        problem = str(error)
+        return str(error)
     except Exception:
-        logger.exception("The list of a past day could not be worked out")
-        problem = "The list could not be made because of a fault in OpenAlgo. The details are in its error log."
+        logger.exception("The %s list of a past day could not be worked out", kind)
+        return "The list could not be made because of a fault in OpenAlgo. The details are in its error log."
+    return None
+
+
+def _make(user_id: str, day: date) -> None:
+    """Work out both lists of a day. Runs on a scheduler thread.
+
+    One that was made on the day itself is what really happened, so it is not worked out again.
+    """
+    problems = []
+    try:
+        for kind in KINDS:
+            found = stock_filter_db.get_list(user_id, day, kind)
+            made = None if found is None else found["scanned_at"]
+            if made is None or made.date() != day:
+                problems.append(_make_one(user_id, day, kind))
     finally:
-        _note(None if problem is None else Progress(user_id, day, kind, problem=problem))
+        words = " ".join(dict.fromkeys(problem for problem in problems if problem))
+        _note(Progress(user_id, day, problem=words) if words else None)
         remove_all_scoped_sessions()
 
 
-def start(user_id: str, day: date, kind: Kind = "stock") -> bool:
-    """Begin working out a day's list. False while another is being made.
+def start(user_id: str, day: date) -> bool:
+    """Begin working out a day's lists. False while another is being made.
 
     Raises:
         ScanError: When the day is not a past trading day that can be worked out.
@@ -170,12 +183,12 @@ def start(user_id: str, day: date, kind: Kind = "stock") -> bool:
     with _lock:
         if _latest is not None and _latest.running:
             return False
-        _latest = Progress(user_id, day, kind)
+        _latest = Progress(user_id, day)
     try:
         scheduler.start().add_job(
             _make,
             trigger=DateTrigger(run_date=now_ist()),
-            args=(user_id, day, kind),
+            args=(user_id, day),
             id="stock-filter:past-list",
             name="List of a past day",
             replace_existing=True,

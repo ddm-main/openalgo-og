@@ -6,7 +6,8 @@ import { renderWithQuery } from '@/test/queryRender'
 import { refusal } from '@/test/refusal'
 import { savedFiles } from '@/test/savedFiles'
 import { fireEvent, screen, userEvent, waitFor, within } from '@/test/test-utils'
-import StockTrading from './StockTrading'
+import { base, run, trade } from './deskFixture'
+import Today from './Today'
 
 const api = vi.hoisted(() => ({
   state: vi.fn(),
@@ -21,7 +22,7 @@ const api = vi.hoisted(() => ({
   day: vi.fn(),
   makeList: vi.fn(),
 }))
-const desk = vi.hoisted(() => ({ day: vi.fn() }))
+const desk = vi.hoisted(() => ({ day: vi.fn(), desk: vi.fn(), review: vi.fn() }))
 const setups = vi.hoisted(() => ({
   setups: vi.fn(),
   tests: vi.fn(),
@@ -45,13 +46,27 @@ vi.mock('@/api/trade-setups', async (original) => ({
 vi.mock('@/utils/toast', () => ({ showToast: toast }))
 
 const limits = { min: 0, max: 1000000, whole: false }
-const rules: FilterRule[] = [
-  { id: 'price', label: 'Price', fields: { max: limits, min: limits } },
-  { id: 'gap', label: 'Gap at open', fields: { min_pct: limits } },
-]
+const price: FilterRule = {
+  id: 'price',
+  label: 'Price',
+  shared: true,
+  fields: { max: limits, min: limits },
+}
+const rules: StockTradingState['filters'] = {
+  stock: [price, { id: 'gap', label: 'Gap at open', shared: false, fields: { min_pct: limits } }],
+  swing: [
+    price,
+    { id: 'trend', label: 'Trend', shared: false, fields: { days: limits, min_pct: limits } },
+  ],
+}
+const times = {
+  direction: 'both',
+  scan_time: '09:30',
+  last_entry_time: '14:30',
+  recheck_minutes: 60,
+} as const
 
 const stock: DayStock = {
-  id: 7,
   symbol: 'ABC',
   name: 'ABC LTD',
   side: 'sell',
@@ -61,6 +76,7 @@ const stock: DayStock = {
   compared_volume: 120000,
   volume_rule: 'by_time',
   market_cap: 20_000_000_000,
+  hold: 'day',
   joined_at: '2026-12-24T09:30:40+05:30',
   removed: false,
   removed_at: null,
@@ -69,15 +85,19 @@ const stock: DayStock = {
 
 function state(changes: Partial<StockTradingState> = {}): StockTradingState {
   return {
-    config: {
-      filters: {
-        price: { on: true, min: 50, max: 5000 },
-        gap: { on: false, min_pct: 2 },
-      } as StockTradingState['config']['filters'],
-      direction: 'both',
-      scan_time: '09:30',
-      last_entry_time: '14:30',
-      recheck_minutes: 60,
+    configs: {
+      stock: {
+        ...times,
+        filters: { price: { on: true, min: 50, max: 5000 }, gap: { on: false, min_pct: 2 } },
+      },
+      swing: {
+        ...times,
+        direction: 'buy',
+        filters: {
+          price: { on: true, min: 50, max: 5000 },
+          trend: { on: true, days: 50, min_pct: 10 },
+        },
+      },
     },
     enabled: false,
     settings_problem: null,
@@ -104,8 +124,8 @@ const list: NonNullable<StockDay['list']> = {
   trade_date: '2026-12-24',
   scanned_at: '2026-12-24T09:30:40+05:30',
   checked_at: '2026-12-24T09:45:10+05:30',
-  attempted_at: '2026-12-24T09:45:10+05:30',
-  problem: null,
+  swing_at: '2026-12-24T08:00:10+05:30',
+  problems: [],
   checked: 1300,
   not_checked: 2,
   made_later: false,
@@ -134,25 +154,36 @@ const tested: TestedDay = {
 }
 
 const button = (name: string) => screen.getByRole('button', { name })
-/** Open Configure, and give back its first number. */
+/** Open Settings, and give back its first number. */
 const lowest = async () => {
-  await userEvent.click(await screen.findByRole('button', { name: 'Configure' }))
+  await userEvent.click(await screen.findByRole('button', { name: 'Settings' }))
   return screen.findByRole('spinbutton', { name: 'Lowest price' })
 }
 
-describe('StockTrading', () => {
+/** Open Settings on where the figures come from. */
+const dataPart = async () => {
+  await lowest()
+  await userEvent.click(screen.getByRole('radio', { name: 'Data' }))
+}
+/** Show another group of the day's stocks. */
+const show = (group: string) =>
+  fireEvent.change(screen.getByLabelText('Stocks to show'), { target: { value: group } })
+
+describe('Today', () => {
   beforeEach(() => {
     window.history.replaceState(null, '', '/stock-trading')
     installBlobText()
     api.state.mockResolvedValue(state())
     api.save.mockResolvedValue(undefined)
-    api.day.mockImplementation(async (_kind: string, date: string) => ({
+    api.day.mockImplementation(async (date: string) => ({
       date,
       list: null,
       making: null,
     }))
     api.days.mockResolvedValue([])
     desk.day.mockResolvedValue([])
+    desk.desk.mockResolvedValue(base)
+    desk.review.mockResolvedValue(null)
     setups.testedDay.mockResolvedValue([])
     setups.tests.mockResolvedValue({ tests: [], most_setups: 4 })
     setups.setups.mockResolvedValue({ setups: [{ id: 1 }, { id: 2 }], settings: null })
@@ -160,7 +191,7 @@ describe('StockTrading', () => {
   afterEach(() => vi.clearAllMocks())
 
   it('saves the numbers typed, with the daily switch as it was', async () => {
-    renderWithQuery(<StockTrading kind="stock" />)
+    renderWithQuery(<Today />)
     const field = await lowest()
     expect(button('Save filters')).toBeDisabled()
 
@@ -168,15 +199,18 @@ describe('StockTrading', () => {
     await userEvent.click(button('Save filters'))
 
     await waitFor(() => expect(api.save).toHaveBeenCalledTimes(1))
-    const [kind, config, enabled] = api.save.mock.calls[0]
-    expect(kind).toBe('stock')
-    expect(config.filters.price).toEqual({ on: true, min: 75, max: 5000 })
-    expect(config.recheck_minutes).toBe(60)
+    const [configs, enabled] = api.save.mock.calls[0]
+    // Set once, it counts for both kinds of trade.
+    for (const { filters } of [configs.stock, configs.swing]) {
+      expect(filters.price).toEqual({ on: true, min: 75, max: 5000 })
+    }
+    expect(configs.stock.recheck_minutes).toBe(60)
+    expect(configs.swing.filters.trend).toEqual({ on: true, days: 50, min_pct: 10 })
     expect(enabled).toBe(false)
   })
 
   it('refuses an empty number instead of sending a zero', async () => {
-    renderWithQuery(<StockTrading kind="stock" />)
+    renderWithQuery(<Today />)
     fireEvent.change(await lowest(), { target: { value: '' } })
     await userEvent.click(button('Save filters'))
 
@@ -190,7 +224,7 @@ describe('StockTrading', () => {
     api.save.mockRejectedValueOnce(
       refusal('The lowest price is above the highest price.', 'price.min')
     )
-    renderWithQuery(<StockTrading kind="stock" />)
+    renderWithQuery(<Today />)
     const field = await lowest()
     fireEvent.change(field, { target: { value: '9000' } })
     await userEvent.click(button('Save filters'))
@@ -202,10 +236,10 @@ describe('StockTrading', () => {
   })
 
   it('keeps a filter that is off out of the way, with its saved numbers', async () => {
-    renderWithQuery(<StockTrading kind="stock" />)
+    renderWithQuery(<Today />)
     await lowest()
     expect(screen.queryByRole('switch', { name: 'Gap at open' })).toBeNull()
-    await userEvent.click(screen.getByRole('button', { name: /^More filters ?1, all off$/ }))
+    await userEvent.click(screen.getByRole('button', { name: /^More for same day ?1, all off$/ }))
     const gap = screen.getByRole('switch', { name: 'Gap at open' })
     expect(screen.queryByLabelText('Gap at open')).toBe(gap)
     await userEvent.click(gap)
@@ -218,20 +252,20 @@ describe('StockTrading', () => {
     })
     await userEvent.click(button('Save filters'))
     await waitFor(() => expect(api.save).toHaveBeenCalled())
-    expect(api.save.mock.calls[0][1].filters.gap).toEqual({ on: false, min_pct: 2 })
+    expect(api.save.mock.calls[0][0].stock.filters.gap).toEqual({ on: false, min_pct: 2 })
   })
 
   it('sorts the stocks from the menu and from a heading', async () => {
     const others = [
-      { ...stock, id: 8, symbol: 'ZED', side: 'buy' as const, price: 500 },
-      { ...stock, id: 9, symbol: 'MID', price: 200 },
+      { ...stock, symbol: 'ZED', side: 'buy' as const, price: 500 },
+      { ...stock, symbol: 'MID', price: 200 },
     ]
     api.day.mockResolvedValue({
       date: '2026-12-24',
       list: { ...list, stocks: [others[0], stock, others[1]] },
       making: null,
     })
-    renderWithQuery(<StockTrading kind="stock" />)
+    renderWithQuery(<Today />)
     const table = await screen.findByRole('table', { name: 'Stocks' })
     const shown = () =>
       within(table)
@@ -254,7 +288,7 @@ describe('StockTrading', () => {
   })
 
   it('shows the lowest price before the highest, though the server sorts the names', async () => {
-    renderWithQuery(<StockTrading kind="stock" />)
+    renderWithQuery(<Today />)
     const first = await lowest()
     const highest = screen.getByRole('spinbutton', { name: 'Highest price' })
     const position = first.compareDocumentPosition(highest)
@@ -262,10 +296,10 @@ describe('StockTrading', () => {
   })
 
   it('turns the daily scan on', async () => {
-    renderWithQuery(<StockTrading kind="stock" />)
+    renderWithQuery(<Today />)
     await lowest()
-    await userEvent.click(screen.getByRole('switch', { name: 'Run every trading day' }))
-    await waitFor(() => expect(api.save).toHaveBeenCalledWith('stock', expect.anything(), true))
+    await userEvent.click(screen.getByRole('switch', { name: 'Find stocks every trading day' }))
+    await waitFor(() => expect(api.save).toHaveBeenCalledWith(expect.anything(), true))
   })
 
   it('offers the download and holds the scan back until NSE data is loaded', async () => {
@@ -281,7 +315,7 @@ describe('StockTrading', () => {
       })
     )
     api.loadNse.mockResolvedValue(undefined)
-    renderWithQuery(<StockTrading kind="stock" />)
+    renderWithQuery(<Today />)
     expect(await screen.findByText('NSE is not reachable.')).toBeInTheDocument()
     expect(await screen.findByRole('button', { name: 'Scan now' })).toBeDisabled()
     await userEvent.click(button('Load NSE data'))
@@ -293,7 +327,7 @@ describe('StockTrading', () => {
   it("lists today's stocks with what their volume was compared with, and removes one", async () => {
     api.day.mockResolvedValue({ date: '2026-12-24', list, making: null })
     api.setRemoved.mockResolvedValue(undefined)
-    renderWithQuery(<StockTrading kind="stock" />)
+    renderWithQuery(<Today />)
 
     const table = within(await screen.findByRole('table', { name: 'Stocks' }))
     expect(table.getByText('Sell')).toBeInTheDocument()
@@ -303,45 +337,46 @@ describe('StockTrading', () => {
     expect(screen.getByText(/2 had no price/)).toBeInTheDocument()
 
     await userEvent.click(table.getByRole('button', { name: 'Remove ABC' }))
-    await waitFor(() => expect(api.setRemoved).toHaveBeenCalledWith('stock', 7, true))
+    await waitFor(() => expect(api.setRemoved).toHaveBeenCalledWith('ABC', true))
   })
 
   it('shows what the filters on the page would have found, unsaved ones included', async () => {
     api.tryFilters.mockResolvedValue({ trade_date: '2026-12-23', checked: 2400, stocks: [stock] })
-    renderWithQuery(<StockTrading kind="stock" />)
+    renderWithQuery(<Today />)
     fireEvent.change(await lowest(), { target: { value: '60' } })
     await userEvent.click(button('Try on the last trading day'))
 
     expect(await screen.findByText(/1 of 2400 stocks passed/)).toBeInTheDocument()
-    expect(api.tryFilters.mock.calls[0][1].filters.price.min).toBe(60)
+    expect(api.tryFilters.mock.calls[0][0].stock.filters.price.min).toBe(60)
     expect(api.save).not.toHaveBeenCalled()
   })
 
   it('says why the page could not load', async () => {
     api.state.mockRejectedValue(new Error('Your session has expired. Please log in again.'))
-    renderWithQuery(<StockTrading kind="stock" />)
+    renderWithQuery(<Today />)
     expect(await screen.findByText(/session has expired/)).toBeInTheDocument()
   })
 
   it('asks for the delivery figures only while their filter is on', async () => {
     const missing = { ...state().nse, delivery_ready: false }
     api.state.mockResolvedValue(state({ nse: missing }))
-    const { unmount } = renderWithQuery(<StockTrading kind="stock" />)
-    await lowest()
+    const { unmount } = renderWithQuery(<Today />)
+    await dataPart()
     expect(screen.queryByRole('button', { name: 'Load NSE data' })).toBeNull()
     unmount()
-    const { config } = state()
-    config.filters.delivery = { on: true, min_pct: 40 }
-    api.state.mockResolvedValue(state({ nse: missing, config }))
-    renderWithQuery(<StockTrading kind="stock" />)
-    await lowest()
-    expect(button('Load NSE data')).toBeEnabled()
+    const { configs } = state()
+    configs.stock.filters.delivery = { on: true, min_pct: 40 }
+    api.state.mockResolvedValue(state({ nse: missing, configs }))
+    renderWithQuery(<Today />)
+    await dataPart()
+    const panel = screen.getByRole('dialog')
+    expect(within(panel).getByRole('button', { name: 'Load NSE data' })).toBeEnabled()
   })
 
   it('uploads a file of company figures and says what it held', async () => {
     api.uploadCompanyFigures.mockResolvedValue({ companies: 2, with_pe: 1 })
-    renderWithQuery(<StockTrading kind="stock" />)
-    await lowest()
+    renderWithQuery(<Today />)
+    await dataPart()
     const file = new File(['Symbol,P/E\nSBIN,9'], 'figures.csv', { type: 'text/csv' })
     await userEvent.upload(screen.getByLabelText('Company figures file'), file)
     await waitFor(() =>
@@ -359,7 +394,7 @@ describe('StockTrading', () => {
       company: [{ name: 'P/E', value: 24.5 }],
     })
     api.day.mockResolvedValue({ date: '2026-12-24', list, making: null })
-    renderWithQuery(<StockTrading kind="stock" />)
+    renderWithQuery(<Today />)
     const details = await screen.findByRole('button', { name: 'Details of ABC' })
     expect(api.details).not.toHaveBeenCalled()
     await userEvent.click(details)
@@ -368,9 +403,9 @@ describe('StockTrading', () => {
     expect(api.details).toHaveBeenCalledWith('ABC')
   })
 
-  it('opens on the stocks of the day, with the filters behind Configure', async () => {
+  it('opens on the stocks of the day, with the filters behind Settings', async () => {
     api.day.mockResolvedValue({ date: '2026-12-24', list, making: null })
-    renderWithQuery(<StockTrading kind="stock" />)
+    renderWithQuery(<Today />)
     expect(await screen.findByRole('table', { name: 'Stocks' })).toBeVisible()
     expect(screen.queryByRole('spinbutton')).toBeNull()
     expect(screen.queryByRole('switch')).toBeNull()
@@ -378,37 +413,36 @@ describe('StockTrading', () => {
 
   it('opens on the last trading day when the market is closed', async () => {
     api.state.mockResolvedValue(state({ today: '2026-12-27', trading_day: false }))
-    renderWithQuery(<StockTrading kind="stock" />)
+    renderWithQuery(<Today />)
     expect(await screen.findByRole('button', { name: /23 Dec, 2026/ })).toBeVisible()
-    await waitFor(() => expect(api.day).toHaveBeenCalledWith('stock', '2026-12-23'))
+    await waitFor(() => expect(api.day).toHaveBeenCalledWith('2026-12-23'))
     expect(screen.queryByRole('button', { name: 'Scan now' })).toBeNull()
   })
 
   it('keeps the stocks an update removed apart, with when, and puts one back', async () => {
-    const gone = { ...stock, id: 8, symbol: 'XYZ', name: 'Other', removed: true }
+    const gone = { ...stock, symbol: 'XYZ', name: 'Other', removed: true }
     const at = { ...gone, removed_at: '2026-12-24T10:30:20+05:30' }
-    const own = { ...gone, id: 9, symbol: 'OWN' }
+    const own = { ...gone, symbol: 'OWN' }
     api.day.mockResolvedValue({
       date: '2026-12-24',
       list: { ...list, stocks: [stock, at, own] },
       making: null,
     })
     api.setRemoved.mockResolvedValue(undefined)
-    renderWithQuery(<StockTrading kind="stock" />)
+    renderWithQuery(<Today />)
     const table = await screen.findByRole('table', { name: 'Stocks' })
     expect(within(table).queryByRole('row', { name: /XYZ/ })).toBeNull()
-    await userEvent.click(screen.getByRole('radio', { name: 'Removed 2' }))
+    show('removed')
     expect(within(table).queryByRole('row', { name: /ABC/ })).toBeNull()
     expect(within(table).getByRole('row', { name: /XYZ/ })).toHaveTextContent('10:30')
     expect(within(table).getByRole('row', { name: /OWN/ })).toHaveTextContent('By you')
     await userEvent.click(within(table).getByRole('button', { name: 'Put back XYZ' }))
-    await waitFor(() => expect(api.setRemoved).toHaveBeenCalledWith('stock', 8, false))
+    await waitFor(() => expect(api.setRemoved).toHaveBeenCalledWith('XYZ', false))
   })
 
   it('shows a past day: its stocks, which were traded, and what each made', async () => {
     const xyz = {
       ...stock,
-      id: 8,
       symbol: 'XYZ',
       name: 'XYZ LTD',
       side: 'buy' as const,
@@ -420,10 +454,10 @@ describe('StockTrading', () => {
       list: { ...list, trade_date: '2026-12-23', made_later: true, stocks: [stock, xyz] },
       making: null,
     })
-    setups.testedDay.mockResolvedValue([tested])
-    renderWithQuery(<StockTrading kind="stock" />, { route: '/stock-trading?day=2026-12-23' })
+    setups.testedDay.mockImplementation(async (kind: string) => (kind === 'stock' ? [tested] : []))
+    renderWithQuery(<Today />, { route: '/stock-trading?day=2026-12-23' })
     const band = await screen.findByRole('region', { name: 'The day in short' })
-    expect(band).toHaveTextContent('Shortlisted2')
+    expect(band).toHaveTextContent('Stocks listed2')
     expect(band).toHaveTextContent('Traded1')
     expect(band).toHaveTextContent('0 of 1 (0%)')
     expect(band).toHaveTextContent('-₹25')
@@ -431,9 +465,9 @@ describe('StockTrading', () => {
     expect(within(stocks).getByRole('row', { name: /XYZ/ })).toHaveTextContent('-5.00%')
     // A list of a past day is a record, so nothing on it can be removed.
     expect(within(stocks).queryByRole('button', { name: 'Remove ABC' })).toBeNull()
-    await userEvent.click(screen.getByRole('radio', { name: 'Traded 1' }))
+    show('traded')
     expect(within(stocks).queryByRole('row', { name: /ABC/ })).toBeNull()
-    await userEvent.click(screen.getByRole('radio', { name: 'Not traded 1' }))
+    show('not')
     expect(within(stocks).queryByRole('row', { name: /XYZ/ })).toBeNull()
     expect(screen.getByRole('table', { name: 'Trades' })).toHaveTextContent('Opening range')
   })
@@ -441,9 +475,9 @@ describe('StockTrading', () => {
   it('works out the list of a past day, and tests the strategies on it', async () => {
     api.makeList.mockResolvedValue(undefined)
     setups.startTest.mockResolvedValue(4)
-    renderWithQuery(<StockTrading kind="stock" />, { route: '/stock-trading?day=2026-12-22' })
+    renderWithQuery(<Today />, { route: '/stock-trading?day=2026-12-22' })
     await userEvent.click(await screen.findByRole('button', { name: "Find that day's stocks" }))
-    await waitFor(() => expect(api.makeList).toHaveBeenCalledWith('stock', '2026-12-22'))
+    await waitFor(() => expect(api.makeList).toHaveBeenCalledWith('2026-12-22'))
     const test = button('Test my strategies on this day')
     await waitFor(() => expect(test).toBeEnabled())
     await userEvent.click(test)
@@ -461,7 +495,7 @@ describe('StockTrading', () => {
   it('says when a test cannot take every strategy at once', async () => {
     setups.tests.mockResolvedValue({ tests: [], most_setups: 1 })
     setups.startTest.mockResolvedValue(4)
-    renderWithQuery(<StockTrading kind="stock" />, { route: '/stock-trading?day=2026-12-22' })
+    renderWithQuery(<Today />, { route: '/stock-trading?day=2026-12-22' })
     await userEvent.click(
       await screen.findByRole('button', { name: 'Test my first 1 strategies on this day' })
     )
@@ -475,14 +509,14 @@ describe('StockTrading', () => {
       { date: '2026-12-22', listed: 7 },
       { date: '2026-12-23', listed: null },
     ])
-    renderWithQuery(<StockTrading kind="stock" />)
+    renderWithQuery(<Today />)
     await userEvent.click(await screen.findByRole('button', { name: /24 Dec, 2026/ }))
     const day = await screen.findByRole('button', { name: /^22 December 2026/ })
     await waitFor(() => expect(day).toBeEnabled())
     expect(day).toHaveTextContent('7')
     expect(screen.getByRole('button', { name: /^20 December 2026/ })).toBeDisabled()
     await userEvent.click(day)
-    await waitFor(() => expect(api.day).toHaveBeenCalledWith('stock', '2026-12-22'))
+    await waitFor(() => expect(api.day).toHaveBeenCalledWith('2026-12-22'))
     expect(window.location.search).toBe('?day=2026-12-22')
   })
 
@@ -497,7 +531,6 @@ describe('StockTrading', () => {
           stock,
           {
             ...stock,
-            id: 8,
             symbol: 'XYZ',
             name: '=XYZ',
             removed: true,
@@ -507,18 +540,20 @@ describe('StockTrading', () => {
       },
       making: null,
     })
-    setups.testedDay.mockResolvedValue([tested])
-    renderWithQuery(<StockTrading kind="stock" />, { route: '/stock-trading?day=2026-12-23' })
+    setups.testedDay.mockImplementation(async (kind: string) => (kind === 'stock' ? [tested] : []))
+    renderWithQuery(<Today />, { route: '/stock-trading?day=2026-12-23' })
     await userEvent.click(
       await screen.findByRole('button', { name: 'Download the stocks for Excel' })
     )
     await userEvent.click(button('Download the trades for Excel'))
     expect(files.map((file) => file.name)).toEqual([
-      'intraday-stocks-2026-12-23.csv',
-      'intraday-trades-2026-12-23.csv',
+      'stocks-2026-12-23.csv',
+      'stock-trades-2026-12-23.csv',
     ])
     const [stocks, trades] = await Promise.all(files.map((file) => file.lines()))
-    expect(stocks[1]).toBe('ABC,ABC LTD,Sell,2026-12-24 09:30,94,-6,,150000,120000,2000,,No,,0,')
+    expect(stocks[1]).toBe(
+      'ABC,ABC LTD,Sell,Same day,2026-12-24 09:30,94,,-6,,150000,120000,2000,,No,,0,'
+    )
     // A name a spreadsheet would run is made plain text.
     expect(stocks[2]).toContain("'=XYZ")
     expect(stocks[2]).toMatch(/,Yes,2026-12-24 10:30,1,-25$/)
@@ -526,87 +561,149 @@ describe('StockTrading', () => {
       'Opening range,Past test,XYZ,Buy,10,2026-12-23 09:30,100,2026-12-23 09:35,98,Stop loss,99,,5,-25,the price broke out'
     )
   })
-})
 
-describe('Swing stocks', () => {
-  const swing = { ...stock, side: 'buy' as const, trend_pct: 12.5 }
-  beforeEach(() => {
-    installBlobText()
-    const { config } = state()
-    config.filters.trend = { on: true, days: 50, min_pct: 10 }
-    api.state.mockResolvedValue(
-      state({
-        config,
-        filters: [
-          ...rules,
-          { id: 'trend', label: 'Trend', fields: { days: limits, min_pct: limits } },
-        ],
-      })
-    )
-    api.save.mockResolvedValue(undefined)
+  it('marks what each stock is for, and shows one kind when asked', async () => {
+    const both = {
+      ...stock,
+      symbol: 'BOTH',
+      name: 'Other',
+      side: 'buy' as const,
+      hold: 'both' as const,
+    }
+    const swing = { ...both, symbol: 'SWG', hold: 'swing' as const, trend_pct: 12.5 }
     api.day.mockResolvedValue({
       date: '2026-12-24',
-      list: { ...list, stocks: [swing] },
+      list: { ...list, stocks: [stock, both, swing] },
       making: null,
     })
-    api.days.mockResolvedValue([])
-    desk.day.mockResolvedValue([])
-    setups.testedDay.mockResolvedValue([])
-    setups.tests.mockResolvedValue({ tests: [], most_setups: 4 })
-  })
-  afterEach(() => vi.clearAllMocks())
-
-  it('lists its own stocks with their trend, and asks only for its own list', async () => {
-    renderWithQuery(<StockTrading kind="swing" />, { route: '/stock-trading/swing' })
+    renderWithQuery(<Today />)
     const table = within(await screen.findByRole('table', { name: 'Stocks' }))
-    expect(table.getByRole('columnheader', { name: /Trend/ })).toBeVisible()
-    expect(table.getByText('+12.50%')).toBeVisible()
-    expect(screen.getByRole('heading', { name: 'Swing stocks' })).toBeVisible()
-    for (const call of [api.state, api.day]) {
-      expect(new Set(call.mock.calls.map(([kind]) => kind))).toEqual(new Set(['swing']))
-    }
-    expect(desk.day).toHaveBeenCalledWith(['swing'], '2026-12-24')
+    expect(table.getByRole('row', { name: /ABC/ })).toHaveTextContent('SellSame day')
+    expect(table.getByRole('row', { name: /BOTH/ })).toHaveTextContent('BuySame day or swing')
+    expect(table.getByRole('row', { name: /SWG/ })).toHaveTextContent('+12.50%')
+    await userEvent.click(screen.getByRole('radio', { name: 'Swing 2' }))
+    expect(table.queryByRole('row', { name: /ABC/ })).toBeNull()
+    expect(table.getByRole('row', { name: /BOTH/ })).toBeVisible()
+    await userEvent.click(screen.getByRole('radio', { name: 'Same day 2' }))
+    expect(table.queryByRole('row', { name: /SWG/ })).toBeNull()
   })
 
-  it('saves its own filters, without the times and the side of the intraday list', async () => {
-    renderWithQuery(<StockTrading kind="swing" />, { route: '/stock-trading/swing' })
-    const field = await lowest()
-    expect(screen.queryByText('Scan time')).toBeNull()
-    expect(screen.queryByText('Buy and sell')).toBeNull()
-    fireEvent.change(field, { target: { value: '80' } })
-    await userEvent.click(button('Save filters'))
-    await waitFor(() => expect(api.save).toHaveBeenCalledTimes(1))
-    const [kind, config] = api.save.mock.calls[0]
-    expect([kind, config.filters.price.min, config.filters.trend]).toEqual([
-      'swing',
-      80,
-      { on: true, days: 50, min_pct: 10 },
+  it('says what is happening with each stock, and why one was not traded', async () => {
+    const names = ['HELD', 'DONE', 'SKIP', 'WAIT', 'SKIPPED', 'SWG']
+    const stocks = names.map((symbol) => ({
+      ...stock,
+      symbol,
+      hold: symbol === 'SWG' ? ('swing' as const) : ('day' as const),
+    }))
+    api.day.mockResolvedValue({ date: '2026-12-24', list: { ...list, stocks }, making: null })
+    const why = 'Buy signal in SKIP not traded: Too many trades open'
+    desk.desk.mockResolvedValue({
+      ...base,
+      runs: [run],
+      open: [{ ...trade, symbol: 'HELD', signal_symbol: 'HELD' }],
+      closed: [
+        {
+          ...trade,
+          id: 10,
+          symbol: 'DONE',
+          signal_symbol: 'DONE',
+          status: 'closed',
+          exit_reason: 'target',
+          money: 50,
+        },
+      ],
+      events: [{ id: 1, at: '2026-12-24T10:00:00+05:30', tone: 'info', text: why }],
+    })
+    renderWithQuery(<Today />)
+    const table = within(await screen.findByRole('table', { name: 'Stocks' }))
+    const row = (symbol: string) =>
+      table.getByRole('button', { name: `Details of ${symbol}` }).closest('tr')
+    expect(row('HELD')).toHaveTextContent('Bought 100, trade open')
+    expect(row('DONE')).toHaveTextContent('Closed: target')
+    expect(row('SKIP')).toHaveTextContent(`Waiting for a signal${why}`)
+    expect(row('WAIT')).toHaveTextContent('Waiting for a signal')
+    // Its name only begins with the other's.
+    expect(row('SKIPPED')).not.toHaveTextContent(why)
+    expect(row('SWG')).toHaveTextContent('No strategy is running for it')
+    const band = screen.getByRole('region', { name: 'Today in short' })
+    expect(band).toHaveTextContent('Open trades1')
+    expect(band).toHaveTextContent('1 of 1 (100%)')
+    expect(band).toHaveTextContent('Sandbox profit-₹121')
+    expect(band).not.toHaveTextContent('Live profit')
+  })
+
+  it('names what keeps a strategy from trading, and nothing when all is well', async () => {
+    desk.desk.mockResolvedValue({ ...base, runs: [run] })
+    const { unmount } = renderWithQuery(<Today />)
+    await screen.findByRole('region', { name: 'Today in short' })
+    expect(screen.queryByRole('alert')).toBeNull()
+    unmount()
+    const note = 'Not trading: Log in to your broker first.'
+    desk.desk.mockResolvedValue({
+      ...base,
+      runs: [
+        { ...run, blocked: true, note },
+        { ...run, id: 6, name: 'Averages', ended: 'stops' },
+      ],
+      events: [
+        { id: 3, at: run.started_at, tone: 'problem', text: 'Your computer was asleep.' },
+        { id: 2, at: run.started_at, tone: 'info', text: 'Started.' },
+      ],
+    })
+    renderWithQuery(<Today />)
+    await screen.findByRole('region', { name: 'Today in short' })
+    expect(screen.getAllByRole('alert').map((each) => each.textContent)).toEqual([
+      `Opening range: ${note}`,
+      'Averages opens no more trades today. Its limit was reached: Stop losses hit.',
+      'Your computer was asleep.',
     ])
   })
 
-  it('says what to do when there is no list, and makes or turns on the list from there', async () => {
-    api.day.mockResolvedValue({ date: '2026-12-24', list: null, making: null })
-    api.scan.mockResolvedValue(undefined)
-    renderWithQuery(<StockTrading kind="swing" />, { route: '/stock-trading/swing' })
-    expect(await screen.findByText(/to buy and keep for some days/)).toBeVisible()
-    await userEvent.click(button('Run every trading day'))
-    await waitFor(() => expect(api.save).toHaveBeenCalledWith('swing', expect.anything(), true))
-    await userEvent.click(button('Make the list now'))
-    await waitFor(() => expect(api.scan).toHaveBeenCalledWith('swing'))
+  it('stops warning about a trade once it is closed', async () => {
+    const text = 'There is no live price for SBIN, so its stop loss cannot be watched.'
+    const events = [{ id: 1, at: run.started_at, tone: 'problem', text }]
+    desk.desk.mockResolvedValue({ ...base, runs: [run], open: [trade], events })
+    const { unmount } = renderWithQuery(<Today />)
+    expect(await screen.findByRole('alert')).toHaveTextContent(text)
+    unmount()
+    desk.desk.mockResolvedValue({
+      ...base,
+      runs: [run],
+      closed: [{ ...trade, status: 'closed' }],
+      events,
+    })
+    renderWithQuery(<Today />)
+    await screen.findByRole('region', { name: 'Today in short' })
+    expect(screen.queryByRole('alert')).toBeNull()
   })
 
-  it('makes the list when asked', async () => {
-    api.scan.mockResolvedValue(undefined)
-    renderWithQuery(<StockTrading kind="swing" />, { route: '/stock-trading/swing' })
-    await userEvent.click(await screen.findByRole('button', { name: 'Make the list now' }))
-    await waitFor(() => expect(api.scan).toHaveBeenCalledWith('swing'))
+  it('says that no signal came once the market has closed', async () => {
+    api.day.mockResolvedValue({ date: '2026-12-24', list, making: null })
+    desk.desk.mockResolvedValue({ ...base, runs: [run], over: true })
+    renderWithQuery(<Today />)
+    const table = within(await screen.findByRole('table', { name: 'Stocks' }))
+    expect(table.getAllByText('No signal today')).toHaveLength(1)
+    expect(table.queryByText('Waiting for a signal')).toBeNull()
   })
 
-  it('sends a day without trades to a test over several days', async () => {
-    renderWithQuery(<StockTrading kind="swing" />, { route: '/stock-trading/swing?day=2026-12-23' })
-    expect(await screen.findByRole('link', { name: 'Open Past Tests' })).toHaveAttribute(
-      'href',
-      '/stock-trading/past-tests?kind=swing'
-    )
+  it('keeps what happened closed until it is asked for', async () => {
+    desk.desk.mockResolvedValue({
+      ...base,
+      events: [{ id: 1, at: run.started_at, tone: 'info', text: 'Bought 5 SBIN.' }],
+    })
+    renderWithQuery(<Today />)
+    const more = await screen.findByRole('button', { name: /^What happened/ })
+    expect(screen.queryByText('Bought 5 SBIN.')).toBeNull()
+    expect(desk.review).not.toHaveBeenCalled()
+    await userEvent.click(more)
+    expect(screen.getByText('Bought 5 SBIN.')).toBeVisible()
+    expect(await screen.findByRole('region', { name: 'Morning review' })).toBeVisible()
+  })
+
+  it('shows what is still held while the market is closed', async () => {
+    api.state.mockResolvedValue(state({ today: '2026-12-27', trading_day: false }))
+    desk.desk.mockResolvedValue({ ...base, open: [trade] })
+    renderWithQuery(<Today />)
+    expect(await screen.findByRole('table', { name: 'Open trades' })).toHaveTextContent('SBIN')
   })
 })

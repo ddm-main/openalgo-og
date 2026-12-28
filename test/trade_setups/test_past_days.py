@@ -62,7 +62,7 @@ def share(symbol: str, **changes: Any) -> dict[str, Any]:
         "open": 100.0,
         "close": 100.0,
         "volume": 1000,
-        "traded_value": 1e5,
+        "traded_value": 20.0 * filters.CRORE,
         "high_52w": 200.0,
         "low_52w": 10.0,
         "market_cap": 2000.0 * filters.CRORE,
@@ -136,6 +136,8 @@ def later(monkeypatch: pytest.MonkeyPatch) -> Later:
     monkeypatch.setattr(nse_daily, "fetch_file", no_file)
     monkeypatch.setattr(scan, "api_key_for", lambda _user: "key")
     monkeypatch.setattr(scan, "listed_symbols", lambda *_args: frozenset({"AAA", "BBB", "CCC"}))
+    # The swing list of a past day has its own tests.
+    monkeypatch.setattr(past_list, "_swing_items", lambda *_args: ([], (0, 0)))
     for module in (past_list, past_candles, wanted):
         monkeypatch.setattr(module, "now_ist", lambda: NOW)
     monkeypatch.setattr("services.trade_setups.past_test.now_ist", lambda: NOW)
@@ -239,7 +241,7 @@ def test_a_list_that_cannot_be_made_says_why_and_can_be_asked_again(client, late
     client.post(f"{DAYS}/{LAST}/list")
     later.run_next()
     data = day_of(client)
-    assert data["list"] is None
+    assert data["list"]["scanned_at"] is None
     assert data["making"]["problem"] == "Log in to your broker first."
     # What went wrong for one trader is not shown to another.
     assert past_list.progress_of("you") is None
@@ -248,8 +250,9 @@ def test_a_list_that_cannot_be_made_says_why_and_can_be_asked_again(client, late
 
 def test_the_list_a_scan_made_on_the_day_is_kept(client, later):
     on_the_day = datetime(2026, 12, 24, 9, 31)
-    row = stock_filter_db._day_row(USER, LAST, on_the_day, "stock")
-    row.scanned_at = row.checked_at = row.attempted_at = on_the_day
+    for kind in ("stock", "swing"):
+        row = stock_filter_db._day_row(USER, LAST, on_the_day, kind)
+        row.scanned_at = row.checked_at = row.attempted_at = on_the_day
     stock_filter_db.db_session.commit()
     client.post(f"{DAYS}/{LAST}/list")
     later.run_next()

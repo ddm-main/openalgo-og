@@ -1,4 +1,4 @@
-// The Stock Trading page: filters, NSE's daily figures and the day's stock list.
+// The Today page: filters, NSE's daily figures and the day's stocks.
 //
 // Session routes under /stock-trading/api. The server judges every stock and
 // checks every setting; the page sends settings and shows what comes back.
@@ -8,15 +8,15 @@ import { webClient } from './client'
 
 const BASE = '/stock-trading/api'
 
-/** The day's list for intraday trades, or the one for trades kept for days. */
+/** Whose filters: those for trades closed the same day, or for trades kept for days. */
 export type ListKind = 'stock' | 'swing'
+/** What a listed stock can be traded for. */
+export type Hold = 'day' | 'swing' | 'both'
 
-/** Both lists' settings; `stateKey(kind)` is one list's. */
 export const STOCK_TRADING_KEY = ['stock-trading', 'state'] as const
-export const stateKey = (kind: ListKind) => [...STOCK_TRADING_KEY, kind] as const
-/** Every stored day of both lists; `dayKey(kind, date)` is one of them. */
+/** Every stored day; `dayKey(date)` is one of them. */
 export const DAYS_KEY = ['stock-trading', 'days'] as const
-export const dayKey = (kind: ListKind, date: string) => [...DAYS_KEY, 'day', kind, date] as const
+export const dayKey = (date: string) => [...DAYS_KEY, 'day', date] as const
 
 export type FilterKey =
   | 'price'
@@ -31,6 +31,8 @@ export type FilterKey =
   | 'delivery'
   | 'pe'
   | 'fno_only'
+  | 'strongest'
+  | 'falling_today'
 
 export type Direction = 'both' | 'buy' | 'sell'
 
@@ -38,7 +40,8 @@ export type Direction = 'both' | 'buy' | 'sell'
 export type FilterValues = { on: boolean } & Record<string, number | boolean>
 
 export interface FilterConfig {
-  filters: Record<FilterKey, FilterValues>
+  /** Only the filters its rules name. */
+  filters: Partial<Record<FilterKey, FilterValues>>
   direction: Direction
   scan_time: string
   last_entry_time: string
@@ -48,6 +51,8 @@ export interface FilterConfig {
 export interface FilterRule {
   id: FilterKey
   label: string
+  /** Whether it is set once for both kinds of trade. */
+  shared: boolean
   fields: Record<string, { min: number; max: number; whole: boolean }>
 }
 
@@ -62,14 +67,14 @@ export interface ListedStock {
   compared_volume: number | null
   volume_rule: 'by_time' | 'full_day' | 'off'
   market_cap: number | null
-  /** How far it moved over the Trend filter's days. Swing lists only. */
+  hold: Hold
+  /** How far it moved over the Trend filter's days; null for a stock that is not for swing. */
   trend_pct?: number | null
   /** How far its price is from the close of a week before; null when that is not known. */
   week_pct?: number | null
 }
 
 export interface DayStock extends ListedStock {
-  id: number
   joined_at: string
   removed: boolean
   /** When an update took it off because it no longer passed; null when the trader did. */
@@ -80,13 +85,14 @@ export interface DayStock extends ListedStock {
 
 export interface DayList {
   trade_date: string
-  /** Null until a scan has completed. */
+  /** When the stocks for the same day were scanned, or null before that. */
   scanned_at: string | null
+  /** When the swing stocks were found, or null before that. */
+  swing_at: string | null
   /** Worked out afterwards from past prices, not made by a scan on the day. */
   made_later: boolean
   checked_at: string | null
-  attempted_at: string
-  problem: string | null
+  problems: string[]
   checked: number
   not_checked: number
   stocks: DayStock[]
@@ -106,17 +112,18 @@ export interface StockDay {
   } | null
 }
 
-/** A trading day of a month, and how many stocks its list holds; null without a list. */
+/** A trading day of a month, and how many stocks were listed; null without a list. */
 export interface MarketDay {
   date: string
   listed: number | null
 }
 
 export interface StockTradingState {
-  config: FilterConfig
+  configs: Record<ListKind, FilterConfig>
+  /** Whether stocks are found every trading day by themselves. */
   enabled: boolean
   settings_problem: string | null
-  filters: FilterRule[]
+  filters: Record<ListKind, FilterRule[]>
   nse: {
     ready: boolean
     /** Whether the newest days have delivery percentages, which only the Delivery filter needs. */
@@ -131,7 +138,7 @@ export interface StockTradingState {
   trading_day: boolean
   /** The last trading day before today. */
   last_trading_day: string
-  running: 'load' | 'scan' | 'recheck' | 'swing' | null
+  running: 'load' | 'scan' | 'recheck' | 'swing' | 'check' | 'lists' | null
   /** The last file of company figures uploaded, or null without one. */
   company_file: { companies: number; uploaded_at: string } | null
 }
@@ -174,43 +181,40 @@ interface Envelope<T> {
 }
 
 export const stockTradingApi = {
-  state: async (kind: ListKind): Promise<StockTradingState> =>
-    (await webClient.get<Envelope<StockTradingState>>(`${BASE}/state`, { params: { kind } })).data
-      .data,
+  state: async (): Promise<StockTradingState> =>
+    (await webClient.get<Envelope<StockTradingState>>(`${BASE}/state`)).data.data,
 
   /** The trading days of a month such as 2026-12, up to today. */
-  days: async (kind: ListKind, month: string): Promise<MarketDay[]> =>
-    (await webClient.get<Envelope<MarketDay[]>>(`${BASE}/days`, { params: { kind, month } })).data
-      .data,
+  days: async (month: string): Promise<MarketDay[]> =>
+    (await webClient.get<Envelope<MarketDay[]>>(`${BASE}/days`, { params: { month } })).data.data,
 
-  day: async (kind: ListKind, date: string): Promise<StockDay> =>
-    (await webClient.get<Envelope<StockDay>>(`${BASE}/days/${date}`, { params: { kind } })).data
-      .data,
+  day: async (date: string): Promise<StockDay> =>
+    (await webClient.get<Envelope<StockDay>>(`${BASE}/days/${date}`)).data.data,
 
-  /** Work out a past day's list from the saved filters. */
-  makeList: async (kind: ListKind, date: string): Promise<void> => {
-    await webClient.post(`${BASE}/days/${date}/list`, undefined, { params: { kind } })
+  /** Work out a past day's stocks from the saved filters. */
+  makeList: async (date: string): Promise<void> => {
+    await webClient.post(`${BASE}/days/${date}/list`)
   },
 
-  save: async (kind: ListKind, config: FilterConfig, enabled: boolean): Promise<void> => {
-    await webClient.put(`${BASE}/settings`, { config, enabled }, { params: { kind } })
+  save: async (configs: Record<ListKind, FilterConfig>, enabled: boolean): Promise<void> => {
+    await webClient.put(`${BASE}/settings`, { configs, enabled })
   },
 
-  tryFilters: async (kind: ListKind, config: FilterConfig): Promise<TrialResult> =>
-    (await webClient.post<Envelope<TrialResult>>(`${BASE}/try`, { config }, { params: { kind } }))
-      .data.data,
+  tryFilters: async (configs: Record<ListKind, FilterConfig>): Promise<TrialResult> =>
+    (await webClient.post<Envelope<TrialResult>>(`${BASE}/try`, { configs })).data.data,
 
-  loadNse: async (kind: ListKind): Promise<void> => {
-    await webClient.post(`${BASE}/load`, undefined, { params: { kind } })
+  loadNse: async (): Promise<void> => {
+    await webClient.post(`${BASE}/load`)
   },
 
-  /** Make today's list again. */
-  scan: async (kind: ListKind): Promise<void> => {
-    await webClient.post(`${BASE}/scan`, undefined, { params: { kind } })
+  /** Find today's stocks again. */
+  scan: async (): Promise<void> => {
+    await webClient.post(`${BASE}/scan`)
   },
 
-  setRemoved: async (kind: ListKind, id: number, removed: boolean): Promise<void> => {
-    await webClient.patch(`${BASE}/stocks/${id}`, { removed }, { params: { kind } })
+  /** Take a stock off today's list, or put it back. */
+  setRemoved: async (symbol: string, removed: boolean): Promise<void> => {
+    await webClient.patch(`${BASE}/stocks/${encodeURIComponent(symbol)}`, { removed })
   },
 
   details: async (symbol: string): Promise<StockDetails> =>

@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { DESK_KEY, type Study, type TradeMode, tradeDeskApi } from '@/api/trade-desk'
-import type { SavedSetup, SetupKind } from '@/api/trade-setups'
+import type { SavedSetup } from '@/api/trade-setups'
 import { BAND_BUTTON, BOOK_TABLE } from '@/components/books-a/bookStyles'
 import { DayPicker } from '@/components/stock-trading/DayPicker'
 import { fullDayText } from '@/components/stock-trading/dates'
@@ -144,11 +144,9 @@ function Shown({ study, setup, when }: { study: Study; setup: SavedSetup; when: 
 /** Why the strategy's own trades went as they did: today's, until another day is chosen. */
 export function OwnTrades({
   setup,
-  kind,
   today,
 }: {
   setup: SavedSetup
-  kind: SetupKind
   /** YYYY-MM-DD. */
   today: string
 }) {
@@ -170,12 +168,7 @@ export function OwnTrades({
             options={MODES}
             onValueChange={(value) => setMode(value === 'live' ? 'live' : 'sandbox')}
           />
-          <DayPicker
-            kind={kind === 'option' ? null : kind}
-            value={day ?? today}
-            today={today}
-            onChange={setDay}
-          />
+          <DayPicker value={day ?? today} today={today} onChange={setDay} />
           <Button
             variant="outline"
             className={BAND_BUTTON}

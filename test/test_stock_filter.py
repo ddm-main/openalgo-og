@@ -265,7 +265,7 @@ def share(symbol="ABC", volume=1000, close=100.0, previous_close=99.0):
         "open": 100.0,
         "close": close,
         "volume": volume,
-        "traded_value": close * volume,
+        "traded_value": 20.0 * filters.CRORE,
         "high_52w": 200.0,
         "low_52w": 10.0,
         "market_cap": 2000.0 * filters.CRORE,
@@ -387,7 +387,7 @@ def broker(monkeypatch):
     fake = Broker()
     fake.asked_history = []
     monkeypatch.setattr(scan, "now_ist", lambda: fake.now)
-    monkeypatch.setattr(scan, "_live_quotes", fake.quotes)
+    monkeypatch.setattr(scan, "live_quotes", fake.quotes)
     monkeypatch.setattr(scan, "_usual_volume_by_now", fake.usual)
     monkeypatch.setattr(scan, "api_key_for", lambda _user: "key")
     monkeypatch.setattr(scan, "listed_symbols", lambda _exchange, _column: frozenset(symbols))
@@ -450,7 +450,7 @@ def test_an_update_takes_off_a_stock_that_no_longer_passes_for_the_rest_of_the_d
     asked = []
     monkeypatch.setattr(
         scan,
-        "_live_quotes",
+        "live_quotes",
         lambda symbols, key: asked.append(symbols) or broker.quotes(symbols, key),
     )
     scan.run_scan(USER, first=True)
@@ -507,8 +507,7 @@ def test_a_stock_that_turned_the_other_way_is_taken_off(broker):
 def test_a_stock_the_trader_puts_back_stays(broker):
     scan.run_scan(USER, first=True)
     an_hour_later(broker, FULL=FELL_BACK)
-    (full,) = [row for row in day_list_of()["stocks"] if row["symbol"] == "FULL"]
-    assert store.set_removed(USER, full["id"], False)
+    assert store.set_removed(USER, SCAN_DAY, "FULL", False)
     an_hour_later(broker)
     assert removed()["FULL"] is False
 
@@ -578,9 +577,9 @@ def test_an_older_install_gets_the_hourly_update_once(tmp_path):
 
 def test_a_removed_stock_stays_removed_when_scanned_again(broker):
     scan.run_scan(USER, first=True)
-    item = day_list_of()["stocks"][0]
-    assert not store.set_removed("someone else", item["id"], True)
-    assert store.set_removed(USER, item["id"], True)
+    assert not store.set_removed("someone else", SCAN_DAY, "FULL", True)
+    assert not store.set_removed(USER, date(2026, 12, 23), "FULL", True)
+    assert store.set_removed(USER, SCAN_DAY, "FULL", True)
 
     scan.run_scan(USER, first=True)
 
@@ -734,7 +733,7 @@ def test_nothing_runs_until_the_trader_turns_the_daily_scan_on(monkeypatch):
 
     store.save_settings(USER, filters.default_config().to_dict(), True, at(9, 0))
     schedule.tick()
-    assert jobs == [("load", USER), ("scan", USER)]
+    assert jobs == [("load", USER), ("swing", USER), ("scan", USER)]
 
 
 def test_the_scan_waits_for_the_broker_login_and_starts_with_it(monkeypatch):
@@ -743,7 +742,9 @@ def test_the_scan_waits_for_the_broker_login_and_starts_with_it(monkeypatch):
     monkeypatch.setattr(schedule, "now_ist", lambda: clock[0])
     monkeypatch.setattr(scan, "broker_logged_in", lambda _user: logged_in[0])
     monkeypatch.setattr(
-        schedule, "run_job", lambda job, _user: scans.append(job) if job != "load" else None
+        schedule,
+        "run_job",
+        lambda job, _user: scans.append(job) if job not in ("load", "swing") else None,
     )
     schedule.tick()
     found = store.get_list(USER, SCAN_DAY)
@@ -830,25 +831,50 @@ def client(monkeypatch):
         yield client
 
 
+def both(day):
+    """The settings of both lists, the swing ones with the same filters for every stock."""
+    swing = filters.default_config("swing").to_dict()
+    for key in filters.SHARED:
+        swing["filters"][key] = day["filters"][key]
+    return {"stock": day, "swing": swing}
+
+
+@pytest.mark.parametrize(
+    ("key", "value", "field"),
+    [
+        ("trend", {"on": True, "days": 0, "min_pct": 5}, "swing.trend.days"),
+        ("price", {"on": True, "min": 1, "max": 2}, None),
+    ],
+)
+def test_the_swing_settings_are_checked_with_the_others(client, key, value, field):
+    configs = both(filters.default_config().to_dict())
+    configs["swing"]["filters"][key] = value
+    reply = client.put("/stock-trading/api/settings", json={"configs": configs, "enabled": True})
+    assert (reply.status_code, reply.get_json()["field"]) == (400, field)
+    assert store.get_settings(USER) is store.get_settings(USER, "swing") is None
+
+
 def test_state_shows_the_starting_filters_and_that_nothing_is_loaded(client):
     data = client.get("/stock-trading/api/state").get_json()["data"]
-    assert data["config"] == filters.default_config().to_dict()
+    assert data["configs"] == both(filters.default_config().to_dict())
     assert data["enabled"] is False
     assert (data["nse"]["ready"], data["nse"]["days"]) == (False, 0)
 
 
 def test_settings_are_saved_and_read_back(client):
     raw = config(price={"min": 100}).to_dict()
-    reply = client.put("/stock-trading/api/settings", json={"config": raw, "enabled": True})
+    reply = client.put("/stock-trading/api/settings", json={"configs": both(raw), "enabled": True})
     assert reply.status_code == 200
     data = client.get("/stock-trading/api/state").get_json()["data"]
-    assert (data["config"]["filters"]["price"]["min"], data["enabled"]) == (100, True)
+    assert (data["configs"]["swing"]["filters"]["price"]["min"], data["enabled"]) == (100, True)
 
 
 @pytest.mark.parametrize("enabled", ["false", 1, None])
 def test_the_daily_switch_must_be_true_or_false(client, enabled):
     raw = filters.default_config().to_dict()
-    reply = client.put("/stock-trading/api/settings", json={"config": raw, "enabled": enabled})
+    reply = client.put(
+        "/stock-trading/api/settings", json={"configs": both(raw), "enabled": enabled}
+    )
     assert reply.status_code == 400
     assert store.get_settings(USER) is None
 
@@ -869,13 +895,13 @@ def test_a_refused_filter_names_its_field(client, changes, field):
             raw["filters"][key].update(value)
         else:
             raw[key] = value
-    reply = client.put("/stock-trading/api/settings", json={"config": raw, "enabled": True})
+    reply = client.put("/stock-trading/api/settings", json={"configs": both(raw), "enabled": True})
     assert (reply.status_code, reply.get_json()["field"]) == (400, field)
 
 
 def test_trying_without_nse_data_says_what_to_do(client):
     raw = filters.default_config().to_dict()
-    reply = client.post("/stock-trading/api/try", json={"config": raw})
+    reply = client.post("/stock-trading/api/try", json={"configs": both(raw)})
     assert reply.status_code == 409
     assert "Press Load NSE data" in reply.get_json()["message"]
 
@@ -887,4 +913,4 @@ def test_a_second_start_is_refused_while_one_runs(client, monkeypatch):
 
 @pytest.mark.parametrize(("body", "code"), [({"removed": "yes"}, 400), ({"removed": True}, 404)])
 def test_changing_a_stock_checks_the_body_and_the_owner(client, body, code):
-    assert client.patch("/stock-trading/api/stocks/999", json=body).status_code == code
+    assert client.patch("/stock-trading/api/stocks/NONE", json=body).status_code == code

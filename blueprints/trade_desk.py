@@ -22,7 +22,17 @@ from services.risk import Side
 from services.stock_filter.clock import iso, month_of, now_ist, stored
 from services.stock_filter.scan import ScanError
 from services.strategy_module.order_dispatch import resolve_session
-from services.trade_desk import book, checks, history, schedule, settings, studies, watching
+from services.trade_desk import (
+    absences,
+    book,
+    checks,
+    history,
+    schedule,
+    settings,
+    signals,
+    studies,
+    watching,
+)
 from services.trade_desk.closing import levels_make_sense
 from services.trade_desk.context import judged, open_gain
 from services.trade_desk.history import money, trade_reply
@@ -78,6 +88,7 @@ def _run_reply(run: Mapping[str, Any], rows: list[dict[str, Any]], today: Any) -
         "mode": run["mode"],
         "status": run["status"],
         "note": run["note"],
+        "blocked": run["note"].startswith(signals.NOT_TRADING),
         "started_at": iso(run["started_at"]),
         "money": money(open_now + (0 if state is None else state.realized)),
         "trades": 0 if state is None else state.trades,
@@ -187,6 +198,7 @@ def show_desk() -> ResponseReturnValue:
         {
             "status": "success",
             "data": {
+                "over": now.time() >= absences.CLOSES,
                 "setups": setups,
                 "runs": [_run_reply(run, active, now.date()) for run in runs],
                 "open": [

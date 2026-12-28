@@ -43,6 +43,8 @@ MOST_WATCHED = 30
 #: Calendar days of candles read before today, as in a past test.
 _WARM_UP_DAYS = 50
 _SWING_WARM_UP_DAYS = 300
+#: How a run's note begins while something keeps it from trading.
+NOT_TRADING = "Not trading: "
 #: Minutes a swing setup may still be read after its time.
 _SWING_LATE = 30
 #: Stocks checked against the broker in a pass with nothing to read, about a second each.
@@ -131,6 +133,19 @@ def watched(run: Mapping[str, Any], setup: Mapping[str, Any], day: date) -> dict
     listed = stock_filter_db.get_list(run["user_id"], day, kind)
     stocks = [] if listed is None else listed["stocks"]
     return {(row["symbol"], "NSE"): row["side"] for row in stocks if not row["removed"]}
+
+
+def _allowed(run: Mapping[str, Any], setup: Mapping[str, Any], day: date) -> dict[Instrument, str]:
+    """What a setup may open a trade in now.
+
+    Nothing of the swing list until its stocks have been held to today's prices, because one of
+    them may have fallen since the close it was listed on.
+    """
+    if run["kind"] == "swing" and setup["entry"]["stocks"] != "chosen":
+        listed = stock_filter_db.get_list(run["user_id"], day, "swing")
+        if listed is None or not stock_filter_db.is_checked(listed):
+            return {}
+    return watched(run, setup, day)
 
 
 def _listed_since(run: Mapping[str, Any], setup: Mapping[str, Any], day: date) -> dict[str, int]:
@@ -309,7 +324,7 @@ class _Pass:
         size = CANDLE_MINUTES[setup["entry"]["candle"]]
         swing = run["kind"] == "swing"
         minutes = past_candles.WHOLE_DAY if swing else 5 if size >= 5 else 1  # noqa: PLR2004 - minutes
-        allowed = watched(run, setup, self.now.date())
+        allowed = _allowed(run, setup, self.now.date())
         most = setup["entry"].get("most_stocks", MOST_WATCHED)
         listed = list(allowed)[:most]
         entries = swing or simulate.may_enter_at(
@@ -353,7 +368,11 @@ class _Pass:
         if len(allowed) > most:
             words.append(f"Watching the first {most} of {len(allowed)} stocks.")
         if not allowed:
-            words.append("No stocks are on today's list yet.")
+            words.append(
+                "The swing stocks wait for a check against today's prices."
+                if swing
+                else "No stocks are on today's list yet."
+            )
         for why, symbols in self.refused.items():
             words.append(f"Signal in {', '.join(symbols)} not traded: {_REFUSED[why]}")
         waiting = [symbol for symbol in self.passed if (symbol, "NSE") not in holding]
@@ -446,7 +465,7 @@ def look(user_id: str, now: datetime) -> None:
         try:
             setup = setup_of(run)
         except SetupError as error:
-            store.change_run(run["id"], note=f"Not trading: {error}"[:500])
+            store.change_run(run["id"], note=f"{NOT_TRADING}{error}"[:500])
             continue
         running.append((run, setup))
         if _due(run, setup, now):
@@ -467,7 +486,7 @@ def look(user_id: str, now: datetime) -> None:
             store.change_run(run["id"], note=words[:500])
     except (scan.ScanError, past_candles.CandlesUnavailable) as error:
         for run, _setup in due:
-            store.change_run(run["id"], note=f"Not trading: {error}"[:500])
+            store.change_run(run["id"], note=f"{NOT_TRADING}{error}"[:500])
         return
     if live:
         _keep_live(reading.candles, intraday, holding)

@@ -96,9 +96,8 @@ def _stocks(asked: Asked) -> Check:
     swing = asked.kind == "swing"
     _config, daily = scan.settings_for(asked.user_id, "swing" if swing else "stock")
     if not daily:
-        page = "Swing Stocks" if swing else "Intraday Stocks"
         return Check(
-            "Stocks", False, f"Turn on Run every trading day in Configure on the {page} page."
+            "Stocks", False, "Turn on Find stocks every trading day in Settings, under Stocks."
         )
     if not watched:
         when = "It is made at 8 AM on trading days." if swing else "It fills after the scan."

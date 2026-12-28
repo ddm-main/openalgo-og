@@ -8,12 +8,9 @@ import { SORTS, type StockSort, startOf } from './stockSort'
 /** Chooses the order of a stock list. A second button turns it round. */
 export function SortMenu({
   sort,
-  without,
   onChange,
 }: {
   sort: StockSort | null
-  /** A choice this list has no values for. */
-  without: 'trend' | 'joined_at'
   onChange: (sort: StockSort | null) => void
 }) {
   const Arrow = sort?.down ? ArrowDown : ArrowUp
@@ -29,7 +26,7 @@ export function SortMenu({
         }}
       >
         <option value="">Sort by</option>
-        {SORTS.filter(({ key }) => key !== without).map(({ key, label }) => (
+        {SORTS.map(({ key, label }) => (
           <option key={key} value={key}>
             {label}
           </option>

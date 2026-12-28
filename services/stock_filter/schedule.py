@@ -31,7 +31,9 @@ from utils.trading_calendar import is_trading_day
 
 logger = get_logger(__name__)
 
-Job = Literal["load", "scan", "recheck", "swing"]
+#: ``lists`` makes both lists now, ``swing`` only the swing one, and ``check`` holds that one to
+#: today's prices.
+Job = Literal["load", "scan", "recheck", "swing", "check", "lists"]
 
 TICK_JOB_ID = "stock-filter:tick"
 RETRY_SCAN_AFTER = timedelta(minutes=2)
@@ -40,6 +42,8 @@ RETRY_LOAD_AFTER = timedelta(minutes=30)
 #: When the swing list may be made. It needs no live price, so it is ready before the market opens.
 SWING_FROM = "08:00"
 SWING_UNTIL = "15:30"
+#: When its stocks are first held to today's prices: after the opening, before swing trades open.
+SWING_CHECK_FROM = "09:16"
 
 #: When a computer must stay awake on a trading day: before the first scan until trades are closed.
 AWAKE_FROM = "08:45"
@@ -78,7 +82,7 @@ def scan_due(config: FilterConfig, today: dict[str, Any] | None, now: datetime) 
 
 
 def swing_due(today: dict[str, Any] | None, now: datetime) -> bool:
-    """Whether today's swing list should be made now. It is made once."""
+    """Whether today's swing list should be made now. It is made once a day."""
     if not _at(now.date(), SWING_FROM) <= now <= _at(now.date(), SWING_UNTIL):
         return False
     if today is None:
@@ -86,22 +90,29 @@ def swing_due(today: dict[str, Any] | None, now: datetime) -> bool:
     return today["scanned_at"] is None and now - today["attempted_at"] >= RETRY_SCAN_AFTER
 
 
-def days_needed(user_id: str, also: Kind | None = None) -> int:
-    """The loaded trading days the trader's daily lists need.
+def check_due(today: dict[str, Any] | None, now: datetime) -> bool:
+    """Whether today's swing list still waits to be held to today's prices for the first time.
 
-    Args:
-        user_id: The trader.
-        also: A list whose filters count even when it is not made every day.
+    After that it is held to them with every update of the intraday list.
     """
+    if today is None or today["scanned_at"] is None or store.is_checked(today):
+        return False
+    if not _at(now.date(), SWING_CHECK_FROM) <= now < _at(now.date(), SWING_UNTIL):
+        return False
+    failed = today["problem"] not in (None, scan.WAITING)
+    return not failed or now - today["attempted_at"] >= RETRY_SCAN_AFTER
+
+
+def days_needed(user_id: str) -> int:
+    """The loaded trading days the trader's two lists need."""
     needed = [nse_daily.DAYS_NEEDED]
     for kind in KINDS:
         try:
-            config, enabled = scan.settings_for(user_id, kind)
+            config, _enabled = scan.settings_for(user_id, kind)
         except FilterConfigError:
             logger.exception("Stored %s filters cannot be read", kind)
             continue
-        if enabled or kind == also:
-            needed.append(days_back(config) + 1)
+        needed.append(days_back(config) + 1)
     return max(needed)
 
 
@@ -135,34 +146,50 @@ def _load(needed: int) -> None:
     _last_load = (now_ist(), problem)
 
 
-def run_job(job: Job, user_id: str, kind: Kind | None = None) -> None:
+def run_job(job: Job, user_id: str) -> None:
     """Run one step now, unless another is running. Used by the clock and by the page's buttons."""
     try:
         with scan.claim(job) as won:
             if not won:
                 return
             if job == "load":
-                _load(days_needed(user_id, kind))
-            elif job == "swing":
+                _load(days_needed(user_id))
+                return
+            if job in ("swing", "lists"):
                 swing.make(user_id)
-            else:
-                scan.run_scan(user_id, first=job == "scan")
+            if job in ("scan", "recheck", "lists"):
+                scan.run_scan(user_id, first=job != "recheck")
+            if job != "swing":
+                # After the scan, which says what is for a sell today.
+                swing.check(user_id)
     except Exception:
         logger.exception("Stock filter step %s failed", job)
     finally:
         remove_all_scoped_sessions()
 
 
-def _step_for(user_id: str, now: datetime, wants: set[str]) -> None:
+def _for_broker(
+    job: Job, user_id: str, today: dict[str, Any] | None, now: datetime, kind: Kind
+) -> None:
+    """Run a step that asks the broker for prices, or note once that it waits for the login."""
+    if scan.broker_logged_in(user_id):
+        run_job(job, user_id)
+    elif today is None or today["problem"] != scan.WAITING:
+        store.record_failure(user_id, now.date(), scan.WAITING, stored(now), kind)
+
+
+def _step_for(user_id: str, now: datetime) -> None:
     """What one trader's lists need now: NSE's figures, the swing list, then the intraday one."""
     if _load_due(now, days_needed(user_id)):
         run_job("load", user_id)
     if not is_trading_day(now.date()):
         return
-    if "swing" in wants and swing_due(store.get_list(user_id, now.date(), "swing"), stored(now)):
+    swinging = store.get_list(user_id, now.date(), "swing")
+    if swing_due(swinging, stored(now)):
         run_job("swing", user_id)
-    if "stock" not in wants:
-        return
+        swinging = store.get_list(user_id, now.date(), "swing")
+    if check_due(swinging, stored(now)):
+        _for_broker("check", user_id, swinging, now, "swing")
     try:
         config, _enabled = scan.settings_for(user_id)
     except FilterConfigError:
@@ -170,12 +197,8 @@ def _step_for(user_id: str, now: datetime, wants: set[str]) -> None:
         return
     today = store.get_list(user_id, now.date())
     job = scan_due(config, today, stored(now))
-    if job is None:
-        return
-    if scan.broker_logged_in(user_id):
-        run_job(job, user_id)
-    elif today is None or today["problem"] != scan.WAITING:
-        store.record_failure(user_id, now.date(), scan.WAITING, stored(now))
+    if job is not None:
+        _for_broker(job, user_id, today, now, "stock")
 
 
 def _keep_awake(now: datetime, daily: bool) -> None:
@@ -195,17 +218,14 @@ def _tell_absence(now: datetime) -> None:
 
 
 def tick() -> None:
-    """The recurring job: the steps due for each trader who turned a daily list on."""
+    """The recurring job: the steps due for each trader who turned the daily lists on."""
     try:
         now = now_ist()
-        wants: dict[str, set[str]] = {}
-        for kind in KINDS:
-            for user_id in store.users_with_daily_scan(kind):
-                wants.setdefault(user_id, set()).add(kind)
-        _keep_awake(now, bool(wants))
+        users = store.users_with_daily_lists()
+        _keep_awake(now, bool(users))
         _tell_absence(now)
-        for user_id, kinds in wants.items():
-            _step_for(user_id, now, kinds)
+        for user_id in users:
+            _step_for(user_id, now)
     except Exception:
         logger.exception("Stock filter clock failed")
     finally:
@@ -225,13 +245,12 @@ def start() -> None:
     )
 
 
-def start_now(job: Job, user_id: str, kind: Kind | None = None) -> bool:
+def start_now(job: Job, user_id: str) -> bool:
     """Hand a step to the scheduler's threads, so the request does not wait for it.
 
     Args:
         job: The step.
         user_id: The trader.
-        kind: The list a load is for, when it is not made every day.
 
     Returns:
         False when a step is already running.
@@ -242,7 +261,7 @@ def start_now(job: Job, user_id: str, kind: Kind | None = None) -> bool:
         return False
     scheduler.start().add_job(
         run_job,
-        args=(job, user_id, kind),
+        args=(job, user_id),
         id=f"stock-filter:{job}",
         name=f"Stock filter {job}",
         replace_existing=True,
