@@ -53,6 +53,23 @@ def _canonical_mode(value: Any) -> str:
     raise ValueError("Mode must be LTP, Quote, or Depth")
 
 
+#: Addresses a server listens on for every network, which no client can dial.
+_EVERY_ADDRESS = frozenset({"", "0.0.0.0", "::"})  # nosec B104 - compared, never bound
+
+
+def proxy_address() -> tuple[str, int]:
+    """Host and port of this instance's own WebSocket server, from its settings.
+
+    Read when called. Two instances on one computer differ only in this port,
+    so a client that assumed the usual one would sign in to the other instance.
+    """
+    host = os.getenv("WEBSOCKET_HOST", "127.0.0.1").strip()
+    return (
+        "127.0.0.1" if host in _EVERY_ADDRESS else host,
+        int(os.getenv("WEBSOCKET_PORT", "8765")),
+    )
+
+
 class WebSocketClient:
     """
     Internal WebSocket client for connecting to OpenAlgo WebSocket server.
@@ -98,16 +115,19 @@ class WebSocketClient:
     #: as down rather than restarting: about a minute at 5 seconds apart.
     UNREACHABLE_ERROR_AFTER = 12
 
-    def __init__(self, api_key: str, host: str = "localhost", port: int = 8765):
+    def __init__(self, api_key: str, host: str | None = None, port: int | None = None) -> None:
         """
         Initialize the WebSocket client
 
         Args:
             api_key: API key for authentication
-            host: WebSocket server host
-            port: WebSocket server port
+            host: WebSocket server host; this instance's own when not given
+            port: WebSocket server port; this instance's own when not given
         """
-        self.ws_url = f"ws://{host}:{port}"
+        own_host, own_port = proxy_address()
+        self.ws_url = (
+            f"ws://{own_host if host is None else host}:{own_port if port is None else port}"
+        )
         self.api_key = api_key
         self.ws = None
         self.loop = None
@@ -980,7 +1000,7 @@ CONNECT_FAILED_MESSAGE = "Failed to connect to WebSocket server"
 
 
 def get_websocket_client(
-    api_key: str, host: str = "localhost", port: int = 8765
+    api_key: str, host: str | None = None, port: int | None = None
 ) -> WebSocketClient:
     """
     Get or create a WebSocket client instance for the given API key.
@@ -994,8 +1014,8 @@ def get_websocket_client(
 
     Args:
         api_key: API key for authentication
-        host: WebSocket server host
-        port: WebSocket server port
+        host: WebSocket server host; this instance's own when not given
+        port: WebSocket server port; this instance's own when not given
 
     Returns:
         WebSocketClient instance

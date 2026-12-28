@@ -8,6 +8,14 @@ below that point to them have no file here.
 
 ## [Unreleased]
 
+### Live prices
+
+- **A second OpenAlgo on the same computer now uses its own live prices.**
+  Candles for running strategies, strategy stop losses and scalping protection
+  always asked port 8765, whatever `WEBSOCKET_PORT` said, so a copy on another
+  port asked the first copy and got no live prices. They now use the configured
+  address. An install on the usual port is unchanged.
+
 ### Side menu
 
 - **The side menu lists only its main sections.** Click one to see its pages;

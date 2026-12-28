@@ -137,6 +137,35 @@ def test_a_client_keeps_reconnecting_past_the_fifth_drop(fast_backoff):
     assert not client.alive
 
 
+def test_a_caller_that_names_no_address_reaches_this_instances_own_server(
+    fast, forget_clients, monkeypatch
+):
+    """Another instance on the same computer holds the usual port and must not be asked."""
+    own = ProxyStub()
+    monkeypatch.setenv("WEBSOCKET_HOST", "127.0.0.1")
+    monkeypatch.setenv("WEBSOCKET_PORT", str(own.port))
+    forget_clients.append("gt-own-port-key")
+    try:
+        client = wc.get_websocket_client("gt-own-port-key")
+        assert client.ws_url == f"ws://127.0.0.1:{own.port}"
+        assert own.auths == 1
+    finally:
+        wc.close_websocket_client("gt-own-port-key")
+        own.close()
+
+
+@pytest.mark.parametrize("listens_on", ["0.0.0.0", "::", ""])
+def test_a_server_open_to_every_network_is_dialled_on_this_computer(monkeypatch, listens_on):
+    monkeypatch.setenv("WEBSOCKET_HOST", listens_on)
+    monkeypatch.setenv("WEBSOCKET_PORT", "8799")
+    assert wc.WebSocketClient("gt-address-key").ws_url == "ws://127.0.0.1:8799"
+
+
+def test_a_named_address_is_used_as_given(monkeypatch):
+    monkeypatch.setenv("WEBSOCKET_PORT", "8799")
+    assert wc.WebSocketClient("gt-address-key", "10.0.0.5", 9001).ws_url == "ws://10.0.0.5:9001"
+
+
 def test_a_failed_connect_leaves_no_thread_behind(fast, forget_clients):
     port = _closed_port()
     baseline = threading.active_count()
