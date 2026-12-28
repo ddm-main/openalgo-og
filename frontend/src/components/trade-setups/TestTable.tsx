@@ -12,7 +12,6 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { MISSING } from '@/lib/classes'
-import { cn } from '@/lib/utils'
 
 const ENDED: Partial<Record<PastTest['status'], string>> = {
   failed: 'Did not finish',
@@ -21,17 +20,16 @@ const ENDED: Partial<Record<PastTest['status'], string>> = {
 
 export function namesOf({ request }: PastTest): string {
   const names = request.setups.map((setup) => setup.name).join(', ')
-  return request.compare ? `Every entry rule for ${names}` : names
+  if (request.compare) return `Every entry rule for ${names}`
+  return request.improve ? `Improvements for ${names}` : names
 }
 
 /** Every finished test, the newest first, with what it found. */
 export function TestTable({
   tests,
-  chosenId,
   onChoose,
 }: {
   tests: PastTest[]
-  chosenId: number | null
   onChoose: (id: number) => void
 }) {
   return (
@@ -50,11 +48,10 @@ export function TestTable({
           const { summary } = test
           const all = summary?.all
           return (
-            <TableRow key={test.id} className={cn(test.id === chosenId && 'bg-raised')}>
+            <TableRow key={test.id}>
               <TableCell className="min-w-56 whitespace-normal">
                 <button
                   type="button"
-                  aria-pressed={test.id === chosenId}
                   className="focus-visible:outline-ring rounded-sm text-left font-medium underline-offset-2 hover:underline focus-visible:outline-2"
                   onClick={() => onChoose(test.id)}
                 >

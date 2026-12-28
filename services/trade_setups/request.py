@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
-from dataclasses import dataclass
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, replace
 from datetime import date, datetime
 from typing import Any
 
@@ -15,6 +15,8 @@ MOST_DAYS = 60
 MOST_REPLAY_DAYS = 5
 #: A swing replay goes on a day at a time, so it can hold more of them.
 MOST_REPLAY_SWING_DAYS = 60
+#: Of those, how many come before the day chosen, so its trades are played to their end.
+REPLAY_SWING_DAYS_BEFORE = 20
 #: Fewer days than this leave too few to keep apart when entry rules are compared.
 FEWEST_COMPARED_DAYS = 30
 #: Fewer days than this leave too few trades to learn from. Option prices are kept only since the
@@ -94,6 +96,36 @@ def restored(stored: Mapping[str, Any]) -> TestRequest:
         stored["replay"],
         stored["compare"],
         stored.get("improve", False),
+    )
+
+
+def replay_of(tested: Mapping[str, Any], days: Sequence[str], day: str) -> TestRequest:
+    """The request that plays one day of a finished test back, with the test's own settings.
+
+    A swing trade runs over many days, so its test is played from ``REPLAY_SWING_DAYS_BEFORE``
+    days before the day to some weeks after it. ``days`` are the days of the test, oldest first.
+
+    Raises:
+        SetupError: When the day is not in the test, or the test can no longer be read.
+    """
+    if day not in days:
+        raise SetupError("That day is not in this test. Choose another day.")
+    try:
+        asked = restored(tested)
+    except KeyError:
+        raise SetupError(
+            "This test was saved by an older version. Run the test again to play its days."
+        ) from None
+    played = [day]
+    if asked.kind == "swing":
+        first = max(0, days.index(day) - REPLAY_SWING_DAYS_BEFORE)
+        played = list(days[first : first + MOST_REPLAY_SWING_DAYS])
+    return replace(
+        asked,
+        days=len(played),
+        last_day=date.fromisoformat(played[-1]),
+        replay=True,
+        improve=False,
     )
 
 

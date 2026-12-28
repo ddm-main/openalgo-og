@@ -536,6 +536,14 @@ export const tradeSetupsApi = {
     await webClient.post(`${BASE}/tests/${id}/stop`)
   },
 
+  /** Plays one day of a finished test back, and answers with the replay's id. */
+  playDay: async (id: number, day: string): Promise<number> => {
+    const response = await webClient.post<{ data: { id: number } }>(`${BASE}/tests/${id}/play`, {
+      day,
+    })
+    return response.data.data.id
+  },
+
   removeTest: async (id: number): Promise<void> => {
     await webClient.delete(`${BASE}/tests/${id}`)
   },

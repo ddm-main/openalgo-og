@@ -99,7 +99,7 @@ const PythonStrategyGuide = lazy(() => import('@/pages/python-strategy/PythonStr
 const StocksToday = lazy(() => import('@/pages/stock-trading/Today'))
 const OptionDays = lazy(() => import('@/pages/stock-trading/OptionDays'))
 const Strategies = lazy(() => import('@/pages/stock-trading/Strategies'))
-const PastTests = lazy(() => import('@/pages/stock-trading/PastTests'))
+const StrategyTests = lazy(() => import('@/pages/stock-trading/Tests'))
 const DayReplay = lazy(() => import('@/pages/stock-trading/DayReplay'))
 const RunStrategies = lazy(() => import('@/pages/stock-trading/RunStrategies'))
 const StrategyList = lazy(() => import('@/pages/strategy/List'))
@@ -237,13 +237,14 @@ function App() {
                   element={<Moved to="/stock-trading/strategies" />}
                 />
                 <Route
-                  path="/stock-trading/past-tests"
-                  element={<PastTests key="stock" section="stock" />}
+                  path="/stock-trading/tests"
+                  element={<StrategyTests key="stock" section="stock" />}
                 />
                 <Route
-                  path="/stock-trading/replay"
-                  element={<DayReplay key="stock" section="stock" />}
+                  path="/stock-trading/past-tests"
+                  element={<Moved to="/stock-trading/tests" />}
                 />
+                <Route path="/stock-trading/replay" element={<Moved to="/stock-trading/tests" />} />
                 <Route
                   path="/stock-trading/run"
                   element={<Moved to="/stock-trading/strategies" />}
@@ -255,12 +256,9 @@ function App() {
                 />
                 <Route
                   path="/option-trading/past-tests"
-                  element={<PastTests key="option" section="option" />}
+                  element={<StrategyTests key="option" section="option" />}
                 />
-                <Route
-                  path="/option-trading/replay"
-                  element={<DayReplay key="option" section="option" />}
-                />
+                <Route path="/option-trading/replay" element={<DayReplay />} />
                 <Route path="/option-trading/run" element={<RunStrategies />} />
                 <Route path="/scalping" element={<Scalping />} />
                 <Route path="/optionchain" element={<OptionChain />} />

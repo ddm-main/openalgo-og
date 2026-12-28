@@ -328,6 +328,37 @@ def get_test(test_id: int) -> ResponseReturnValue:
     return jsonify({"status": "success", "data": {**_test_reply(test), "result": result}})
 
 
+@trade_setups_bp.route("/api/tests/<int:test_id>/play", methods=["POST"])
+@check_session_validity
+@_api_limit
+def play_day(test_id: int) -> ResponseReturnValue:
+    """Play one day of a finished test back: ``{"day": "2026-12-24"}``.
+
+    Answers with the id of the replay, one already made of the same day when there is one.
+    """
+    day, user = _body().get("day"), session["user"]
+    if not isinstance(day, str):
+        raise SetupError("Choose the day again. It could not be read.")
+    test = store.get_test(user, test_id)
+    if test is None:
+        return _error("That test is no longer saved.", 404)
+    traded = (test["result"] or {}).get("setups") or []
+    if test["status"] != "done" or not traded:
+        raise SetupError("This test has no days to play.")
+    wanted = asked.replay_of(test["request"], [row["date"] for row in traded[0]["days"]], day)
+    same = wanted.to_dict()
+    for each in store.list_tests(user):
+        if each["request"] == same and each["status"] in ("done", "running"):
+            return jsonify({"status": "success", "data": {"id": each["id"]}})
+    try:
+        replay_id = past_test.start(user, wanted)
+    except ScanError as error:
+        return _error(str(error), 409)
+    if replay_id is None:
+        return _error("A test is already running. Wait for it, or stop it first.", 409)
+    return jsonify({"status": "success", "data": {"id": replay_id}}), 202
+
+
 @trade_setups_bp.route("/api/tests/<int:test_id>/prices", methods=["GET"])
 @check_session_validity
 @_api_limit

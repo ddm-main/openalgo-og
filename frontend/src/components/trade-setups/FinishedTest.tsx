@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
+import { Play } from 'lucide-react'
+import { type ReactNode, useState } from 'react'
 import { type PastTest, type SetupResult, TESTS_KEY, tradeSetupsApi } from '@/api/trade-setups'
 import { BAND_BUTTON } from '@/components/books-a/bookStyles'
 import { DownloadButton } from '@/components/stock-trading/DownloadButton'
@@ -20,11 +21,23 @@ import { showToast } from '@/utils/toast'
 import { PriceChecks } from './PriceChecks'
 import { RuleComparison } from './RuleComparison'
 import { Breakdown, FEW_TRADES, resultsOf, SetupComparison, TradeTable } from './TestResults'
+import { namesOf } from './TestTable'
 
 const istDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' })
 
 /** What each day made, and the trades of the day chosen. */
-function ByDay({ result }: { result: SetupResult }) {
+function ByDay({
+  result,
+  byDay,
+  playing,
+  onPlay,
+}: {
+  result: SetupResult
+  /** Whether its trades run over days, so a day is played with the ones around it. */
+  byDay: boolean
+  playing: boolean
+  onPlay: (day: string) => void
+}) {
   const { days, trades } = result
   // The last day that traded is the one most likely to be looked at first.
   const [day, setDay] = useState(
@@ -52,6 +65,19 @@ function ByDay({ result }: { result: SetupResult }) {
             ? `${own.length} ${own.length === 1 ? 'trade' : 'trades'}, ${rupees.format(chosen?.net ?? 0)} after charges.${ended}`
             : `No trade was taken on this day.${ended}`
         }
+        actions={
+          chosen ? (
+            <Button
+              variant="outline"
+              className={BAND_BUTTON}
+              disabled={playing}
+              onClick={() => onPlay(day)}
+            >
+              <Play aria-hidden />
+              {byDay ? 'Play the days around it' : 'Play this day'}
+            </Button>
+          ) : null
+        }
       >
         {own.length > 0 ? <TradeTable trades={own} label="Trades of the day" /> : null}
       </Section>
@@ -60,7 +86,16 @@ function ByDay({ result }: { result: SetupResult }) {
 }
 
 /** A finished test: its figures, a calendar of its days, and where the result came from. */
-export function FinishedTest({ test }: { test: PastTest }) {
+export function FinishedTest({
+  test,
+  onPlayed,
+  children,
+}: {
+  test: PastTest
+  onPlayed: (replayId: number) => void
+  /** What starts its band: the way back to every test. */
+  children: ReactNode
+}) {
   const queryClient = useQueryClient()
   const [shown, setShown] = useState<number | null>(null)
   const query = useQuery({
@@ -74,6 +109,14 @@ export function FinishedTest({ test }: { test: PastTest }) {
     onError: (error) =>
       showToast.error(wordsOf(error, 'The test could not be deleted. Try again.')),
   })
+  const play = useMutation({
+    mutationFn: (day: string) => tradeSetupsApi.playDay(test.id, day),
+    onSuccess: async (id) => {
+      await queryClient.invalidateQueries({ queryKey: TESTS_KEY })
+      onPlayed(id)
+    },
+    onError: (error) => showToast.error(wordsOf(error, 'The day could not be played. Try again.')),
+  })
   const result = query.data?.result
   const results = result ? resultsOf(result) : []
   // Several strategies are shown together first, because that is how they would run.
@@ -82,6 +125,8 @@ export function FinishedTest({ test }: { test: PastTest }) {
   return (
     <>
       <div className={cn('flex flex-wrap items-center gap-3 border-b py-3', RULE_LINE, INSET)}>
+        {children}
+        <h1 className="text-sm font-semibold">{namesOf(test)}</h1>
         {results.length > 1 ? (
           <Segmented
             aria-label="Strategy to look at"
@@ -90,9 +135,7 @@ export function FinishedTest({ test }: { test: PastTest }) {
             options={results.map((item, index) => ({ value: String(index), label: item.name }))}
             onValueChange={(value) => setShown(Number(value))}
           />
-        ) : (
-          <h2 className="text-sm font-semibold">{test.request.setups[0]?.name}</h2>
-        )}
+        ) : null}
         <Button
           variant="outline"
           className={cn(BAND_BUTTON, 'ml-auto')}
@@ -151,7 +194,13 @@ export function FinishedTest({ test }: { test: PastTest }) {
             </div>
             <div className={cn('border-t', RULE_LINE)}>
               <TabsContent value="days">
-                <ByDay key={at} result={setup} />
+                <ByDay
+                  key={at}
+                  result={setup}
+                  byDay={test.request.kind === 'swing'}
+                  playing={play.isPending}
+                  onPlay={play.mutate}
+                />
               </TabsContent>
               <TabsContent value="trades">
                 {setup.trades.length > 0 ? (

@@ -227,9 +227,9 @@ describe('AppChrome side rail', () => {
     expect(railLinks()).toEqual(['/dashboard', '/dashboard', '/tools'])
     await user.click(section('Stock Trading'))
     const menu = await screen.findByRole('menu', { name: 'Stock Trading' })
-    expect(within(menu).getByRole('menuitem', { name: 'Day Replay' })).toHaveAttribute(
+    expect(within(menu).getByRole('menuitem', { name: 'Strategies' })).toHaveAttribute(
       'href',
-      '/stock-trading/replay'
+      '/stock-trading/strategies'
     )
   })
 

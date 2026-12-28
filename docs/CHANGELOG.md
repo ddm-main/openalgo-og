@@ -30,6 +30,17 @@ below that point to them have no file here.
 
 ### Stock Trading and Option Trading sections
 
+- **Past Tests and Day Replay are one page, Tests.** Every finished test is in one table, newest
+  first. Opening one shows its result, a calendar and its trades, and **Play this day** plays any of
+  its days on the chart with the test's own settings and saved prices. A swing test is played from
+  20 trading days before the day chosen to about 40 after it, so a trade opened earlier than that is
+  not in it. Tests
+  that stopped or did not finish, and the days played, are behind the Show filter. Option tests have
+  the same page, and Option Day Replay stays. The old addresses open the new page.
+- A new test takes intraday or swing strategies from one list, and hidden strategies are left out.
+- The Stock Trading menu has three entries: Today, Strategies and Tests.
+- The newest 20 days played are kept apart from the newest 50 tests, so playing days never pushes a
+  test out.
 - **Stock Strategies and Run Stock Strategies are one page, Strategies.** One table lists intraday
   and swing strategies together, with how long each holds a trade (Same day; Same day, keep winners;
   For some days), whether it runs, what it made today and on all days, and one Start or Stop button.

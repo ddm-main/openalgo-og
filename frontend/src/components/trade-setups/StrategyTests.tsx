@@ -36,7 +36,7 @@ export function StrategyTests({ setup, kind }: { setup: SavedSetup; kind: SetupK
       detail="How it would have done on past days, at real prices."
       actions={
         <Button asChild variant="outline" className={BAND_BUTTON}>
-          <Link to={`${path}?new=${setup.id}&kind=${kind}`}>
+          <Link to={`${path}?new=${setup.id}`}>
             <Plus aria-hidden />
             Test it
           </Link>
@@ -44,7 +44,7 @@ export function StrategyTests({ setup, kind }: { setup: SavedSetup; kind: SetupK
       }
     >
       {own.length > 0 ? (
-        <TestTable tests={own} chosenId={null} onChoose={(id) => navigate(`${path}?test=${id}`)} />
+        <TestTable tests={own} onChoose={(id) => navigate(`${path}?test=${id}`)} />
       ) : (
         <p className={cn('text-text-2 py-3 text-sm', INSET)}>Not tested yet.</p>
       )}

@@ -479,10 +479,7 @@ describe('Strategies', () => {
     )
     expect(now).toHaveTextContent('-₹320, 1 of 4 won')
     expect(before).toHaveTextContent('₹900, 6 of 10 won')
-    expect(within(before).getByRole('link')).toHaveAttribute(
-      'href',
-      '/stock-trading/past-tests?test=8'
-    )
+    expect(within(before).getByRole('link')).toHaveAttribute('href', '/stock-trading/tests?test=8')
     expect(within(now).queryByRole('button', { name: /Use the version/ })).toBeNull()
     await userEvent.click(within(before).getByRole('button', { name: /Use the version/ }))
     // Back in the form, and in use only once it is saved.
@@ -540,7 +537,7 @@ describe('Strategies', () => {
     expect(within(table).getAllByRole('row')).toHaveLength(2)
     expect(screen.getByRole('link', { name: 'Test it' })).toHaveAttribute(
       'href',
-      '/stock-trading/past-tests?new=1&kind=stock'
+      '/stock-trading/tests?new=1'
     )
   })
 

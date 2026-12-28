@@ -4,8 +4,8 @@ import { installBlobText } from '@/test/axiosAnswer'
 import { renderWithQuery } from '@/test/queryRender'
 import { savedFiles } from '@/test/savedFiles'
 import { fireEvent, screen, userEvent, waitFor, within } from '@/test/test-utils'
-import PastTests from './PastTests'
 import { savedSetup, settings } from './setupFixture'
+import Tests from './Tests'
 
 const api = vi.hoisted(() => ({
   setups: vi.fn(),
@@ -15,6 +15,8 @@ const api = vi.hoisted(() => ({
   add: vi.fn(),
   stopTest: vi.fn(),
   removeTest: vi.fn(),
+  playDay: vi.fn(),
+  dayPrices: vi.fn(),
 }))
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }))
 
@@ -23,6 +25,10 @@ vi.mock('@/api/trade-setups', async (original) => ({
   tradeSetupsApi: api,
 }))
 vi.mock('@/utils/toast', () => ({ showToast: toast }))
+// jsdom has no canvas to draw on.
+vi.mock('@/components/day-replay/ReplayChart', () => ({
+  ReplayChart: ({ symbol }: { symbol: string }) => <p>Chart of {symbol}</p>,
+}))
 
 const setups = [savedSetup(1, 'First'), savedSetup(2, 'Second')]
 
@@ -113,9 +119,12 @@ function serve(tests: PastTest[]) {
 }
 
 beforeEach(() => {
-  window.history.replaceState(null, '', '/stock-trading/past-tests')
+  window.history.replaceState(null, '', '/stock-trading/tests')
   vi.clearAllMocks()
-  api.setups.mockResolvedValue({ setups, settings })
+  api.setups.mockImplementation(async (kind: string) => ({
+    setups: kind === 'swing' ? [savedSetup(7, 'Daily trend')] : setups,
+    settings,
+  }))
   api.test.mockResolvedValue({ ...past(), result })
   serve([])
 })
@@ -124,11 +133,11 @@ const tab = (name: string) => userEvent.click(screen.getByRole('tab', { name }))
 
 /** The page with the form of a new test open. */
 async function openForm(section: 'stock' | 'option' = 'stock') {
-  renderWithQuery(<PastTests section={section} />)
+  renderWithQuery(<Tests section={section} />)
   await userEvent.click(await screen.findByRole('button', { name: 'New test' }))
 }
 
-describe('PastTests', () => {
+describe('Tests', () => {
   it('adds the trades up by the hour they opened in', async () => {
     const hours = [
       { hour: 9, trades: 3, wins: 1, net: -200 },
@@ -136,7 +145,7 @@ describe('PastTests', () => {
     ]
     api.test.mockResolvedValue({ ...past(), result: { ...result, setups: [{ ...traded, hours }] } })
     serve([past()])
-    renderWithQuery(<PastTests />, { route: '/stock-trading/past-tests?test=5' })
+    renderWithQuery(<Tests section="stock" />, { route: '/stock-trading/tests?test=5' })
     await userEvent.click(await screen.findByRole('tab', { name: 'What made the result' }))
     const table = within(screen.getByRole('table', { name: 'By time of entry' }))
     expect(table.getByRole('row', { name: /9 am to 10 am 3 1 -200/ })).toBeVisible()
@@ -152,7 +161,7 @@ describe('PastTests', () => {
       },
     })
     serve([past()])
-    renderWithQuery(<PastTests />, { route: '/stock-trading/past-tests?test=5' })
+    renderWithQuery(<Tests section="stock" />, { route: '/stock-trading/tests?test=5' })
     await userEvent.click(await screen.findByRole('tab', { name: 'What made the result' }))
     expect(screen.getByRole('heading', { name: 'Buying and selling' })).toBeVisible()
     expect(screen.queryByRole('table', { name: 'By time of entry' })).toBeNull()
@@ -163,7 +172,7 @@ describe('PastTests', () => {
     const files = savedFiles()
     api.test.mockResolvedValue({ ...past(), result: { ...result, setups: [traded] } })
     serve([past()])
-    renderWithQuery(<PastTests />, { route: '/stock-trading/past-tests?test=5' })
+    renderWithQuery(<Tests section="stock" />, { route: '/stock-trading/tests?test=5' })
     await userEvent.click(await screen.findByRole('tab', { name: 'Every trade' }))
     await userEvent.click(screen.getByRole('button', { name: 'Download every trade for Excel' }))
     expect(files.map((file) => file.name)).toEqual(['past-test-2026-12-10-to-2026-12-24.csv'])
@@ -180,7 +189,7 @@ describe('PastTests', () => {
       result: { ...result, together: { ...both, trades: [trade] } },
     })
     serve([past()])
-    renderWithQuery(<PastTests />, { route: '/stock-trading/past-tests?test=5' })
+    renderWithQuery(<Tests section="stock" />, { route: '/stock-trading/tests?test=5' })
     expect(await screen.findByRole('radio', { name: 'All together' })).toBeChecked()
     const trades = screen.getByRole('table', { name: 'Trades of the day' })
     expect(within(trades).getByText('Second')).toBeVisible()
@@ -206,7 +215,7 @@ describe('PastTests', () => {
       },
     })
     serve([past()])
-    renderWithQuery(<PastTests />, { route: '/stock-trading/past-tests?test=5' })
+    renderWithQuery(<Tests section="stock" />, { route: '/stock-trading/tests?test=5' })
     await userEvent.click(await screen.findByRole('tab', { name: 'Price checks' }))
     const table = screen.getByRole('table', { name: 'Days left out' })
     expect(within(table).getByRole('row', { name: /TCS.*Highest price.*105.5.*110/ })).toBeVisible()
@@ -256,22 +265,22 @@ describe('PastTests', () => {
         },
       },
     })
-    renderWithQuery(<PastTests section="option" />, {
+    renderWithQuery(<Tests section="option" />, {
       route: '/option-trading/past-tests?test=9',
     })
     expect(api.setups).toHaveBeenCalledWith('option')
     const trades = await screen.findByRole('table', { name: 'Trades of the day' })
     expect(within(trades).getAllByText('NIFTY')).toHaveLength(2)
-    const list = screen.getByRole('table', { name: 'Past tests' })
-    expect(within(list).getAllByRole('button')).toHaveLength(1)
     await tab('Price checks')
     expect(screen.getByText(/22 Dec was left out/)).toBeVisible()
     expect(screen.getByText(/gap between them was not applied/)).toBeVisible()
     expect(screen.getByText(/4 of 4 option days agreed/)).toBeVisible()
+    await userEvent.click(screen.getByRole('button', { name: 'All tests' }))
+    const list = screen.getByRole('table', { name: 'Past tests' })
+    expect(within(list).getAllByRole('button')).toHaveLength(1)
     await userEvent.click(screen.getByRole('button', { name: 'New test' }))
     expect(screen.queryByRole('radio', { name: 'Stocks I choose' })).toBeNull()
     expect(screen.queryByRole('radio', { name: 'Every entry rule' })).toBeNull()
-    expect(screen.queryByRole('radio', { name: 'Swing' })).toBeNull()
     await userEvent.click(screen.getByRole('button', { name: 'Start test' }))
     await waitFor(() =>
       expect(api.startTest).toHaveBeenCalledWith({
@@ -285,7 +294,7 @@ describe('PastTests', () => {
 
   it('leaves option tests out of the stock section', async () => {
     serve([past({ request: { ...past().request, kind: 'option' } })])
-    renderWithQuery(<PastTests />, { route: '/stock-trading/past-tests?test=5' })
+    renderWithQuery(<Tests section="stock" />, { route: '/stock-trading/tests?test=5' })
     expect(await screen.findByText('No past tests yet')).toBeVisible()
     expect(api.test).not.toHaveBeenCalled()
   })
@@ -307,15 +316,10 @@ describe('PastTests', () => {
     )
   })
 
-  it('tests swing strategies over more days than intraday ones', async () => {
-    const swing = [savedSetup(7, 'Daily trend')]
-    api.setups.mockImplementation(async (kind: string) => ({
-      setups: kind === 'swing' ? swing : setups,
-      settings,
-    }))
+  it('tests strategies that hold for days apart, over more days', async () => {
     await openForm()
-    await userEvent.click(screen.getByRole('radio', { name: 'Swing' }))
-    await screen.findByRole('checkbox', { name: 'Daily trend' })
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Daily trend (for some days)' }))
+    expect(screen.getByRole('checkbox', { name: 'First' })).not.toBeChecked()
     expect(screen.getByLabelText('Trading days (up to 500)')).toHaveValue(250)
     await userEvent.click(screen.getByRole('button', { name: 'Start test' }))
     await waitFor(() =>
@@ -325,9 +329,19 @@ describe('PastTests', () => {
     )
   })
 
+  it('leaves hidden strategies out of a new test', async () => {
+    api.setups.mockImplementation(async (kind: string) => ({
+      setups: kind === 'swing' ? [] : [setups[0], { ...setups[1], hidden: true }],
+      settings,
+    }))
+    await openForm()
+    expect(screen.getAllByRole('checkbox')).toHaveLength(1)
+    expect(screen.getByRole('checkbox', { name: 'First' })).toBeChecked()
+  })
+
   it('shows how far a running test is, and stops it', async () => {
     serve([past({ status: 'running', stage: 'Downloading past prices', done: 3, total: 40 })])
-    renderWithQuery(<PastTests />, { route: '/stock-trading/past-tests?test=5' })
+    renderWithQuery(<Tests section="stock" />)
     expect(await screen.findByText(/3 of 40 stocks/)).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'New test' }))
     expect(screen.getByRole('button', { name: 'Start test' })).toBeDisabled()
@@ -338,7 +352,7 @@ describe('PastTests', () => {
 
   it('compares the strategies, with a dash for a figure there is none of', async () => {
     serve([past()])
-    renderWithQuery(<PastTests />, { route: '/stock-trading/past-tests?test=5' })
+    renderWithQuery(<Tests section="stock" />, { route: '/stock-trading/tests?test=5' })
     await userEvent.click(await screen.findByRole('tab', { name: 'Strategies compared' }))
     const table = screen.getByRole('table', { name: 'Strategies compared' })
     const row = within(table).getByRole('row', { name: /Trades won/ })
@@ -351,7 +365,7 @@ describe('PastTests', () => {
 
   it('names why trades closed, why a day ended and what was missed', async () => {
     serve([past()])
-    renderWithQuery(<PastTests />, { route: '/stock-trading/past-tests?test=5' })
+    renderWithQuery(<Tests section="stock" />, { route: '/stock-trading/tests?test=5' })
     await userEvent.click(await screen.findByRole('radio', { name: 'First' }))
     const trades = screen.getByRole('table', { name: 'Trades of the day' })
     expect(within(trades).getByText('102.00', { selector: 'td:nth-child(4) span' })).toBeVisible()
@@ -369,7 +383,7 @@ describe('PastTests', () => {
     const failed = past({ status: 'failed', problem: 'Your broker is not logged in.' })
     serve([failed])
     api.test.mockResolvedValue({ ...failed, result: null })
-    renderWithQuery(<PastTests />, { route: '/stock-trading/past-tests?test=5' })
+    renderWithQuery(<Tests section="stock" />, { route: '/stock-trading/tests?test=5' })
     expect(await screen.findByText('Your broker is not logged in.')).toBeInTheDocument()
     expect(screen.queryByRole('region', { name: 'Result' })).toBeNull()
   })
@@ -388,7 +402,7 @@ describe('PastTests', () => {
     }
     serve([past()])
     api.test.mockResolvedValue({ ...past(), result: { ...result, setups: [both] } })
-    renderWithQuery(<PastTests />, { route: '/stock-trading/past-tests?test=5' })
+    renderWithQuery(<Tests section="stock" />, { route: '/stock-trading/tests?test=5' })
     // The last day that traded is shown first.
     expect(await screen.findByRole('region', { name: '23 December 2026' })).toHaveTextContent('XYZ')
     expect(
@@ -405,7 +419,7 @@ describe('PastTests', () => {
 
   it('opens no test until one is chosen', async () => {
     serve([past()])
-    renderWithQuery(<PastTests />, { route: '/stock-trading/past-tests' })
+    renderWithQuery(<Tests section="stock" />, { route: '/stock-trading/tests' })
     expect(await screen.findByRole('table', { name: 'Past tests' })).toBeVisible()
     expect(api.test).not.toHaveBeenCalled()
   })
@@ -421,18 +435,121 @@ describe('PastTests', () => {
       by_day: [],
     }
     serve([past({ id: 6 }), past({ summary })])
-    renderWithQuery(<PastTests />, { route: '/stock-trading/past-tests?test=5' })
+    renderWithQuery(<Tests section="stock" />)
     const table = await screen.findByRole('table', { name: 'Past tests' })
     const row = within(table).getByRole('row', { name: /10 Dec to 24 Dec 2026 \(10\)/ })
     expect(row).toHaveTextContent('2 of 8 (25%)')
     expect(row).toHaveTextContent('-₹900')
-    expect(within(row).getByRole('button')).toHaveAttribute('aria-pressed', 'true')
-    expect(api.test).toHaveBeenCalledWith(5)
+    await userEvent.click(within(row).getByRole('button'))
+    expect(await screen.findByRole('tab', { name: 'By day' })).toBeVisible()
+    expect(api.test.mock.calls).toEqual([[5]])
+    await userEvent.click(screen.getByRole('button', { name: 'All tests' }))
+    expect(screen.getByRole('table', { name: 'Past tests' })).toBeVisible()
+  })
+
+  it('keeps unfinished tests and played days behind the filter', async () => {
+    const replay = { ...past().request, replay: true }
+    serve([past({ id: 8, request: replay }), past({ id: 7, status: 'failed' }), past()])
+    renderWithQuery(<Tests section="stock" />)
+    const rows = async () =>
+      within(await screen.findByRole('table', { name: 'Past tests' })).getAllByRole('button')
+    expect(await rows()).toHaveLength(1)
+    await userEvent.selectOptions(screen.getByLabelText('Show'), 'Stopped or not finished (1)')
+    expect(screen.getByText('Did not finish')).toBeVisible()
+    await userEvent.selectOptions(screen.getByLabelText('Show'), 'Days played (1)')
+    expect(await rows()).toHaveLength(1)
+    expect(screen.queryByText('Did not finish')).toBeNull()
+  })
+
+  it('plays the day looked at, and goes back to its test', async () => {
+    const replay = past({ id: 8, request: { ...past().request, replay: true } })
+    serve([past()])
+    api.playDay.mockImplementation(async () => {
+      serve([replay, past()])
+      return 8
+    })
+    renderWithQuery(<Tests section="stock" />, { route: '/stock-trading/tests?test=5' })
+    await userEvent.click(await screen.findByRole('radio', { name: 'First' }))
+    api.test.mockResolvedValue({
+      ...replay,
+      result: {
+        ...result,
+        account: { money: 100_000, most_open: 5, loss: 1500 },
+        setups: [{ ...traded, replay: [{ date: '2026-12-22', events: [] }] }],
+      },
+    })
+    await userEvent.click(screen.getByRole('button', { name: 'Play this day' }))
+    expect(await screen.findByRole('button', { name: 'Play' })).toBeVisible()
+    expect(api.playDay.mock.calls).toEqual([[5, '2026-12-22']])
+    await userEvent.click(screen.getByRole('button', { name: 'Back to the test' }))
+    expect(await screen.findByRole('button', { name: 'Play this day' })).toBeVisible()
+  })
+
+  it('says why a day could not be played', async () => {
+    serve([past()])
+    api.playDay.mockRejectedValue(new Error('A test is already running.'))
+    renderWithQuery(<Tests section="stock" />, { route: '/stock-trading/tests?test=5' })
+    await userEvent.click(await screen.findByRole('button', { name: 'Play this day' }))
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('A test is already running.'))
+    expect(screen.getByRole('tab', { name: 'By day' })).toBeVisible()
+  })
+
+  it('plays a swing test day by day', async () => {
+    const request = { ...past().request, replay: true, kind: 'swing' as const }
+    const replay = past({ id: 8, request })
+    serve([replay])
+    const first = traded.trades[0].entry_time
+    const next = first + 86_400
+    const told = { symbol: 'ABC', side: 'buy' as const, quantity: 10 }
+    api.dayPrices.mockResolvedValue({
+      time: [first],
+      open: [100],
+      high: [100],
+      low: [100],
+      close: [100],
+      volume: [1],
+    })
+    api.test.mockResolvedValue({
+      ...replay,
+      result: {
+        ...result,
+        account: { money: 100_000, most_open: 5, loss: 1500 },
+        setups: [
+          {
+            ...traded,
+            trades: [
+              { ...traded.trades[0], exits: [{ ...traded.trades[0].exits[0], time: next }] },
+            ],
+            replay: [
+              {
+                date: '2026-12-22',
+                events: [{ ...told, time: first, kind: 'opened', price: 100, why: 'it rose' }],
+              },
+              {
+                date: '2026-12-23',
+                events: [
+                  { ...told, time: next, kind: 'closed', price: 102, reason: 'target', net: 1234 },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    })
+    renderWithQuery(<Tests section="stock" />, { route: '/stock-trading/tests?test=8' })
+    await userEvent.click(await screen.findByRole('button', { name: 'Next day' }))
+    const decisions = screen.getByRole('table', { name: 'Decisions' })
+    expect(within(decisions).getByRole('row', { name: /22 Dec ABC Buy 10/ })).toBeVisible()
+    expect(screen.getByRole('table', { name: 'Open trades' })).toBeVisible()
+    expect(api.dayPrices).toHaveBeenCalledWith(8, '2026-12-23', 'ABC')
+    await userEvent.click(screen.getByRole('button', { name: 'Next day' }))
+    expect(within(decisions).getByRole('row', { name: /23 Dec ABC Closed 10/ })).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Next day' })).toBeDisabled()
   })
 
   it('opens the form with the strategy a link names, and tests up to a chosen day', async () => {
     api.startTest.mockResolvedValue(7)
-    renderWithQuery(<PastTests />, { route: '/stock-trading/past-tests?new=2&kind=stock' })
+    renderWithQuery(<Tests section="stock" />, { route: '/stock-trading/tests?new=2' })
     expect(await screen.findByRole('checkbox', { name: 'Second' })).toBeChecked()
     expect(screen.getByRole('checkbox', { name: 'First' })).not.toBeChecked()
     fireEvent.change(screen.getByLabelText(/Trading days/), { target: { value: '1' } })
@@ -446,17 +563,6 @@ describe('PastTests', () => {
         worse_pct: 0.05,
         last_day: '2026-12-23',
       })
-    )
-  })
-
-  it('sends a strategy for today to the page that runs it', async () => {
-    renderWithQuery(<PastTests />, { route: '/stock-trading/past-tests?new=2&kind=stock' })
-    await userEvent.click(await screen.findByRole('radio', { name: 'Today, live prices' }))
-    expect(screen.queryByLabelText(/Trading days/)).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Start test' })).toBeNull()
-    expect(screen.getByRole('link', { name: 'Choose Sandbox or Live' })).toHaveAttribute(
-      'href',
-      '/stock-trading/strategies?start=2'
     )
   })
 
@@ -512,7 +618,7 @@ describe('PastTests', () => {
         },
       },
     })
-    renderWithQuery(<PastTests />, { route: '/stock-trading/past-tests?test=5' })
+    renderWithQuery(<Tests section="stock" />, { route: '/stock-trading/tests?test=5' })
     const table = await screen.findByRole('table', { name: 'Every entry rule' })
     expect(within(table).getByRole('row', { name: /VWAP/ })).toHaveTextContent(
       'Worth trying in Sandbox'

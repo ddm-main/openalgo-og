@@ -105,8 +105,7 @@ export const profileMenuItems: NavItem[] = [
 export const sectionItems: NavItem[] = [
   { href: '/stock-trading', label: 'Today', icon: CalendarDays },
   { href: '/stock-trading/strategies', label: 'Strategies', icon: SlidersHorizontal },
-  { href: '/stock-trading/past-tests', label: 'Past Tests', icon: History },
-  { href: '/stock-trading/replay', label: 'Day Replay', icon: Rewind },
+  { href: '/stock-trading/tests', label: 'Tests', icon: History },
   { href: '/option-trading', label: 'Option Days', icon: CalendarDays },
   { href: '/option-trading/setups', label: 'Option Strategies', icon: SlidersHorizontal },
   { href: '/option-trading/past-tests', label: 'Option Past Tests', icon: History },
@@ -169,8 +168,7 @@ export const navGroups: NavGroup[] = [
     items: [
       entry('/stock-trading'),
       entry('/stock-trading/strategies'),
-      entry('/stock-trading/past-tests'),
-      entry('/stock-trading/replay'),
+      entry('/stock-trading/tests'),
     ],
   },
   {

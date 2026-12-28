@@ -33,7 +33,14 @@ const setups = [savedSetup(1, 'First'), savedSetup(2, 'Second')]
 
 const replay = (changes: Partial<PastTest> = {}): PastTest => ({
   id: 8,
-  request: { setups: [setups[0]], days: 1, symbols: [], worse_pct: 0.05, replay: true },
+  request: {
+    setups: [setups[0]],
+    days: 1,
+    symbols: [],
+    worse_pct: 0.05,
+    replay: true,
+    kind: 'option',
+  },
   status: 'done',
   stage: '',
   done: 0,
@@ -164,15 +171,14 @@ beforeEach(() => {
 
 const press = (name: string) => userEvent.click(screen.getByRole('button', { name }))
 
-/** The page with the form of a new replay open. */
 /** The page with its one replay chosen. */
 async function openReplay() {
   renderWithQuery(<DayReplay />)
   await userEvent.selectOptions(await screen.findByLabelText('Replay to look at'), '8')
 }
 
-async function openForm(section: 'stock' | 'option' = 'stock') {
-  renderWithQuery(<DayReplay section={section} />)
+async function openForm() {
+  renderWithQuery(<DayReplay />)
   await userEvent.click(await screen.findByRole('button', { name: 'New replay' }))
 }
 
@@ -239,59 +245,9 @@ describe('DayReplay', () => {
         setup_ids: [1, 2],
         days: 1,
         symbols: [],
-        worse_pct: 0.05,
+        worse_pct: 0.5,
         replay: true,
         last_day: DAY,
-      })
-    )
-  })
-
-  it('plays a swing replay day by day', async () => {
-    const swing = { ...replay().request, days: 2, kind: 'swing' as const }
-    serve([replay({ request: swing })])
-    const next = opensAt('2026-12-28')
-    const told = setup.replay?.[0].events ?? []
-    const days = [
-      { date: DAY, events: told.slice(0, 2) },
-      { date: '2026-12-28', events: [{ ...told[3], time: next + 600 }] },
-    ]
-    const trades = [
-      { ...setup.trades[0], exits: [{ ...setup.trades[0].exits[0], time: next + 600 }] },
-    ]
-    api.test.mockResolvedValue({
-      ...replay({ request: swing }),
-      result: { ...result, setups: [{ ...setup, replay: days, trades }] },
-    })
-    await openReplay()
-    await userEvent.click(await screen.findByRole('button', { name: 'Next day' }))
-    const decisions = screen.getByRole('table', { name: 'Decisions' })
-    expect(within(decisions).getByRole('row', { name: /24 Dec SBIN Buy 100/ })).toBeVisible()
-    expect(screen.getByRole('table', { name: 'Open trades' })).toBeVisible()
-    expect(api.dayPrices).toHaveBeenCalledWith(8, '2026-12-28', 'SBIN')
-    await press('Next day')
-    expect(within(decisions).getByRole('row', { name: /28 Dec SBIN Closed 100/ })).toBeVisible()
-    expect(screen.getByRole('button', { name: 'Next day' })).toBeDisabled()
-  })
-
-  it('asks for a number of days for swing strategies', async () => {
-    serve([])
-    api.startTest.mockResolvedValue(9)
-    api.setups.mockImplementation(async (kind: string) => ({
-      setups: kind === 'swing' ? [savedSetup(7, 'Daily trend')] : setups,
-      settings,
-    }))
-    await openForm()
-    await userEvent.click(screen.getByRole('radio', { name: 'Swing' }))
-    expect(await screen.findByLabelText('Trading days (up to 60)')).toHaveValue(20)
-    await press('Start replay')
-    await waitFor(() =>
-      expect(api.startTest).toHaveBeenCalledWith({
-        setup_ids: [7],
-        days: 20,
-        symbols: [],
-        worse_pct: 0.05,
-        replay: true,
-        last_day: null,
       })
     )
   })
@@ -302,13 +258,12 @@ describe('DayReplay', () => {
     expect(await screen.findByText('No replays yet')).toBeVisible()
   })
 
-  it('replays options in the option section, and stocks stay out of it', async () => {
-    serve([replay()])
-    await openForm('option')
+  it('leaves the replays of stocks to their tests', async () => {
+    serve([replay({ request: { ...replay().request, kind: 'stock' } })])
+    await openForm()
     expect(screen.getByText('No replays yet')).toBeInTheDocument()
-    expect(api.setups).toHaveBeenCalledWith('option')
-    expect(screen.queryByRole('radio', { name: 'Swing' })).toBeNull()
-    await userEvent.click(screen.getByRole('button', { name: 'Start replay' }))
+    expect(api.setups.mock.calls).toEqual([['option']])
+    await press('Start replay')
     await waitFor(() =>
       expect(api.startTest).toHaveBeenCalledWith(
         expect.objectContaining({ replay: true, days: 1, symbols: [], last_day: null })

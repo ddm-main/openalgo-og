@@ -1089,6 +1089,74 @@ def test_a_test_is_started_listed_and_stopped(client, monkeypatch):
     assert client.get(f"{BASE}/tests/{test_id}").status_code == 404
 
 
+def test_a_day_of_a_test_is_played_with_the_tests_own_settings(broker, client, monkeypatch):
+    before = prev_trading_day(LAST)
+    broker.rows["AAA"] = day_rows(before, UP_DAY) + day_rows(LAST, [100] * 75)
+    test = run(ask(days=2))
+
+    def start(user, request):
+        test_id = begin(request)
+        past_test.run(test_id, user, request)
+        return test_id
+
+    monkeypatch.setattr(past_test, "start", start)
+    url = f"{BASE}/tests/{test['id']}/play"
+    first = client.post(url, json={"day": before.isoformat()})
+    assert first.status_code == 202
+    played = stored_test(first.get_json()["data"]["id"])
+    assert played["request"]["setups"] == test["request"]["setups"]
+    (told,) = played["result"]["setups"][0]["replay"]
+    assert told["date"] == before.isoformat()
+    days = {row["date"]: row["net"] for row in test["result"]["setups"][0]["days"]}
+    assert played["result"]["setups"][0]["all"]["net"] == days[before.isoformat()] != 0
+    # The same day again is not worked out twice; another day is.
+    again = client.post(url, json={"day": before.isoformat()})
+    assert (again.status_code, again.get_json()["data"]["id"]) == (200, played["id"])
+    assert client.post(url, json={"day": LAST.isoformat()}).status_code == 202
+
+
+@pytest.mark.parametrize("body", [{}, {"day": 5}, {"day": "soon"}, {"day": "2026-12-25"}])
+def test_a_day_that_is_not_in_the_test_is_not_played(broker, client, body):
+    broker.rows["AAA"] = day_rows(LAST, UP_DAY)
+    test = run(ask(days=1))
+    assert client.post(f"{BASE}/tests/{test['id']}/play", json=body).status_code == 400
+    assert client.post(f"{BASE}/tests/999/play", json={"day": "2026-12-24"}).status_code == 404
+    assert len(trade_setups_db.list_tests("me")) == 1
+
+
+def test_only_a_finished_test_has_days_to_play(client):
+    test_id = begin(ask())
+    played = client.post(f"{BASE}/tests/{test_id}/play", json={"day": LAST.isoformat()})
+    assert played.status_code == 400
+    assert "no days to play" in played.get_json()["message"]
+
+
+def test_a_swing_test_is_played_from_before_the_day_to_after_it():
+    days = [day.isoformat() for day in wanted.trading_days(70, NOW)]
+    config = starting_setups("swing")
+    raw = {"days": 70, "symbols": [], "worse_pct": 0}
+    test = wanted.parse_request(raw, {"A": next(iter(config.values()))}, "swing", NOW).to_dict()
+    # The days asked for, and the last of them: day 2 from the start, day 25 from 20 before it.
+    for at, length, last in ((2, 60, 59), (25, 60, 64), (69, 21, 69)):
+        played = wanted.replay_of(test, days, days[at])
+        assert (played.days, str(played.last_day)) == (length, days[last])
+    del test["kind"]
+    with pytest.raises(SetupError, match="older version"):
+        wanted.replay_of(test, days, days[2])
+
+
+def test_playing_days_never_pushes_a_test_out(monkeypatch):
+    monkeypatch.setattr(trade_setups_db, "KEEP_TESTS", 2)
+    monkeypatch.setattr(trade_setups_db, "KEEP_REPLAYS", 1)
+    made = []
+    for replay in (False, False, False, True, True):
+        test_id = trade_setups_db.begin_test("me", {"replay": replay}, STAMP)
+        trade_setups_db.finish_test(test_id, "done", STAMP, {})
+        made.append(test_id)
+    trade_setups_db.drop_old_tests("me")
+    assert [test["id"] for test in trade_setups_db.list_tests("me")] == [made[4], made[2], made[1]]
+
+
 def test_a_test_saved_without_the_hours_still_shows_them(client):
     test_id = trade_setups_db.begin_test("me", {"days": 1}, STAMP)
     summary = results.summarise([closed(10, 560), closed(-5, 600)], [20_000], {}, {})

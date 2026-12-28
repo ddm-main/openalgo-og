@@ -34,8 +34,10 @@ logger = get_logger(__name__)
 engine = create_db_engine()
 db_session = scoped_session(sessionmaker(autocommit=False, autoflush=False, bind=engine))
 
-#: Finished tests kept for each trader, and stocks whose candles are kept.
+#: Finished tests kept for each trader, and replays, counted apart so that playing days never
+#: pushes a test out. Then stocks whose candles are kept.
 KEEP_TESTS = 50
+KEEP_REPLAYS = 20
 KEEP_CANDLES = 2500
 #: Versions kept of each setup, the newest ones.
 KEEP_VERSIONS = 50
@@ -360,7 +362,7 @@ def _test(row: TradeTest) -> dict[str, Any]:
 def list_tests(user_id: str) -> list[dict[str, Any]]:
     """The trader's tests, newest first, without their results."""
     rows = db_session.query(TradeTest).filter_by(user_id=user_id).order_by(TradeTest.id.desc())
-    return [_test(row) for row in rows.limit(KEEP_TESTS)]
+    return [_test(row) for row in rows.limit(KEEP_TESTS + KEEP_REPLAYS)]
 
 
 def get_test(user_id: str, test_id: int) -> dict[str, Any] | None:
@@ -392,9 +394,16 @@ def delete_test(user_id: str, test_id: int) -> bool:
 
 
 def drop_old_tests(user_id: str) -> None:
-    """Keep the newest ``KEEP_TESTS``."""
-    ids = db_session.query(TradeTest.id).filter_by(user_id=user_id).order_by(TradeTest.id.desc())
-    old = [test_id for (test_id,) in ids.offset(KEEP_TESTS)]
+    """Keep the newest ``KEEP_TESTS``, and the newest ``KEEP_REPLAYS`` replays."""
+    rows = (
+        db_session.query(TradeTest.id, TradeTest.request)
+        .filter_by(user_id=user_id)
+        .order_by(TradeTest.id.desc())
+        .all()
+    )
+    replays = [test_id for test_id, request in rows if request.get("replay")]
+    tests = [test_id for test_id, request in rows if not request.get("replay")]
+    old = tests[KEEP_TESTS:] + replays[KEEP_REPLAYS:]
     if old:
         db_session.query(TradeTest).filter(TradeTest.id.in_(old)).delete()
         _commit()
