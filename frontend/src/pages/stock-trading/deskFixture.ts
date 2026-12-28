@@ -58,6 +58,7 @@ export const base: Desk = {
   runs: [],
   open: [],
   closed: [],
+  ordered: [],
   events: [],
   settings: {
     total_on: true,

@@ -155,6 +155,7 @@ jobs:
             test/test_stock_extra_data.py \
             test/test_stock_price_bands.py \
             test/trade_desk/test_buying_more.py \
+            test/trade_desk/test_by_hand.py \
             test/trade_desk/test_day_message.py \
             test/trade_desk/test_kept_for_swing.py \
             test/trade_desk/test_crossings.py \

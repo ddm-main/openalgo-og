@@ -275,6 +275,13 @@ def _crosses(
     return tuple(found)
 
 
+def levels_of(prepared: simulate.Prepared) -> Levels:
+    """What a stop loss placed after the newest candle may need."""
+    return Levels(
+        _known(prepared.atr[-1]), _known(prepared.range_high[-1]), _known(prepared.range_low[-1])
+    )
+
+
 def _some(symbols: list[str]) -> str:
     """The first few names, and how many more there are."""
     rest = len(symbols) - _MOST_NAMED
@@ -431,11 +438,7 @@ class _Pass:
             price=float(candles.close[-1]),
             at=at,
             until=at + timedelta(minutes=wait),
-            levels=Levels(
-                _known(prepared.atr[-1]),
-                _known(prepared.range_high[-1]),
-                _known(prepared.range_low[-1]),
-            ),
+            levels=levels_of(prepared),
             against_buy=bool(prepared.against_buy[-1]),
             against_sell=bool(prepared.against_sell[-1]),
             line=_known(prepared.line[-1]),

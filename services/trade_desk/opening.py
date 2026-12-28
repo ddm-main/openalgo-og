@@ -37,6 +37,8 @@ class Want:
     strength: float = 0.0
     #: What it was refused for while it waits to be tried again.
     waited_for: str = ""
+    #: The stop loss, target and quantity the trader chose for a trade placed by hand, else None.
+    by_hand: Mapping[str, Any] | None = None
 
 
 class Skip(Exception):
@@ -90,10 +92,27 @@ class _Buying:
     lot: int = 1
 
 
+@dataclass(frozen=True, slots=True)
+class Ready:
+    """A trade that passed every check, and the order that opens it, still without its quantity."""
+
+    setup: Mapping[str, Any]
+    buying: _Buying
+    order: Order
+    trade: Trade
+
+
+def sentence(skip: Skip) -> str:
+    """A refusal on its own, not after what was refused."""
+    words = str(skip)
+    return words[:1].upper() + words[1:]
+
+
 def _allowed_now(ctx: Context, want: Want, setup: Mapping[str, Any]) -> None:
     run = ctx.runs[want.run_id]
     if ctx.at > want.until:
-        raise Skip(want.waited_for or "the signal is too old.")
+        late = "it waited too long." if want.by_hand is not None else "the signal is too old."
+        raise Skip(want.waited_for or late)
     if run["kind"] != "swing" and not simulate.may_enter_at(setup["times"], ctx.minute):
         raise Skip("it is outside your times for new trades.")
     if any(
@@ -276,17 +295,33 @@ def _product(kind: str) -> str:
     return "CNC" if kind == "swing" else "MIS"
 
 
-def _open(ctx: Context, want: Want) -> None:
+def ready(ctx: Context, want: Want) -> Ready:
+    """The trade a signal, or the trader, asks for, once every check allows it. Sends nothing.
+
+    Raises:
+        Skip: When a check refuses it.
+    """
     run, setup = ctx.runs[want.run_id], ctx.setups[want.run_id]
     _allowed_now(ctx, want, setup)
     own = store.get_overrides(ctx.user_id, ctx.at.date()).get(want.instrument[0])
     setup = with_override(setup, own if run["kind"] != "option" else None)
+    setup = with_override(setup, want.by_hand)
     buying = _choose(ctx, want, setup)
     spread_allows(setup["entry"], buying.price)
     _not_against_another(ctx, want, buying)
     _not_held_already(ctx, want)
     blank, price = _entry_order(ctx, want, setup["entry"], buying)
     trade = _plan(ctx, want, setup, buying, price)
+    chosen = (want.by_hand or {}).get("quantity")
+    if chosen is not None and trade.quantity != chosen:
+        # The trader confirmed a number, so another one is never sent in its place.
+        raise Skip(f"your money and limits allow {trade.quantity} shares now, not {chosen}.")
+    return Ready(setup, buying, blank, trade)
+
+
+def _open(ctx: Context, want: Want) -> None:
+    run, found = ctx.runs[want.run_id], ready(ctx, want)
+    setup, buying, trade = found.setup, found.buying, found.trade
     state = book.state_to_dict(trade_opened(ctx.day(want.run_id), want.instrument[0]))
     values = {
         "run_id": run["id"],
@@ -307,8 +342,17 @@ def _open(ctx: Context, want: Want) -> None:
         "state": {**book.trade_to_dict(trade, want.levels), "why": want.why},
         "created_at": ctx.at,
     }
-    order = replace(blank, quantity=trade.quantity)
+    order = replace(found.order, quantity=trade.quantity)
     place(ctx, values, state, order)
+
+
+def _refused_by_hand(ctx: Context, want: Want, why: str) -> None:
+    """Say on the page, as a problem, that an order the trader confirmed was not placed."""
+    side = "buy" if want.side is Side.BUY else "sell"
+    words = f"Your {side} order for {want.instrument[0]} was not placed: {why}"
+    store.add_event(
+        ctx.user_id, want.run_id if want.run_id in ctx.runs else None, "problem", words, ctx.at
+    )
 
 
 def take(ctx: Context, want: Want) -> Want | None:
@@ -319,10 +363,15 @@ def take(ctx: Context, want: Want) -> Want | None:
     """
     run = ctx.runs.get(want.run_id)
     if run is None or run["status"] != "on" or want.run_id not in ctx.setups:
+        if want.by_hand is not None:
+            _refused_by_hand(ctx, want, "that strategy is no longer running.")
         return None
     try:
         _open(ctx, want)
     except Skip as skip:
+        if want.by_hand is not None:
+            _refused_by_hand(ctx, want, str(skip))
+            return None
         makes_room = isinstance(skip, NoRoom) and any(
             row["state"].get("closing") for row in ctx.of_section(want.run_id)
         )

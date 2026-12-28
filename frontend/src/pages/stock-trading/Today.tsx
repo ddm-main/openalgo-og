@@ -28,6 +28,7 @@ import { useStockJobs } from '@/components/stock-trading/useStockJobs'
 import { DeskEvents } from '@/components/trade-desk/DeskEvents'
 import { ClosedTrades, OpenTrades } from '@/components/trade-desk/DeskTrades'
 import { MorningReview } from '@/components/trade-desk/MorningReview'
+import { PlaceOrder } from '@/components/trade-desk/PlaceOrder'
 import { DAY_ENDS } from '@/components/trade-desk/words'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/page-loader'
@@ -156,6 +157,11 @@ function Now({ state, day, desk }: { state: StockTradingState; day: StockDay; de
           isToday
           scanTime={state.configs.stock.scan_time}
           trades={[...desk.open, ...desk.closed].map(counted)}
+          orderOf={
+            state.trading_day && !desk.over
+              ? (stock) => <PlaceOrder stock={stock} desk={desk} />
+              : undefined
+          }
           nowOf={(stock) => {
             const { words, why } = nowOf(stock, desk)
             return (
@@ -223,7 +229,8 @@ function Day({ state, date }: { state: StockTradingState; date: string }) {
   const desk = useQuery({
     queryKey: deskKey(STOCK_KINDS),
     queryFn: () => tradeDeskApi.desk(STOCK_KINDS),
-    refetchInterval: ({ state: { data } }) => (data?.open.length ? BUSY_MS : IDLE_MS),
+    refetchInterval: ({ state: { data } }) =>
+      data?.open.length || data?.ordered.length ? BUSY_MS : IDLE_MS,
   })
   const error = day.error ?? desk.error
   if (!day.data || !desk.data) {

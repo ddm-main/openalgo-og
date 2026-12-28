@@ -62,6 +62,7 @@ export function DayStocks({
   scanTime = '',
   trades,
   nowOf,
+  orderOf,
 }: {
   list: DayList
   isToday: boolean
@@ -70,6 +71,8 @@ export function DayStocks({
   trades: Counted[]
   /** What is happening with a stock now. Today only. */
   nowOf?: (stock: DayStock) => ReactNode
+  /** The button that trades a listed stock by hand. While the market is open. */
+  orderOf?: (stock: DayStock) => ReactNode
 }) {
   const queryClient = useQueryClient()
   const [hold, setHold] = useState('all')
@@ -140,6 +143,14 @@ export function DayStocks({
           </span>
         )
       },
+    })
+  }
+  if (orderOf) {
+    columns.push({
+      title: 'Trade by hand',
+      hidden: true,
+      early: true,
+      of: (stock) => (stock.removed ? null : orderOf(stock)),
     })
   }
   if (isToday) {

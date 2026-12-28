@@ -14,6 +14,7 @@ from services.stock_filter.clock import now_ist
 from services.trade_desk import (
     adding,
     book,
+    by_hand,
     carrying,
     closing,
     crossings,
@@ -292,13 +293,15 @@ def _pass(ctx: Context) -> None:
     readings = [reading for _ in range(len(signals.found)) for reading in signals.found.popleft()]
     mine = [reading for reading in readings if reading.run_id in ctx.runs]
     to_keep = carrying.closed_to_keep(ctx)
+    placed = by_hand.take(ctx.user_id)
     read_prices(
         ctx,
         [
             Want(each.run_id, each.instrument, each.side, each.price, each.until, each.levels)
             for each in mine
             if each.side is not None
-        ],
+        ]
+        + placed,
         to_keep,
     )
     wants = [want for each in mine if (want := hear(ctx, each)) is not None]
@@ -317,10 +320,12 @@ def _pass(ctx: Context) -> None:
         adding.take(ctx, row)
     wants += _flipped(ctx)
     wants += crossings.crossed({key: price.last for key, price in ctx.prices.items()}, ctx.at)
-    for want in _still_waiting(mine) + wants:
+    # What the trader placed goes before what a signal asks for.
+    for want in placed + _still_waiting(mine) + wants:
         again = opening.take(ctx, want)
         if again is not None:
             _waiting[want.run_id, want.instrument] = again
+    by_hand.done(ctx.user_id)
 
 
 def _end_stopped(ctx: Context) -> None:

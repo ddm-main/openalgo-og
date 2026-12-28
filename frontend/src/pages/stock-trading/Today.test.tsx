@@ -27,6 +27,8 @@ const desk = vi.hoisted(() => ({
   desk: vi.fn(),
   review: vi.fn(),
   saveStock: vi.fn(),
+  planOrder: vi.fn(),
+  placeOrder: vi.fn(),
 }))
 const setups = vi.hoisted(() => ({
   setups: vi.fn(),
@@ -689,6 +691,124 @@ describe('Today', () => {
     const table = within(await screen.findByRole('table', { name: 'Stocks' }))
     expect(table.getAllByText('No signal today')).toHaveLength(1)
     expect(table.queryByText('Waiting for a signal')).toBeNull()
+  })
+
+  describe('trading a stock by hand', () => {
+    const plan = {
+      refused: null,
+      price: 94,
+      quantity: 53,
+      amount: 4982,
+      stop: 94.94,
+      stop_pct: 1,
+      target: 92.12,
+      target_pct: 2,
+      risk: 49.82,
+    }
+    const live = { ...run, id: 6, setup_id: 2, name: 'Second', mode: 'live' as const }
+
+    async function openOrder(runs = [live, run]) {
+      api.day.mockResolvedValue({ date: '2026-12-24', list, making: null })
+      desk.desk.mockResolvedValue({ ...base, runs })
+      renderWithQuery(<Today />)
+      await userEvent.click(await screen.findByRole('button', { name: 'Trade ABC' }))
+      return within(await screen.findByRole('dialog', { name: 'Trade ABC' }))
+    }
+
+    it('sends the numbers that were confirmed, to Sandbox first', async () => {
+      desk.planOrder.mockResolvedValue(plan)
+      desk.placeOrder.mockResolvedValue(undefined)
+      const panel = await openOrder()
+      await waitFor(() =>
+        expect(panel.getByLabelText('Shares')).toHaveAttribute('placeholder', '53')
+      )
+      // The list has it for a sell, and practice money is offered before real money.
+      expect(desk.planOrder).toHaveBeenLastCalledWith({
+        run_id: run.id,
+        symbol: 'ABC',
+        side: 'sell',
+        stop_pct: null,
+        target_pct: null,
+        quantity: null,
+      })
+      await userEvent.click(panel.getByRole('button', { name: 'Sell in Sandbox' }))
+      expect(desk.placeOrder).not.toHaveBeenCalled()
+      const question = await screen.findByRole('dialog', { name: 'Sell 53 ABC in Sandbox?' })
+      await userEvent.click(within(question).getByRole('button', { name: 'Sell in Sandbox' }))
+      await waitFor(() =>
+        expect(desk.placeOrder).toHaveBeenCalledExactlyOnceWith({
+          run_id: run.id,
+          symbol: 'ABC',
+          side: 'sell',
+          stop_pct: 1,
+          target_pct: 2,
+          quantity: 53,
+        })
+      )
+    })
+
+    it('says that Live is real money', async () => {
+      desk.planOrder.mockResolvedValue(plan)
+      const panel = await openOrder()
+      await userEvent.selectOptions(panel.getByLabelText('Managed by'), 'Second, Live')
+      await waitFor(() => expect(panel.getByRole('button', { name: 'Sell in Live' })).toBeEnabled())
+      await userEvent.click(panel.getByRole('button', { name: 'Sell in Live' }))
+      expect(
+        await screen.findByRole('dialog', { name: 'Sell 53 ABC with real money?' })
+      ).toHaveTextContent('A real order goes to your broker.')
+    })
+
+    it('says why it would be refused, and sends nothing', async () => {
+      desk.planOrder.mockResolvedValue({ refused: 'It is outside your times for new trades.' })
+      const panel = await openOrder()
+      expect(await panel.findByText('It is outside your times for new trades.')).toBeVisible()
+      expect(panel.getByRole('button', { name: 'Sell in Sandbox' })).toBeDisabled()
+    })
+
+    it('asks nothing of the server for a number it cannot read', async () => {
+      desk.planOrder.mockResolvedValue(plan)
+      const panel = await openOrder()
+      await waitFor(() =>
+        expect(panel.getByRole('button', { name: 'Sell in Sandbox' })).toBeEnabled()
+      )
+      const asked = desk.planOrder.mock.calls.length
+      fireEvent.change(panel.getByLabelText('Shares'), { target: { value: '-5' } })
+      expect(panel.getByText('Enter numbers above zero, or leave a field empty.')).toBeVisible()
+      expect(panel.getByRole('button', { name: 'Sell in Sandbox' })).toBeDisabled()
+      expect(desk.planOrder).toHaveBeenCalledTimes(asked)
+    })
+
+    it('waits for the plan of what is typed before it can be sent', async () => {
+      desk.planOrder.mockResolvedValue(plan)
+      const panel = await openOrder()
+      await waitFor(() =>
+        expect(panel.getByRole('button', { name: 'Sell in Sandbox' })).toBeEnabled()
+      )
+      desk.planOrder.mockReturnValue(new Promise(() => {}))
+      fireEvent.change(panel.getByLabelText('Shares'), { target: { value: '10' } })
+      expect(panel.getByRole('button', { name: 'Sell in Sandbox' })).toBeDisabled()
+    })
+
+    it('needs a strategy that is running', async () => {
+      const panel = await openOrder([{ ...run, kind: 'swing' }])
+      expect(panel.getByText(/Start a strategy for this stock first/)).toBeVisible()
+      expect(desk.planOrder).not.toHaveBeenCalled()
+    })
+
+    it('is not offered once the market has closed', async () => {
+      api.day.mockResolvedValue({ date: '2026-12-24', list, making: null })
+      desk.desk.mockResolvedValue({ ...base, over: true, runs: [run] })
+      renderWithQuery(<Today />)
+      expect(await screen.findByRole('button', { name: 'Remove ABC' })).toBeVisible()
+      expect(screen.queryByRole('button', { name: 'Trade ABC' })).toBeNull()
+    })
+
+    it('says that the order is on its way', async () => {
+      api.day.mockResolvedValue({ date: '2026-12-24', list, making: null })
+      desk.desk.mockResolvedValue({ ...base, runs: [run], ordered: ['ABC'] })
+      renderWithQuery(<Today />)
+      expect(await screen.findByText('Your order is being placed')).toBeVisible()
+    })
   })
 
   it("saves and removes one stock's own values", async () => {

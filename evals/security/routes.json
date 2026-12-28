@@ -863,6 +863,8 @@
     "trade_desk_bp.answer_trade /trade-desk/api/trades/<int:trade_id>/answer": {"methods": ["POST"], "auth": "session", "csrf": "protected", "limits": {"POST": ["240 per 1 minute"]}},
     "trade_desk_bp.change_levels /trade-desk/api/trades/<int:trade_id>/levels": {"methods": ["POST"], "auth": "session", "csrf": "protected", "limits": {"POST": ["240 per 1 minute"]}},
     "trade_desk_bp.close_trade /trade-desk/api/trades/<int:trade_id>/close": {"methods": ["POST"], "auth": "session", "csrf": "protected", "limits": {"POST": ["240 per 1 minute"]}},
+    "trade_desk_bp.place_order /trade-desk/api/orders": {"methods": ["POST"], "auth": "session", "csrf": "protected", "limits": {"POST": ["240 per 1 minute"]}},
+    "trade_desk_bp.plan_order /trade-desk/api/orders/plan": {"methods": ["POST"], "auth": "session", "csrf": "protected", "limits": {"POST": ["240 per 1 minute"]}},
     "trade_desk_bp.ready_check /trade-desk/api/checks": {"methods": ["POST"], "auth": "session", "csrf": "protected", "limits": {"POST": ["240 per 1 minute"]}},
     "trade_desk_bp.save_override /trade-desk/api/overrides": {"methods": ["PUT"], "auth": "session", "csrf": "protected", "limits": {"PUT": ["240 per 1 minute"]}},
     "trade_desk_bp.save_settings /trade-desk/api/settings": {"methods": ["PUT"], "auth": "session", "csrf": "protected", "limits": {"PUT": ["240 per 1 minute"]}},

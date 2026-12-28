@@ -30,6 +30,12 @@ below that point to them have no file here.
 
 ### Stock Trading and Option Trading sections
 
+- **A listed stock can be traded by hand.** While the market is open, every stock on Today has a
+  **Trade** button. Choose Buy or Sell and which running strategy looks after the trade; OpenAlgo
+  suggests the shares, stop loss and target from that strategy, and each can be changed. Nothing is
+  sent until you confirm, and what you confirm is what is sent: if your money or limits no longer
+  allow it, the order is refused with the reason, never made smaller. The strategy's times, limits
+  and closing rules hold for it, it counts in that strategy's results, and Sandbox is offered first.
 - **A strategy's results open at once.** After 4 pm the day's prices are saved once, and at 4:05 pm
   OpenAlgo gets the running strategies' day ready. Before, every look asked the broker for each
   stock of the day again, about 20 seconds. If the broker is logged out it tries again every quarter

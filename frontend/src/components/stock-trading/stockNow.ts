@@ -24,6 +24,7 @@ export function nowOf(stock: DayStock, desk: Desk): StockNow {
   const { symbol } = stock
   const held = desk.open.find((trade) => trade.signal_symbol === symbol)
   if (held) return { words: openWords(held) }
+  if (desk.ordered.includes(symbol)) return { words: 'Your order is being placed' }
   const last = desk.closed.find((trade) => trade.signal_symbol === symbol)
   if (last) {
     const reason = EXITS[last.exit_reason ?? '']

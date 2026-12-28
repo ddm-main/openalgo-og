@@ -25,6 +25,7 @@ from services.strategy_module.order_dispatch import resolve_session
 from services.trade_desk import (
     absences,
     book,
+    by_hand,
     checks,
     history,
     schedule,
@@ -211,6 +212,7 @@ def show_desk() -> ResponseReturnValue:
                     for row in reversed(closed)
                     if row["run_id"] in ids
                 ],
+                "ordered": by_hand.waiting(user, now),
                 "events": [
                     {
                         "id": event["id"],
@@ -381,6 +383,7 @@ def save_settings() -> ResponseReturnValue:
 
 
 _OWN = {"stop_pct": "stop loss", "target_pct": "target"}
+_VALUES = (*_OWN, "quantity")
 
 
 @trade_desk_bp.route("/api/overrides", methods=["PUT"])
@@ -388,7 +391,15 @@ _OWN = {"stop_pct": "stop loss", "target_pct": "target"}
 @_api_limit
 def save_override() -> ResponseReturnValue:
     """A stock's own stop loss, target and quantity for today's new trades; all null removes them."""
-    payload = _body("symbol", "stop_pct", "target_pct", "quantity")
+    payload = _body("symbol", *_VALUES)
+    symbol, values = _own_values(payload)
+    kept = values if any(value is not None for value in values.values()) else None
+    store.save_override(session["user"], now_ist().date(), symbol, kept)
+    return jsonify({"status": "success"})
+
+
+def _own_values(payload: Mapping[str, Any]) -> tuple[str, dict[str, Any]]:
+    """A stock with the stop loss, target and quantity chosen for it, null where none is."""
     symbol = payload["symbol"]
     if not isinstance(symbol, str) or not 1 <= len(symbol.strip()) <= _LONGEST_SYMBOL:
         raise SetupError("Enter a stock name such as SBIN.")
@@ -399,9 +410,38 @@ def save_override() -> ResponseReturnValue:
     if quantity is not None and (type(quantity) is not int or not 1 <= quantity <= 1_000_000):
         raise SetupError("The quantity must be a whole number of shares.")
     values["quantity"] = quantity
-    kept = values if any(value is not None for value in values.values()) else None
-    store.save_override(session["user"], now_ist().date(), symbol.strip().upper(), kept)
-    return jsonify({"status": "success"})
+    return symbol.strip().upper(), values
+
+
+def _order_asked() -> by_hand.Order:
+    payload = _body("run_id", "symbol", "side", *_VALUES)
+    if type(payload["run_id"]) is not int or payload["side"] not in ("buy", "sell"):
+        raise SetupError(_RELOAD)
+    symbol, values = _own_values(payload)
+    side = Side.BUY if payload["side"] == "buy" else Side.SELL
+    return by_hand.Order(payload["run_id"], symbol, side, **values)
+
+
+@trade_desk_bp.route("/api/orders/plan", methods=["POST"])
+@check_session_validity
+@_api_limit
+def plan_order() -> ResponseReturnValue:
+    """What an order placed by hand would be, or why it would be refused. Sends nothing."""
+    return jsonify(
+        {"status": "success", "data": by_hand.plan(session["user"], _order_asked(), now_ist())}
+    )
+
+
+@trade_desk_bp.route("/api/orders", methods=["POST"])
+@check_session_validity
+@_api_limit
+def place_order() -> ResponseReturnValue:
+    """Hand an order the trader confirmed to the desk, with the numbers the page showed."""
+    order = _order_asked()
+    if order.quantity is None or order.stop_pct is None:
+        raise SetupError("The quantity and the stop loss are missing. Open the order again.")
+    by_hand.ask(session["user"], order, now_ist())
+    return jsonify({"status": "success"}), 202
 
 
 @trade_desk_bp.route("/api/review", methods=["GET"])

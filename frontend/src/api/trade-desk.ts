@@ -126,6 +126,34 @@ export interface StockValues {
   quantity: number | null
 }
 
+/** An order placed by hand. A null value is the strategy's own. */
+export interface OrderAsked {
+  run_id: number
+  symbol: string
+  side: 'buy' | 'sell'
+  stop_pct: number | null
+  target_pct: number | null
+  quantity: number | null
+}
+
+/** What such an order would be now, or why it would be refused. */
+export type OrderPlan =
+  | { refused: string }
+  | {
+      refused: null
+      price: number
+      quantity: number
+      amount: number
+      stop: number
+      stop_pct: number
+      target: number | null
+      target_pct: number | null
+      /** What the stop loss would lose, before charges. */
+      risk: number
+    }
+
+export const orderPlanKey = (asked: OrderAsked) => ['order-plan', asked] as const
+
 export interface Desk {
   /** Whether the market has closed for the day. */
   over: boolean
@@ -133,6 +161,8 @@ export interface Desk {
   runs: DeskRun[]
   open: DeskTrade[]
   closed: DeskTrade[]
+  /** Stocks whose order placed by hand is on its way. */
+  ordered: string[]
   events: DeskEvent[]
   settings: DeskSettings
   overrides: StockValues[]
@@ -303,6 +333,13 @@ export const tradeDeskApi = {
 
   stop: async (runId: number): Promise<void> => {
     await webClient.post(`${BASE}/runs/${runId}/stop`)
+  },
+
+  planOrder: async (asked: OrderAsked): Promise<OrderPlan> =>
+    (await webClient.post<Envelope<OrderPlan>>(`${BASE}/orders/plan`, asked)).data.data,
+
+  placeOrder: async (asked: OrderAsked): Promise<void> => {
+    await webClient.post(`${BASE}/orders`, asked)
   },
 
   close: async (tradeId: number): Promise<void> => {

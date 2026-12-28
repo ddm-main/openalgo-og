@@ -1881,6 +1881,21 @@
    "why": "The last day each trader's option prices were saved, one entry a trader; one job reads and writes it, and losing it costs one quick look."
   },
   {
+   "id": "services/trade_desk/schedule.py:_prepared",
+   "role": "state",
+   "why": "The last day each trader's results were got ready, one entry a trader; one job reads and writes it, and losing it costs one quick look."
+  },
+  {
+   "id": "services/trade_desk/by_hand.py:_asked",
+   "role": "state",
+   "why": "Orders a trader confirmed and the desk has not looked at; every read and write is under one lock, the next pass empties it, and one older than a minute is refused."
+  },
+  {
+   "id": "services/trade_desk/by_hand.py:_placing",
+   "role": "state",
+   "why": "The orders the desk is placing in this pass; every read and write is under one lock, and the pass clears it when it ends."
+  },
+  {
    "id": "services/trade_desk/watching.py:_today",
    "role": "cache",
    "owner": "trade desk charts",

@@ -17,6 +17,7 @@ from services.stock_filter.clock import IST, iso, stored
 from services.trade_desk import history, live_candles, signals
 from services.trade_desk.market import Instrument
 from services.trade_setups import chart, past_candles, simulate
+from services.trade_setups.manage import Levels
 from services.trade_setups.prepared import Prepared, prepare
 from services.trade_setups.request import day_number
 from services.trade_setups.rules import MARKET_OPEN, Candles, larger
@@ -93,6 +94,16 @@ def _candles(
     grouped, finished = larger(base, size)
     # The last one may still be open, and a setup reads it only once it has closed.
     return past_candles.first_of(grouped, int(finished[-1]) + 1)
+
+
+def levels(
+    setup: Mapping[str, Any], kind: str, instrument: Instrument, now: datetime, api_key: str
+) -> Levels:
+    """What a setup's stop loss may need for a trade opened now; empty without candles."""
+    candles = _candles(setup, kind, instrument, now.date(), now, api_key)
+    if candles is None or not len(candles):
+        return Levels()
+    return signals.levels_of(prepare(setup, candles))
 
 
 def _listed(run: Mapping[str, Any], setup: Mapping[str, Any], symbol: str, day: date) -> _Listed:
