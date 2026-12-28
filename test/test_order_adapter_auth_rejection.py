@@ -82,3 +82,64 @@ class TestRetryLoopStandsDown:
         assert source.count("self._auth_rejected = False") >= 2, (
             "_auth_rejected must be initialised and reset in connect()"
         )
+
+
+class TestReconnectWaits:
+    """Each lost connection waits by how the last one went, not by how many came before it."""
+
+    @staticmethod
+    def _waits(monkeypatch, seconds_open):
+        """The waits after connections that each stayed open this long."""
+        from websocket_proxy import order_adapter
+
+        now = [0.0]
+        slept = [0.0]
+        waits = []
+        lengths = iter(seconds_open)
+
+        class Clock:
+            @staticmethod
+            def monotonic():
+                return now[0]
+
+            @staticmethod
+            def sleep(seconds):
+                now[0] += seconds
+                slept[0] += seconds
+
+        class Socket:
+            def __init__(self, _url, *, on_open, **_callbacks):
+                self._on_open = on_open
+
+            def run_forever(self, **_options):
+                waits.append(round(slept[0]))
+                slept[0] = 0.0
+                length = next(lengths, None)
+                if length is None:
+                    adapter._shutting_down = True
+                    return
+                self._on_open(self)
+                now[0] += length
+
+        class Adapter(order_adapter.BaseOrderUpdateAdapter):
+            def get_ws_url(self):
+                return "wss://broker.invalid"
+
+            def get_headers(self):
+                return {}
+
+            def normalize(self, _message):
+                return None
+
+        monkeypatch.setattr(order_adapter, "time", Clock)
+        monkeypatch.setattr(order_adapter.websocket, "WebSocketApp", Socket)
+        adapter = Adapter("fake", "trader")
+        adapter._run_forever()
+        # Nothing is waited for before the first one.
+        return waits[1:]
+
+    def test_a_working_connection_that_is_lost_is_replaced_within_a_second(self, monkeypatch):
+        assert self._waits(monkeypatch, [150] * 8) == [1] * 8
+
+    def test_one_that_drops_at_once_keeps_backing_off(self, monkeypatch):
+        assert self._waits(monkeypatch, [2] * 7) == [1, 2, 5, 10, 30, 60, 60]

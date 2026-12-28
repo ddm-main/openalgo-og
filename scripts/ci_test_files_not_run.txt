@@ -215,7 +215,6 @@ test/test_option_greeks_api.py                       # manual
 test/test_option_symbol_api.py                       # manual
 test/test_options_multiorder_api.py                  # manual
 test/test_options_order_api.py                       # manual
-test/test_order_adapter_auth_rejection.py            # unreviewed
 test/test_order_update_adapters.py                   # unreviewed
 test/test_orphaned_apikey.py                         # unreviewed
 test/test_parity_forward.py                          # unreviewed

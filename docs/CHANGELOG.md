@@ -16,6 +16,10 @@ below that point to them have no file here.
   port asked the first copy and got no live prices. They now use the configured
   address. An install on the usual port is unchanged.
 
+- **Order updates come back within a second after the broker drops the line.**
+  The wait grew with every drop of the day, up to a minute, even when the
+  connection had worked for minutes in between.
+
 ### Side menu
 
 - **The side menu lists only its main sections.** Click one to see its pages;

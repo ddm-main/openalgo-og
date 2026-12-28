@@ -29,6 +29,9 @@ from utils.logging import get_logger
 # Reconnect backoff schedule (seconds), capped — mirrors the Python SDK's
 # feed.py::_reconnect_loop pattern for consistency across the codebase.
 _RECONNECT_BACKOFFS = [1, 2, 5, 10, 30, 60]
+# A connection open this long was a working one, so its loss starts the waits
+# afresh. One that opens and drops at once keeps backing off.
+_WORKING_SECONDS = 30
 
 
 def _is_auth_rejection(error) -> bool:
@@ -198,7 +201,8 @@ class BaseOrderUpdateAdapter(ABC):
         attempt = 0
         while self._is_current(generation):
             try:
-                self._connect_once(generation)
+                if self._connect_once(generation) >= _WORKING_SECONDS:
+                    attempt = 0
             except Exception as e:
                 if _is_auth_rejection(e):
                     self._auth_rejected = True
@@ -235,17 +239,22 @@ class BaseOrderUpdateAdapter(ABC):
             f"Order-update adapter stopped for {self.broker_name}/{self.user_id}"
         )
 
-    def _connect_once(self, generation: int | None = None) -> None:
+    def _connect_once(self, generation: int | None = None) -> float:
+        """Hold one connection until it ends, and return the seconds it was open."""
         if generation is None:
             generation = self._generation
         url = self.get_ws_url()
         headers = self.get_headers()
         header_list = [f"{k}: {v}" for k, v in headers.items()] if headers else None
 
+        opened_at: float | None = None
+
         def on_message(ws, message):
             self._handle_message(message)
 
         def on_open(ws):
+            nonlocal opened_at
+            opened_at = time.monotonic()
             if not self._is_current(generation):
                 # A disconnect landed between publishing this socket and
                 # run_forever starting, where its close() had nothing to close.
@@ -301,7 +310,7 @@ class BaseOrderUpdateAdapter(ABC):
         # superseded token next to the one the next login starts.
         with self._lock:
             if not self._is_current(generation):
-                return
+                return 0.0
             self._ws = ws
 
         # Blocks until the connection closes or errors; on_close/on_error above
@@ -319,6 +328,7 @@ class BaseOrderUpdateAdapter(ABC):
             with self._lock:
                 if self._ws is ws:
                     self._ws = None
+        return 0.0 if opened_at is None else time.monotonic() - opened_at
 
     def _start_heartbeat_thread(self, interval: int) -> None:
         # Generation guard: bind this thread to the ws it was started for, so
