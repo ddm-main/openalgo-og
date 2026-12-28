@@ -1,5 +1,6 @@
+import { useState } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { SetupCost, SetupKind } from '@/api/trade-setups'
+import type { SetupConfig, SetupCost, SetupKind } from '@/api/trade-setups'
 import { savedSetup } from '@/pages/stock-trading/setupFixture'
 import { renderWithQuery } from '@/test/queryRender'
 import { fireEvent, screen, waitFor } from '@/test/test-utils'
@@ -26,8 +27,15 @@ const fine: SetupCost = {
 }
 const { config } = savedSetup(1, 'First')
 
-function Band({ kind, complete = true }: { kind: SetupKind; complete?: boolean }) {
-  return <SetupCostBand trial={useSetupCost(kind, config, complete)} />
+interface BandProps {
+  kind: SetupKind
+  complete?: boolean
+  with?: Partial<SetupConfig>
+}
+
+function Band({ kind, complete = true, with: changes }: BandProps) {
+  const [shown] = useState({ ...config, ...changes })
+  return <SetupCostBand trial={useSetupCost(kind, shown, complete)} />
 }
 
 beforeEach(() => {
@@ -56,6 +64,25 @@ describe('SetupCostBand', () => {
     expect(screen.getByText(/You set ₹500 .* only about ₹200 is at risk/)).toBeInTheDocument()
   })
 
+  it.each([
+    [1499, false],
+    [1500, true],
+  ])('says when one stop loss of %d ends the day of a 1,500 limit', async (atRisk, said) => {
+    api.cost.mockResolvedValue({ ...fine, at_risk: atRisk })
+    renderWithQuery(<Band kind="option" />)
+    await screen.findByText('₹20,000')
+    const words = screen.queryByText(/Loss for the day is ₹1,500\. So one losing trade/)
+    expect(words !== null).toBe(said)
+  })
+
+  it('reads a loss for the day set as a part of the capital', async () => {
+    const limits = { ...config.limits, loss: { by: 'percent', percent: 2, rupees: 9 } }
+    const quantity = { ...config.quantity, capital: 50_000 }
+    api.cost.mockResolvedValue({ ...fine, at_risk: 1200 })
+    renderWithQuery(<Band kind="stock" with={{ limits, quantity }} />)
+    expect(await screen.findByText(/Loss for the day is ₹1,000/)).toBeInTheDocument()
+  })
+
   it('says why there would be no trade, with no figures', async () => {
     const refused = 'A share at this price is too costly.'
     api.cost.mockResolvedValue({ ...fine, refused, quantity: 0, value: 0, charges: 0 })
@@ -82,6 +109,6 @@ describe('SetupCostBand', () => {
   it('asks for the lot of an option', async () => {
     renderWithQuery(<Band kind="option" />)
     fireEvent.change(screen.getByLabelText('Example lot size'), { target: { value: '30' } })
-    await waitFor(() => expect(api.cost).toHaveBeenLastCalledWith('option', config, 100, 30))
+    await waitFor(() => expect(api.cost).toHaveBeenLastCalledWith('option', config, 150, 30))
   })
 })

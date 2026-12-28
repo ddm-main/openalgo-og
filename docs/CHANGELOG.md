@@ -156,6 +156,8 @@ below that point to them have no file here.
   only after 30 seconds without one, and goes away when the price is back.
 - **The morning review looks again**, every 5 minutes until 11:00, when it could not
   read your positions, such as before your broker login.
+- **A strategy says when one stop loss would end its day**, because it would lose as
+  much as Loss for the day. One NIFTY option often does with the starting limit.
 - **Charges link to the brokerage you have saved**, in a strategy and in New test.
 - **Excel** beside a day's stocks, a day's trades and a past test's trades saves them
   as a CSV file that Excel opens.

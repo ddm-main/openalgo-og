@@ -6,6 +6,7 @@ import {
   type SetupCost,
   type SetupKind,
   tradeSetupsApi,
+  type Values,
 } from '@/api/trade-setups'
 import type { Problem } from '@/components/stock-trading/problems'
 import { Input } from '@/components/ui/input'
@@ -33,8 +34,20 @@ function useSettled<T>(value: T): T {
   return settled
 }
 
-function warningsOf(cost: SetupCost): string[] {
+/** The strategy's loss for the day in rupees, or null when it cannot be read from the form. */
+function dayLossOf(config: SetupConfig): number | null {
+  const { by, rupees: amount, percent: share } = config.limits.loss as Values
+  const loss = by === 'percent' ? (Number(share) * Number(config.quantity.capital)) / 100 : amount
+  return Number(loss) > 0 ? Number(loss) : null
+}
+
+function warningsOf(cost: SetupCost, dayLoss: number | null): string[] {
   const words: string[] = []
+  if (dayLoss !== null && cost.at_risk >= dayLoss) {
+    words.push(
+      `One stop loss would lose about ${rupees.format(cost.at_risk)}, and Loss for the day is ${rupees.format(dayLoss)}. So one losing trade ends the day.`
+    )
+  }
   if (cost.held_back && cost.risk_set !== null) {
     words.push(
       `You set ${rupees.format(cost.risk_set)} as the most to lose, but only about ${rupees.format(cost.at_risk)} is at risk, because "Most money in one stock" keeps the trade small. Raise it, or lower the loss to match.`
@@ -60,7 +73,7 @@ function Figure({ label, value }: { label: string; value: string }) {
 /** Asks the server what one trade costs, which also checks the strategy as it is being changed. */
 export function useSetupCost(kind: SetupKind, config: SetupConfig, complete: boolean) {
   const option = kind === 'option'
-  const [price, setPrice] = useState(option ? '100' : '500')
+  const [price, setPrice] = useState(option ? '150' : '500')
   const [lot, setLot] = useState('65')
   const asked = useSettled(
     useMemo(
@@ -88,13 +101,14 @@ export function useSetupCost(kind: SetupKind, config: SetupConfig, complete: boo
     ready,
     error,
     problem,
+    dayLoss: dayLossOf(asked.config),
     cost: ready && !error ? data : undefined,
   }
 }
 
 /** What one trade of the strategy puts in, risks, makes and pays, as it is being changed. */
 export function SetupCostBand({ trial }: { trial: ReturnType<typeof useSetupCost> }) {
-  const { option, price, setPrice, lot, setLot, ready, error, problem, cost } = trial
+  const { option, price, setPrice, lot, setLot, ready, error, problem, cost, dayLoss } = trial
   const said = !ready
     ? 'Fill in every number to see what a trade costs.'
     : problem
@@ -148,7 +162,7 @@ export function SetupCostBand({ trial }: { trial: ReturnType<typeof useSetupCost
       <div aria-live="polite" className="flex flex-col gap-1 text-sm">
         {said ? <p className="text-text-2">{said}</p> : null}
         {cost && !cost.refused
-          ? warningsOf(cost).map((words) => (
+          ? warningsOf(cost, dayLoss).map((words) => (
               <p key={words} className="text-warning">
                 {words}
               </p>
