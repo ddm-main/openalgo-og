@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { Watch } from '@/api/trade-desk'
 import { useThemeStore } from '@/stores/themeStore'
 import { priceText } from './format'
-import { levelsOf, type MarkColours, marksOf } from './watchMarks'
+import { levelsOf, type MarkColours, marksOf, openingRange } from './watchMarks'
 
 interface Drawn {
   chart: Chart
@@ -129,12 +129,15 @@ function DrawnWatch({ watch, mode, appMode }: { watch: Watch } & Theme) {
   }, [drawn, watch])
 
   // Once, so a trader who has moved the chart is not moved back by each new candle.
+  const placed = useRef<Drawn | null>(null)
   useEffect(() => {
-    drawn?.chart.fitContent()
-  }, [drawn])
+    if (!drawn || placed.current === drawn) return
+    placed.current = drawn
+    drawn.chart.setVisibleLogicalRange(openingRange(watch))
+  }, [drawn, watch])
 
   if (failed) {
     return <p className="text-text-2 p-4 text-sm">The chart could not be drawn. Reload the page.</p>
   }
-  return <div ref={host} className="relative h-96 w-full overflow-hidden" />
+  return <div ref={host} className="relative h-[60vh] min-h-96 w-full overflow-hidden" />
 }

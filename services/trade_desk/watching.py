@@ -27,7 +27,7 @@ from utils.trading_calendar import is_trading_day, prev_trading_day
 
 _WARM_UP_DAYS = 50
 _SWING_WARM_UP_DAYS = 300
-#: Daily candles shown for a setup that holds for days.
+#: Daily candles the chart opens on for a setup that holds for days.
 _SWING_SHOWN = 90
 #: From this hour the day's candles no longer change, so they are saved like any past day's.
 _DAY_IS_OVER = 16
@@ -184,13 +184,13 @@ class _Day:
         return False, "Not traded: another trade, a limit or the day's rules kept it out."
 
 
-def _columns(candles: Candles, first: int) -> dict[str, list[float]]:
+def _columns(candles: Candles) -> dict[str, list[float]]:
     names = ("time", "open", "high", "low", "close", "volume")
-    return {name: getattr(candles, name)[first:].tolist() for name in names}
+    return {name: getattr(candles, name).tolist() for name in names}
 
 
-def _first_shown(candles: Candles, day: date, kind: str) -> tuple[int, int]:
-    """The first candle drawn, and the first whose signals are told."""
+def _opens_on(candles: Candles, day: date, kind: str) -> tuple[int, int]:
+    """The first candle in view when the chart opens, and the first whose signals are told."""
     if kind == "swing":
         first = max(0, len(candles) - _SWING_SHOWN)
         return first, first
@@ -261,7 +261,7 @@ def view(user_id: str, setup_id: int, symbol: str, day: date, now: datetime) -> 
     candles = _candles(setup, kind, (symbol, exchange), day, now, scan.api_key_for(user_id))
     if candles is None or not len(candles):
         raise SetupError(f"Your broker sent no prices for {symbol} on that day. Try again later.")
-    first, told = _first_shown(candles, day, kind)
+    first, told = _opens_on(candles, day, kind)
     if told >= len(candles):
         raise SetupError("The first candle of the day has not closed yet. Look again in a minute.")
     prepared = prepare(setup, candles)
@@ -302,14 +302,14 @@ def view(user_id: str, setup_id: int, symbol: str, day: date, now: datetime) -> 
         "minutes": candles.minutes,
         "day": day.isoformat(),
         "day_starts": int(candles.time[told]),
-        "candles": _columns(candles, first),
+        # Every loaded candle is sent, so the trader can scroll back past the opening view.
+        "view_from": int(candles.time[first]),
+        "candles": _columns(candles),
         "lines": [
             {
                 "label": line.label,
                 "pane": line.pane,
-                "values": [
-                    None if value != value else value for value in line.values[first:].tolist()
-                ],  # noqa: PLR0124 - only a blank differs from itself
+                "values": [None if value != value else value for value in line.values.tolist()],  # noqa: PLR0124 - only a blank differs from itself
             }
             for line in chart.lines(setup, candles, prepared)
         ],

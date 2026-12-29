@@ -318,7 +318,7 @@ describe('RunStrategies', () => {
 
   it('shows what the morning review says and what it could not read', async () => {
     api.review.mockResolvedValue({
-      at: '2026-12-24T09:20:00+05:30',
+      at: new Date().toISOString(),
       unread: ['live'],
       rows: [
         {

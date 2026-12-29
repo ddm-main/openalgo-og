@@ -710,6 +710,20 @@ def test_a_review_made_before_the_broker_login_is_made_again_after_it(world, mon
     assert len(said) == 2 and "could not be read" not in said[1]
 
 
+@pytest.mark.parametrize(("clock", "made"), [((14, 8), True), ((15, 29), True), ((15, 30), False)])
+def test_a_computer_started_late_still_reviews_until_the_market_closes(
+    world, monkeypatch, clock, made
+):
+    monkeypatch.setattr(schedule, "now_ist", lambda: world.now)
+    monkeypatch.setattr(schedule, "is_trading_day", lambda _day: True)
+    monkeypatch.setattr(scan, "api_key_for", lambda _user: "key")
+    monkeypatch.setattr(review, "_positions", lambda *_args: [])
+    settings.save(USER, dict(settings.START), world.now.date())
+    world.now = world.now.replace(hour=clock[0], minute=clock[1])
+    schedule.review_tick()
+    assert (store.get_review(USER) is not None) is made
+
+
 def test_a_review_that_breaks_is_told_once_a_morning(world, monkeypatch):
     monkeypatch.setattr(schedule, "now_ist", lambda: world.now)
     monkeypatch.setattr(schedule, "is_trading_day", lambda _day: True)

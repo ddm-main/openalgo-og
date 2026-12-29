@@ -30,6 +30,12 @@ below that point to them have no file here.
 
 ### Stock Trading and Option Trading sections
 
+- **The morning review no longer asks for a broker login you have already made.** The message was
+  left from an earlier day. It now shows only for a review of today, which is repeated every 5
+  minutes until the market closes, also when OpenAlgo is started late.
+- **A stock on Today opens in the full chart** in a tab of its own, with **Open full chart**.
+- **A strategy's chart holds every candle loaded for it**, about 50 days for same-day strategies and
+  300 for swing. It opens on the last two days; scroll or zoom out for the rest.
 - **A listed stock can be traded by hand.** While the market is open, every stock on Today has a
   **Trade** button. Choose Buy or Sell and which running strategy looks after the trade; OpenAlgo
   suggests the shares, stop loss and target from that strategy, and each can be changed. Nothing is
@@ -231,7 +237,7 @@ below that point to them have no file here.
 - **A signal is no longer lost to one missing price.** It is tried again until it is
   too old, and then the message says what it waited for. "No live price" is told
   only after 30 seconds without one, and goes away when the price is back.
-- **The morning review looks again**, every 5 minutes until 11:00, when it could not
+- **The morning review looks again**, every 5 minutes, when it could not
   read your positions, such as before your broker login.
 - **A strategy says when one stop loss would end its day**, because it would lose as
   much as Loss for the day. One NIFTY option often does with the starting limit.

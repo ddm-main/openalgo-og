@@ -232,8 +232,10 @@ export interface Watch {
   kind: SetupKind
   minutes: number
   day: string
-  /** The day's first candle, in epoch seconds; the session before it is drawn too. */
+  /** The day's first candle, in epoch seconds. */
   day_starts: number
+  /** The first candle in view when the chart opens; the earlier ones are there to scroll to. */
+  view_from: number
   candles: DayPrices
   lines: WatchLine[]
   signals: WatchSignal[]

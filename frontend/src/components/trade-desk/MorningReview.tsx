@@ -15,15 +15,20 @@ import {
 import { INSET, MISSING } from '@/lib/classes'
 import { wordsOf } from '@/lib/errorWords'
 import { cn } from '@/lib/utils'
-import { dayTimeText, priceText } from './format'
+import { dayTimeText, priceText, timeText } from './format'
 import { ModeBadge } from './ModeBadge'
 import { useDeskAction } from './useDeskAction'
+
+const dayOf = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' })
 
 const ADVICE = {
   exit: { words: 'Exit', variant: 'loss' },
   keep: { words: 'Keep', variant: 'profit' },
   unknown: { words: 'Not judged', variant: 'secondary' },
 } as const
+
+/** Whether a time is on this day in India. An older review says nothing about today's login. */
+const isToday = (iso: string) => dayOf.format(new Date(iso)) === dayOf.format(new Date())
 
 const price = (value: number | null) => (value === null ? MISSING : priceText(value))
 
@@ -98,11 +103,12 @@ export function MorningReview() {
           {wordsOf(query.error, 'The review could not be loaded. Reload the page.')}
         </Problem>
       ) : null}
-      {review?.unread.length ? (
+      {review?.unread.length && isToday(review.at) ? (
         <Problem>
           Positions in{' '}
           {review.unread.map((mode) => (mode === 'live' ? 'Live' : 'Sandbox')).join(' and ')} could
-          not be read. Log in to your broker. It looks again by itself until 11:00.
+          not be read at {timeText(review.at)}. If your broker is logged in, press Look now. It also
+          looks again by itself every 5 minutes until the market closes.
         </Problem>
       ) : null}
       {review && review.rows.length > 0 ? <ReviewTable rows={review.rows} /> : null}

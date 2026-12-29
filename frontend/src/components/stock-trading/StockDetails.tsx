@@ -1,7 +1,11 @@
 import { useQuery } from '@tanstack/react-query'
+import { CandlestickChart } from 'lucide-react'
 import { useState } from 'react'
+import { Link } from 'react-router'
 import { type Hold, type StockDetails, stockTradingApi } from '@/api/stock-trading'
+import { BAND_BUTTON } from '@/components/books-a/bookStyles'
 import { StockWatch } from '@/components/trade-desk/StockWatch'
+import { Button } from '@/components/ui/button'
 import { KeyValueList } from '@/components/ui/key-value-list'
 import { Spinner } from '@/components/ui/page-loader'
 import {
@@ -14,6 +18,7 @@ import {
 } from '@/components/ui/sheet'
 import { MICRO } from '@/lib/classes'
 import { wordsOf } from '@/lib/errorWords'
+import { chartHref } from '@/lib/trading/chartLink'
 import { cn } from '@/lib/utils'
 import { KINDS_OF } from './holds'
 
@@ -145,6 +150,13 @@ export function StockDetailsButton({
         <SheetHeader>
           <SheetTitle>{symbol}</SheetTitle>
           <SheetDescription>{query.data?.nse?.name ?? 'What is known about it'}</SheetDescription>
+          <Button variant="outline" className={cn(BAND_BUTTON, 'self-start')} asChild>
+            {/* A tab of its own, so the day stays open beside it. */}
+            <Link to={chartHref(symbol, 'NSE')} target="_blank">
+              <CandlestickChart aria-hidden />
+              Open full chart
+            </Link>
+          </Button>
         </SheetHeader>
         {chart ? <StockWatch symbol={symbol} kinds={KINDS_OF[hold]} day={chart.day} /> : null}
         <div className="flex flex-col gap-5 px-4">

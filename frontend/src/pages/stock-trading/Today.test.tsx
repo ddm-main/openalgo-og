@@ -846,6 +846,17 @@ describe('Today', () => {
     expect(await screen.findByRole('region', { name: 'Morning review' })).toBeVisible()
   })
 
+  it.each([
+    ['today', new Date().toISOString(), true],
+    ['an earlier day', '2026-12-01T09:29:00+05:30', false],
+  ])('asks for a broker login only for a review of %s', async (_day, at, asks) => {
+    desk.review.mockResolvedValue({ at, rows: [], unread: ['live'] })
+    renderWithQuery(<Today />)
+    await userEvent.click(await screen.findByRole('button', { name: /^What happened/ }))
+    expect(await screen.findByText(/^Last done/)).toBeVisible()
+    expect(screen.queryByText(/Positions in Live could not/) !== null).toBe(asks)
+  })
+
   it('shows what is still held while the market is closed', async () => {
     api.state.mockResolvedValue(state({ today: '2026-12-27', trading_day: false }))
     desk.desk.mockResolvedValue({ ...base, open: [trade] })

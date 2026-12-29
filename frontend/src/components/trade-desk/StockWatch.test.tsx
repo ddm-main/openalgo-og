@@ -4,7 +4,7 @@ import { renderWithQuery } from '@/test/queryRender'
 import { refusal } from '@/test/refusal'
 import { screen, userEvent, waitFor, within } from '@/test/test-utils'
 import { StockWatch, StrategyWatch } from './StockWatch'
-import { levelsOf, marksOf } from './watchMarks'
+import { levelsOf, marksOf, openingRange } from './watchMarks'
 
 const api = vi.hoisted(() => ({ watch: vi.fn(), desk: vi.fn() }))
 vi.mock('@/api/trade-desk', async (original) => ({
@@ -24,6 +24,7 @@ const watch: Watch = {
   minutes: 5,
   day: '2026-12-28',
   day_starts: start,
+  view_from: start,
   candles: {
     time: [start, start + 300, start + 600],
     open: [100, 101, 102],
@@ -167,5 +168,15 @@ describe('what is drawn', () => {
       ['Stop loss', 103],
       ['Target', 95],
     ])
+  })
+})
+
+describe('openingRange', () => {
+  it('opens on the last sessions and leaves the earlier candles to scroll to', () => {
+    expect(openingRange({ ...watch, view_from: start + 300 })).toEqual({ from: 1, to: 5 })
+  })
+
+  it('opens on every candle when all of them are in view', () => {
+    expect(openingRange(watch)).toEqual({ from: 0, to: 5 })
   })
 })

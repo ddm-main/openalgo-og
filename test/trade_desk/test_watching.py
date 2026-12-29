@@ -58,6 +58,27 @@ def test_a_chart_shows_the_candles_the_lines_and_the_rules(client, world, prices
     assert (data["listed_for"], data["running"], data["trades"]) == ("both", [], [])
 
 
+def test_a_chart_holds_every_loaded_day_and_opens_on_the_last_two(
+    client,  # noqa: F811
+    world,
+    monkeypatch,
+):
+    today = rows(world, [100.0] * 6)
+    earlier = [
+        {**row, "timestamp": row["timestamp"] - 86_400 * days}
+        for days in (3, 2, 1)
+        for row in today
+    ]
+    monkeypatch.setattr(
+        watching, "today_candles", lambda *_: past_candles.clean(earlier + today, 5)
+    )
+    data = client.get(f"{CHARTS}/{saved(world)}?symbol=SBIN").json["data"]
+    times = data["candles"]["time"]
+    assert (len(times), len(data["lines"][0]["values"])) == (24, 24)
+    # The day before is in view, and only the day's own signals are told.
+    assert (times.index(data["view_from"]), times.index(data["day_starts"])) == (12, 18)
+
+
 def test_a_running_strategys_trade_is_on_its_chart(client, world, prices):  # noqa: F811
     opened(world)
     (setup_id,) = {run["setup_id"] for run in store.list_runs("me")} or {0}

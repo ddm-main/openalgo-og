@@ -24,6 +24,13 @@ function fillsOf(trade: DeskTrade): { at: string; buying: boolean; text: string 
   ]
 }
 
+/** The candles in view when the chart opens, with a little room after the newest one. */
+export function openingRange(watch: Watch): { from: number; to: number } {
+  const { time } = watch.candles
+  const first = time.findIndex((at) => at >= watch.view_from)
+  return { from: Math.max(0, first), to: time.length + 2 }
+}
+
 /** An arrow at every fill, and a quiet dot at every signal that was not traded. */
 export function marksOf(watch: Watch, colours: MarkColours): SeriesMarker[] {
   const { time } = watch.candles

@@ -22,8 +22,8 @@ from utils.trading_calendar import is_trading_day
 logger = get_logger(__name__)
 
 REVIEW_AT = "09:20"
-#: A computer that wakes up late still gets its review until then.
-_REVIEW_UNTIL = "11:00"
+#: A computer that wakes up late, or a late broker login, still gets its review until the close.
+_REVIEW_UNTIL = "15:30"
 #: Until then, a review that could not read every position is made again this often, because the
 #: day's broker login often comes after it.
 _LOOK_AGAIN_AFTER = timedelta(minutes=5)
