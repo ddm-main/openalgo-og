@@ -116,6 +116,8 @@ export interface DeskSettings {
   live_candles: boolean
   /** Leave out stocks already held for delivery in the account a setup trades in. */
   skip_held: boolean
+  /** Ask the trader's AI models about each new trade before it is placed. */
+  ai_check: boolean
   /** Send the day's result to the alert channels after the market closes. */
   day_message: boolean
 }
@@ -152,6 +154,13 @@ export type OrderPlan =
       /** What the stop loss would lose, before charges. */
       risk: number
     }
+
+/** What the AI check says about an order placed by hand. */
+export type OrderOpinion =
+  | { state: 'off' | 'asking' | 'none' }
+  | { state: 'answered'; answer: 'take' | 'smaller' | 'skip'; reason: string; by: string }
+
+export const orderOpinionKey = (asked: OrderAsked) => ['order-opinion', asked] as const
 
 export const orderPlanKey = (asked: OrderAsked) => ['order-plan', asked] as const
 
@@ -362,6 +371,9 @@ export const tradeDeskApi = {
 
   planOrder: async (asked: OrderAsked): Promise<OrderPlan> =>
     (await webClient.post<Envelope<OrderPlan>>(`${BASE}/orders/plan`, asked)).data.data,
+
+  orderOpinion: async (asked: OrderAsked): Promise<OrderOpinion> =>
+    (await webClient.post<Envelope<OrderOpinion>>(`${BASE}/orders/opinion`, asked)).data.data,
 
   placeOrder: async (asked: OrderAsked): Promise<void> => {
     await webClient.post(`${BASE}/orders`, asked)

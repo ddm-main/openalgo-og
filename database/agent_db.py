@@ -204,7 +204,7 @@ AUDIT_PHASES = ("attempt", "result", "decision")
 
 #: ``AgUsage.kind``: an answer, a summary of a chat's earlier turns, noticing what to
 #: remember from them, or an engine's safety Test.
-USAGE_KINDS = ("turn", "compaction", "memory", "safety_test")
+USAGE_KINDS = ("turn", "compaction", "memory", "safety_test", "trade_check")
 #: ``AgUsage.source``: who or what started the work: the trader on the Agent page or
 #: the trading panel, a routine (its schedule, check, webhook or order event, and a
 #: bot's check-backs and watches), a chat app, or another bot handing work on.

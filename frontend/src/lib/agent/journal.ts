@@ -44,6 +44,7 @@ const KIND_LABELS: Record<JournalSpend['kind'], string> = {
   compaction: 'Summaries of long chats',
   memory: 'Noticing what to remember',
   safety_test: 'Engine safety tests',
+  trade_check: 'Checking trades before they are placed',
 }
 
 export function spendKind(row: Pick<JournalSpend, 'kind'>): string {

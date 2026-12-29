@@ -78,6 +78,7 @@ export const base: Desk = {
     day_message: true,
     live_candles: true,
     skip_held: false,
+    ai_check: false,
   },
   overrides: [],
 }

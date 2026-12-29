@@ -15,7 +15,7 @@ database:
   trade_setup_versions, trade_tests, trade_test_candles
 - the strategies that are running: desk_runs, desk_trades, desk_orders,
   desk_events, desk_settings, desk_overrides, desk_reviews, desk_days,
-  desk_rounds
+  desk_rounds, desk_opinions
 
 On an install that already has the lists, it adds stock_day_items.removed_at,
 which says when an update took a stock off, and changes saved filters that still
@@ -79,6 +79,7 @@ TABLES = (
     "desk_reviews",
     "desk_days",
     "desk_rounds",
+    "desk_opinions",
 )
 
 

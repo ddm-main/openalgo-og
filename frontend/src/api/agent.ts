@@ -3008,7 +3008,7 @@ export interface JournalReply {
 
 /** A day's model calls of one kind and billing, added up. */
 export interface JournalSpend {
-  kind: 'turn' | 'compaction' | 'memory' | 'safety_test'
+  kind: 'turn' | 'compaction' | 'memory' | 'safety_test' | 'trade_check'
   billing: UsageBilling
   calls: number
   /** Calls with no price, whose cost is not in `cost_usd`. */

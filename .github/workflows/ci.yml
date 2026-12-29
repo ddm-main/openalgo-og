@@ -154,6 +154,7 @@ jobs:
             test/trade_setups/test_chart.py \
             test/test_stock_extra_data.py \
             test/test_stock_price_bands.py \
+            test/trade_desk/test_ai_check.py \
             test/trade_desk/test_buying_more.py \
             test/trade_desk/test_by_hand.py \
             test/trade_desk/test_day_message.py \

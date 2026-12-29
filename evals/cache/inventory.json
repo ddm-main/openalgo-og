@@ -1886,6 +1886,11 @@
    "why": "The last day each trader's results were got ready, one entry a trader; one job reads and writes it, and losing it costs one quick look."
   },
   {
+   "id": "services/trade_desk/ai_check.py:_questions",
+   "role": "state",
+   "why": "Questions about trades asked of the trader's AI models and their answers; every read and write is under one lock, at most three are out at once, and one is dropped after half an hour."
+  },
+  {
    "id": "services/trade_desk/by_hand.py:_asked",
    "role": "state",
    "why": "Orders a trader confirmed and the desk has not looked at; every read and write is under one lock, the next pass empties it, and one older than a minute is refused."

@@ -205,6 +205,30 @@ class DeskDay(Base):
     day: Mapped[date] = mapped_column(Date, primary_key=True)
 
 
+class DeskOpinion(Base):
+    """What an AI said about a trade the rules allowed, kept to judge later whether it was right."""
+
+    __tablename__ = "desk_opinions"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[str] = mapped_column(String(80), nullable=False, index=True)
+    run_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    mode: Mapped[str] = mapped_column(String(8), nullable=False)
+    at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    symbol: Mapped[str] = mapped_column(String(64), nullable=False)
+    exchange: Mapped[str] = mapped_column(String(16), nullable=False)
+    action: Mapped[str] = mapped_column(String(4), nullable=False)
+    price: Mapped[float] = mapped_column(Float, nullable=False)
+    stop: Mapped[float | None] = mapped_column(Float)
+    target: Mapped[float | None] = mapped_column(Float)
+    #: What the rules allowed, before a smaller trade was asked for.
+    quantity: Mapped[int] = mapped_column(Integer, nullable=False)
+    #: take, smaller or skip; none when no AI answered.
+    answer: Mapped[str] = mapped_column(String(8), nullable=False)
+    reason: Mapped[str] = mapped_column(String(200), nullable=False, default="")
+    model: Mapped[str] = mapped_column(String(200), nullable=False, default="")
+
+
 class DeskRound(Base):
     """What the Sandbox made until the trader started fresh, with every trade in it."""
 
@@ -584,6 +608,9 @@ def start_round(
         db_session.query(DeskEvent).filter(
             DeskEvent.user_id == user_id, DeskEvent.run_id.in_(run_ids)
         ).delete(synchronize_session=False)
+        db_session.query(DeskOpinion).filter_by(user_id=user_id, mode="sandbox").delete(
+            synchronize_session=False
+        )
         trades.delete(synchronize_session=False)
         # A run that is off has no trades left to show.
         runs.filter(DeskRun.status == "off").delete(synchronize_session=False)
@@ -616,6 +643,11 @@ def add_event(user_id: str, run_id: int | None, tone: str, words: str, now: date
             DeskEvent.user_id == user_id, DeskEvent.id < oldest_kept
         ).delete(synchronize_session=False)
         commit()
+
+
+def add_opinion(values: Mapping[str, Any]) -> None:
+    db_session.add(DeskOpinion(**values))
+    commit()
 
 
 def list_events(user_id: str, limit: int = 100) -> list[dict[str, Any]]:

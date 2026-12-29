@@ -24,6 +24,7 @@ from services.stock_filter.scan import ScanError
 from services.strategy_module.order_dispatch import resolve_session
 from services.trade_desk import (
     absences,
+    ai_check,
     book,
     by_hand,
     checks,
@@ -379,6 +380,11 @@ def answer_trade(trade_id: int) -> ResponseReturnValue:
 def save_settings() -> ResponseReturnValue:
     """Save what holds for every setup together."""
     config = settings.parse(request.get_json(silent=True))
+    turns_on = config["ai_check"] and not settings.load(session["user"])["ai_check"]
+    if turns_on and not ai_check.can_ask():
+        raise SetupError(
+            "Add an AI model with its key under Agent, Models first. Then switch the check on."
+        )
     settings.save(session["user"], config, now_ist().date())
     return jsonify({"status": "success"})
 
@@ -448,6 +454,15 @@ def plan_order() -> ResponseReturnValue:
     return jsonify(
         {"status": "success", "data": by_hand.plan(session["user"], _order_asked(), now_ist())}
     )
+
+
+@trade_desk_bp.route("/api/orders/opinion", methods=["POST"])
+@check_session_validity
+@_api_limit
+def order_opinion() -> ResponseReturnValue:
+    """What the AI check says about an order, asked again until it answers. Sends no order."""
+    found = by_hand.opinion(session["user"], _order_asked(), now_ist())
+    return jsonify({"status": "success", "data": found})
 
 
 @trade_desk_bp.route("/api/orders", methods=["POST"])

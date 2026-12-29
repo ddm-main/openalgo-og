@@ -28,6 +28,7 @@ const desk = vi.hoisted(() => ({
   review: vi.fn(),
   saveStock: vi.fn(),
   planOrder: vi.fn(),
+  orderOpinion: vi.fn(),
   placeOrder: vi.fn(),
 }))
 const setups = vi.hoisted(() => ({
@@ -707,9 +708,9 @@ describe('Today', () => {
     }
     const live = { ...run, id: 6, setup_id: 2, name: 'Second', mode: 'live' as const }
 
-    async function openOrder(runs = [live, run]) {
+    async function openOrder(runs = [live, run], settings = base.settings) {
       api.day.mockResolvedValue({ date: '2026-12-24', list, making: null })
-      desk.desk.mockResolvedValue({ ...base, runs })
+      desk.desk.mockResolvedValue({ ...base, runs, settings })
       renderWithQuery(<Today />)
       await userEvent.click(await screen.findByRole('button', { name: 'Trade ABC' }))
       return within(await screen.findByRole('dialog', { name: 'Trade ABC' }))
@@ -745,6 +746,47 @@ describe('Today', () => {
           quantity: 53,
         })
       )
+    })
+
+    async function confirmWithAI(answers: object[]) {
+      desk.planOrder.mockResolvedValue(plan)
+      for (const answer of answers) desk.orderOpinion.mockResolvedValueOnce(answer)
+      const panel = await openOrder([run], { ...base.settings, ai_check: true })
+      await waitFor(() =>
+        expect(panel.getByRole('button', { name: 'Sell in Sandbox' })).toBeEnabled()
+      )
+      await userEvent.click(panel.getByRole('button', { name: 'Sell in Sandbox' }))
+      return within(await screen.findByRole('dialog', { name: 'Sell 53 ABC in Sandbox?' }))
+    }
+
+    it('shows what the AI check says, and leaves the decision to the trader', async () => {
+      desk.placeOrder.mockResolvedValue(undefined)
+      const said = { state: 'answered', answer: 'skip', reason: 'It is late.', by: 'Gemini' }
+      const question = await confirmWithAI([said])
+      expect(
+        await question.findByText('The AI check is against this trade: It is late. (Gemini)')
+      ).toBeVisible()
+      expect(desk.orderOpinion).toHaveBeenCalledWith(
+        expect.objectContaining({ symbol: 'ABC', side: 'sell', quantity: 53, stop_pct: 1 })
+      )
+      await userEvent.click(question.getByRole('button', { name: 'Sell in Sandbox' }))
+      await waitFor(() => expect(desk.placeOrder).toHaveBeenCalledOnce())
+    })
+
+    it('says so when no AI answered', async () => {
+      const question = await confirmWithAI([{ state: 'none' }])
+      expect(await question.findByText(/^No AI answered the check/)).toBeVisible()
+    })
+
+    it('does not ask the AI while the check is off', async () => {
+      desk.planOrder.mockResolvedValue(plan)
+      const panel = await openOrder([run])
+      await waitFor(() =>
+        expect(panel.getByRole('button', { name: 'Sell in Sandbox' })).toBeEnabled()
+      )
+      await userEvent.click(panel.getByRole('button', { name: 'Sell in Sandbox' }))
+      await screen.findByRole('dialog', { name: 'Sell 53 ABC in Sandbox?' })
+      expect(desk.orderOpinion).not.toHaveBeenCalled()
     })
 
     it('says that Live is real money', async () => {

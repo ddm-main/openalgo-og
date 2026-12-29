@@ -11,10 +11,11 @@ from typing import Any
 from database import trade_desk_db as store
 from services.risk import Side
 from services.risk.day_limits import trade_opened, why_not_open
-from services.trade_desk import book, contracts, market, orders
+from services.trade_desk import ai_check, book, contracts, market, orders
 from services.trade_desk.closing import never_opened
 from services.trade_desk.context import Context, account_of, direction
 from services.trade_desk.market import Instrument, Price
+from services.trade_desk.chart_facts import facts_of
 from services.trade_desk.orders import Order
 from services.trade_setups import cost, manage, simulate
 from services.trade_setups.manage import Levels, NoTrade, Trade
@@ -47,6 +48,10 @@ class Skip(Exception):
 
 class NoPrice(Skip):
     """A signal whose price did not come this time. The next pass asks for it again."""
+
+
+class AskingAI(Skip):
+    """A trade the rules allow whose AI check has no answer yet. The next pass looks again."""
 
 
 class NoRoom(Skip):
@@ -319,8 +324,67 @@ def ready(ctx: Context, want: Want) -> Ready:
     return Ready(setup, buying, blank, trade)
 
 
+def _half(ctx: Context, want: Want, found: Ready) -> Ready:
+    """The same trade at half its size, checked again by the rules."""
+    lot, setup = found.buying.lot, deepcopy(dict(found.setup))
+    units = found.trade.quantity // lot // 2
+    if units < 1:
+        raise Skip("the AI check asked for a smaller trade, and this is already the smallest.")
+    if "option" in setup:
+        setup["quantity"].update(method="fixed", lots=units)
+    else:
+        setup["quantity"].update(method="fixed", shares=units)
+    price = found.order.price or found.buying.price.last
+    return replace(found, setup=setup, trade=_plan(ctx, want, setup, found.buying, price))
+
+
+def _checked(ctx: Context, want: Want, found: Ready) -> Ready:
+    """The trade as the AI check leaves it: the same, smaller, or refused.
+
+    The rules have just allowed it at the price of this pass, also when the answer comes later.
+    """
+    run, trade, action = ctx.runs[want.run_id], found.trade, found.buying.action
+    about = (want.run_id, want.instrument, want.side, want.price, want.until)
+    try:
+        opinion = ai_check.ask(about, lambda: facts_of(ctx, want, found))
+    except ai_check.NoAnswer:
+        opinion = ai_check.Opinion("none", "", "")
+    if opinion is None:
+        raise AskingAI("the AI check did not answer in time.")
+    store.add_opinion(
+        {
+            "user_id": ctx.user_id,
+            "run_id": run["id"],
+            "mode": run["mode"],
+            "at": ctx.at,
+            "symbol": found.buying.instrument[0],
+            "exchange": found.buying.instrument[1],
+            "action": action,
+            "price": found.buying.price.last,
+            "stop": trade.stop,
+            "target": trade.risk.target_price,
+            "quantity": trade.quantity,
+            "answer": opinion.answer,
+            "reason": opinion.reason,
+            "model": opinion.by[:200],
+        }
+    )
+    if opinion.answer == "none":
+        raise Skip("no AI answered the check. Look at your models under Agent, Models.")
+    said = f"{opinion.reason} ({opinion.by})"
+    if opinion.answer == ai_check.SKIP:
+        raise Skip(f"the AI check was against it: {said}")
+    smaller = opinion.answer == ai_check.SMALLER
+    words = "asked for half the size" if smaller else "agreed"
+    ctx.say(run["id"], f"AI check {words} for {found.buying.instrument[0]}: {said}")
+    return _half(ctx, want, found) if smaller else found
+
+
 def _open(ctx: Context, want: Want) -> None:
     run, found = ctx.runs[want.run_id], ready(ctx, want)
+    # The trader saw the AI's opinion on an order placed by hand, and decided.
+    if ctx.config["ai_check"] and want.by_hand is None:
+        found = _checked(ctx, want, found)
     setup, buying, trade = found.setup, found.buying, found.trade
     state = book.state_to_dict(trade_opened(ctx.day(want.run_id), want.instrument[0]))
     values = {
@@ -359,7 +423,8 @@ def take(ctx: Context, want: Want) -> Want | None:
     """Open the trade a signal asks for, or say why not.
 
     Returns the signal when it should be tried again: a trade that is closing now will make
-    room for it, as in a past test, which closes that trade first, or its price did not come.
+    room for it, as in a past test, which closes that trade first, its price did not come, or the
+    AI check has not answered yet.
     """
     run = ctx.runs.get(want.run_id)
     if run is None or run["status"] != "on" or want.run_id not in ctx.setups:
@@ -375,7 +440,7 @@ def take(ctx: Context, want: Want) -> Want | None:
         makes_room = isinstance(skip, NoRoom) and any(
             row["state"].get("closing") for row in ctx.of_section(want.run_id)
         )
-        if makes_room or isinstance(skip, NoPrice):
+        if makes_room or isinstance(skip, (NoPrice, AskingAI)):
             return replace(want, waited_for=str(skip))
         side = "Buy" if want.side is Side.BUY else "Sell"
         ctx.say(run["id"], f"{side} signal in {want.instrument[0]} not traded: {skip}")

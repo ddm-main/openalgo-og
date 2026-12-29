@@ -43,6 +43,17 @@ below that point to them have no file here.
 
 ### Stock Trading and Option Trading sections
 
+- **An AI check before each new trade, off until you switch it on.** Add one or
+  more models under Agent, Models (Gemini, OpenRouter, NVIDIA or Ollama on your
+  own computer), then switch it on under Configure. The strategy's own rules
+  decide first. Your AI then agrees, asks for half the size, or refuses, with a
+  reason in the activity list. It never makes a trade larger and never delays a
+  stop loss or an exit. If the first model fails or is silent for 20 seconds the
+  next one is asked, and if none answers the trade is not placed. For an order
+  placed by hand you see its opinion and decide yourself. Only the stock, the
+  prices, the size, the signal and recent candles are sent. Buying more of an
+  open trade is not asked about, and past tests run without the AI. Run
+  `migrate_all.py` as usual when you update.
 - **Start fresh clears the Sandbox and begins again.** The button on Today and
   on Option Days clears every Sandbox order, position, holding and result, also
   those made from other pages, and sets the money for stocks and for options.

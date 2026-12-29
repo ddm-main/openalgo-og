@@ -416,11 +416,11 @@ def ask_once(
     *,
     instructions: str,
     prompt: str,
-    conversation_id: int,
+    conversation_id: int | None,
     source: str | usage_ledger.Follow | None,
     kind: str = usage_ledger.COMPACTION,
 ) -> str:
-    """One model call for a chat outside its turns, its tokens booked as ``kind``, from
+    """One model call outside a chat's turns, for a chat or for none, its tokens booked as ``kind``, from
     ``source`` (:func:`usage_ledger.book`).
 
     Runs on a real thread: it is a network call. Streamed, because a ChatGPT

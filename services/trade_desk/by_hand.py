@@ -7,13 +7,14 @@ as a signal. Requests wait in memory only: one that a restart loses was never se
 from __future__ import annotations
 
 import threading
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta
 from typing import Any
 
 from services.risk import Side
 from services.stock_filter import scan
-from services.trade_desk import market, opening, signals, watching
+from services.trade_desk import ai_check, market, opening, settings, signals, watching
+from services.trade_desk.chart_facts import facts_of
 from services.trade_desk.context import Context
 from services.trade_desk.opening import Skip, Want
 from services.trade_setups.manage import Levels
@@ -84,16 +85,16 @@ def _want(ctx: Context, order: Order) -> Want:
     )
 
 
-def _prepared(user_id: str, order: Order, now: datetime) -> tuple[Want, opening.Ready]:
+def _prepared(user_id: str, order: Order, now: datetime) -> tuple[Context, Want, opening.Ready]:
     ctx = Context(user_id, scan.api_key_for(user_id), now)
     want = _want(ctx, order)
-    return want, opening.ready(ctx, want)
+    return ctx, want, opening.ready(ctx, want)
 
 
 def plan(user_id: str, order: Order, now: datetime) -> dict[str, Any]:
     """What the order would be, or why it would be refused. Nothing is saved or sent."""
     try:
-        _asked_for, ready = _prepared(user_id, order, now)
+        _ctx, _asked_for, ready = _prepared(user_id, order, now)
     except Skip as skip:
         return {"refused": opening.sentence(skip)}
     trade = ready.trade
@@ -117,6 +118,25 @@ def plan(user_id: str, order: Order, now: datetime) -> dict[str, Any]:
     }
 
 
+def opinion(user_id: str, order: Order, now: datetime) -> dict[str, Any]:
+    """What the AI check says about an order, for the trader to decide by.
+
+    ``state`` is off, asking (ask again soon), none (no AI answered) or answered.
+    """
+    if not settings.load(user_id)["ai_check"]:
+        return {"state": "off"}
+
+    def facts() -> str:
+        ctx, want, ready = _prepared(user_id, order, now)
+        return facts_of(ctx, want, ready)
+
+    try:
+        said = ai_check.ask((user_id, order), facts)
+    except (ai_check.NoAnswer, Skip):
+        return {"state": "none"}
+    return {"state": "asking"} if said is None else {"state": "answered", **asdict(said)}
+
+
 def ask(user_id: str, order: Order, now: datetime) -> None:
     """Hand an order the trader confirmed to the desk.
 
@@ -124,7 +144,7 @@ def ask(user_id: str, order: Order, now: datetime) -> None:
         SetupError: When it would be refused or is already asked for; the message is for the trader.
     """
     try:
-        want, _ready = _prepared(user_id, order, now)
+        _ctx, want, _ready = _prepared(user_id, order, now)
     except Skip as skip:
         raise SetupError(opening.sentence(skip)) from skip
     with _lock:

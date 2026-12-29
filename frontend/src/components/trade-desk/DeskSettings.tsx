@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Link } from 'react-router'
 import { type DeskSettings, tradeDeskApi } from '@/api/trade-desk'
 import { BAND_BUTTON } from '@/components/books-a/bookStyles'
 import { Section } from '@/components/stock-trading/Section'
@@ -22,6 +23,7 @@ const SWITCHES: {
     | 'live_candles'
     | 'day_message'
     | 'skip_held'
+    | 'ai_check'
   label: string
 }[] = [
   { id: 'total_close', label: 'Then close their open trades too, not only stop new ones' },
@@ -35,6 +37,10 @@ const SWITCHES: {
     label: 'Send the result of the day to your alert channels after 15:35',
   },
   { id: 'skip_held', label: 'Do not trade a stock you already hold for delivery' },
+  {
+    id: 'ai_check',
+    label: 'Ask your AI models before each new trade. They can only agree, halve it or refuse it',
+  },
   { id: 'live_stock', label: 'Allow stock strategies to start in Live, with real money' },
   { id: 'live_option', label: 'Allow option strategies to start in Live, with real money' },
   { id: 'live_profit', label: 'Start Live only after a profit in Sandbox, after charges' },
@@ -162,6 +168,13 @@ export function DeskSettingsForm({ saved }: { saved: DeskSettings }) {
             {label}
           </label>
         ))}
+        <p className="text-text-2">
+          Your AI models are under{' '}
+          <Link to="/agent/config/models" className="underline">
+            Agent, Models
+          </Link>
+          . The default one is asked first. If none answers, the trade is not placed.
+        </p>
         <div className="flex flex-wrap items-center gap-3">
           Start Live only after trading in Sandbox on
           <Input

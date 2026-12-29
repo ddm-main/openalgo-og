@@ -1,8 +1,9 @@
 """What the agent's answers and summaries cost, kept by month.
 
 Every streamed answer books one row in ``ag_usage`` when its stream ends,
-every summary of a chat's earlier turns books one when it is written, and every
-engine safety Test books one when its turn ends, through :func:`book`. The row
+every summary of a chat's earlier turns books one when it is written, every
+engine safety Test books one when its turn ends, and every AI check of a trade
+books one (:mod:`services.trade_desk.ai_check`), through :func:`book`. The row
 outlives its chat, so deleting or editing a conversation leaves the month's
 total as it was.
 
@@ -44,6 +45,7 @@ TURN = "turn"
 COMPACTION = "compaction"
 MEMORY = "memory"
 SAFETY_TEST = "safety_test"
+TRADE_CHECK = "trade_check"
 
 SOURCE_YOU = "you"
 SOURCE_ROUTINE = "routine"
@@ -99,8 +101,9 @@ def book(
 
     Args:
         usage: A ``usage`` frame as it went out on the wire, or None.
-        kind: :data:`TURN`, :data:`COMPACTION`, :data:`MEMORY` or :data:`SAFETY_TEST`.
-        conversation_id: The chat it was spent in; None for a safety Test.
+        kind: :data:`TURN`, :data:`COMPACTION`, :data:`MEMORY`, :data:`SAFETY_TEST` or
+            :data:`TRADE_CHECK`.
+        conversation_id: The chat it was spent in; None for a safety Test or a trade check.
         source: One of :data:`SOURCES`; :data:`FOLLOW` takes the run's first part's,
             else the chat's latest answer's; None books it as not recorded.
         run_id: Agno's run id, when there was one.
@@ -159,7 +162,7 @@ def book_summary(
     model_id: str | None,
     tokens: Tokens,
     *,
-    conversation_id: int,
+    conversation_id: int | None,
     source: str | Follow | None,
     kind: str = COMPACTION,
 ) -> bool:

@@ -2,7 +2,14 @@ import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link } from 'react-router'
 import type { DayStock } from '@/api/stock-trading'
-import { type Desk, type OrderPlan, orderPlanKey, tradeDeskApi } from '@/api/trade-desk'
+import {
+  type Desk,
+  type OrderAsked,
+  type OrderPlan,
+  orderOpinionKey,
+  orderPlanKey,
+  tradeDeskApi,
+} from '@/api/trade-desk'
 import { BAND_BUTTON } from '@/components/books-a/bookStyles'
 import { KINDS_OF } from '@/components/stock-trading/holds'
 import { Loading, Problem } from '@/components/stock-trading/Section'
@@ -30,6 +37,12 @@ import { priceText, rupees, typedNumber } from './format'
 import { useDeskAction } from './useDeskAction'
 
 const PLAN_MS = 5_000
+const OPINION_MS = 2_000
+const SAID = {
+  take: 'The AI check agrees',
+  smaller: 'The AI check would trade half of this',
+  skip: 'The AI check is against this trade',
+} as const
 const NUMBERS = [
   { id: 'stop_pct', label: 'Stop loss (%)' },
   { id: 'target_pct', label: 'Target (%)' },
@@ -56,6 +69,28 @@ function Numbers({ plan }: { plan: Allowed }) {
         { label: 'Loss at the stop loss', value: rupees.format(plan.risk) },
       ]}
     />
+  )
+}
+
+/** What the trader's AI models say about the order. It advises only; the trader decides. */
+function Opinion({ asked }: { asked: OrderAsked }) {
+  const { data, isError } = useQuery({
+    queryKey: orderOpinionKey(asked),
+    queryFn: () => tradeDeskApi.orderOpinion(asked),
+    refetchInterval: ({ state }) => (state.data?.state === 'asking' ? OPINION_MS : false),
+    refetchOnWindowFocus: false,
+    retry: false,
+  })
+  return (
+    <output className="text-sm">
+      {isError || data?.state === 'none'
+        ? 'No AI answered the check. You can still decide yourself.'
+        : data?.state === 'answered'
+          ? `${SAID[data.answer]}: ${data.reason} (${data.by})`
+          : data?.state === 'off'
+            ? 'The AI check is off.'
+            : 'Asking your AI models about this trade.'}
+    </output>
   )
 }
 
@@ -88,15 +123,17 @@ function OrderForm({ stock, desk, onClose }: { stock: DayStock; desk: Desk; onCl
     gcTime: 0,
   })
   const plan = unread ? undefined : query.data
-  const place = useDeskAction(
-    ({ quantity, stop_pct, target_pct }: Allowed) =>
-      tradeDeskApi.placeOrder({ ...asked, quantity, stop_pct, target_pct }),
-    {
-      said: 'Your order is being placed.',
-      fallback: 'The order could not be placed. Look at your open trades, then try again.',
-      onDone: onClose,
-    }
-  )
+  const confirmed = ({ quantity, stop_pct, target_pct }: Allowed): OrderAsked => ({
+    ...asked,
+    quantity,
+    stop_pct,
+    target_pct,
+  })
+  const place = useDeskAction((order: Allowed) => tradeDeskApi.placeOrder(confirmed(order)), {
+    said: 'Your order is being placed.',
+    fallback: 'The order could not be placed. Look at your open trades, then try again.',
+    onDone: onClose,
+  })
   if (!run) {
     return (
       <div className={cn('flex flex-col items-start gap-3 py-4 text-sm', INSET)}>
@@ -201,6 +238,7 @@ function OrderForm({ stock, desk, onClose }: { stock: DayStock; desk: Desk; onCl
                 {rupees.format(confirming.risk)}.
               </AlertDialogDescription>
             </AlertDialogHeader>
+            {desk.settings.ai_check ? <Opinion asked={confirmed(confirming)} /> : null}
             <AlertDialogFooter>
               <AlertDialogCancel>Not now</AlertDialogCancel>
               <AlertDialogAction onClick={() => place.mutate(confirming)}>

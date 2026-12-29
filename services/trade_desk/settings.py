@@ -28,6 +28,7 @@ START: dict[str, Any] = {
     "live_candles": True,
     "day_message": True,
     "skip_held": False,
+    "ai_check": False,
 }
 _MOST = 100_000_000
 _LEAST_MONEY = 1_000
