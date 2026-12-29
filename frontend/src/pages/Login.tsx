@@ -12,11 +12,13 @@ import {
 } from '@/components/sign-in/signInStyles'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Spinner } from '@/components/ui/page-loader'
 import { takeDeviceReturn } from '@/lib/deviceReturn'
 import { readJsonReply } from '@/lib/jsonReply'
+import { rememberedUsername, rememberUsername, savedSignIns, signInRemembered } from '@/lib/signIn'
 import { cn } from '@/lib/utils'
 import { useAuthStore } from '@/stores/authStore'
 import { showToast } from '@/utils/toast'
@@ -24,7 +26,8 @@ import { showToast } from '@/utils/toast'
 export default function Login() {
   const navigate = useNavigate()
   const { login: setLogin } = useAuthStore()
-  const [username, setUsername] = useState('')
+  const [username, setUsername] = useState(rememberedUsername)
+  const [remember, setRemember] = useState(() => rememberedUsername() !== '')
   const [password, setPassword] = useState('')
   const [totpCode, setTotpCode] = useState('')
   const [step, setStep] = useState<'password' | 'totp'>('password')
@@ -71,8 +74,20 @@ export default function Login() {
             sessionData.authenticated &&
             !sessionData.logged_in
           ) {
-            // Logged in but no broker, go to broker selection
-            navigate('/broker', { replace: true })
+            // Logged in but no broker: ask for its code when that is all it needs.
+            const { last } = await savedSignIns()
+            if (cancelled) return
+            navigate(last ? `/broker/${last}/totp` : '/broker', { replace: true })
+            return
+          }
+        }
+
+        if (setupData.remembered === true) {
+          const answer = await signInRemembered()
+          if (cancelled) return
+          if (answer) {
+            setLogin(rememberedUsername(), answer.broker)
+            navigate(takeDeviceReturn() || answer.redirect, { replace: true })
             return
           }
         }
@@ -86,7 +101,7 @@ export default function Login() {
     return () => {
       cancelled = true
     }
-  }, [navigate])
+  }, [navigate, setLogin])
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -112,6 +127,7 @@ export default function Login() {
       formData.append('username', username)
       formData.append('password', password)
       formData.append('csrf_token', csrfData.csrf_token)
+      if (remember) formData.append('remember', '1')
 
       // Use native fetch like the original template
       const response = await fetch('/auth/login', {
@@ -147,6 +163,7 @@ export default function Login() {
         setStep('totp')
         setError(null)
       } else {
+        rememberUsername(remember ? username : '')
         // Set login state (broker from response if session was resumed, empty otherwise)
         setLogin(username, data.broker || '')
         showToast.success('Login successful', 'system')
@@ -201,6 +218,7 @@ export default function Login() {
         return
       }
 
+      rememberUsername(remember ? username : '')
       setLogin(username, data.broker || '')
       showToast.success('Login successful', 'system')
       navigate(takeDeviceReturn() || data.redirect || '/broker')
@@ -290,6 +308,19 @@ export default function Login() {
                     Forgot password?
                   </Link>
                 </div>
+              </div>
+
+              <div className="flex items-start gap-3">
+                <Checkbox
+                  id="remember"
+                  className="mt-0.5"
+                  checked={remember}
+                  onCheckedChange={(on) => setRemember(on === true)}
+                  disabled={isLoading}
+                />
+                <Label htmlFor="remember" className="leading-5 font-normal">
+                  Keep me signed in on this computer for 30 days, until I log out
+                </Label>
               </div>
 
               {error && (

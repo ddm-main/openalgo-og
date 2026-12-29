@@ -606,6 +606,7 @@ def create_app():
             in [
                 "/",
                 "/auth/login",
+                "/auth/login/remembered",
                 "/auth/reset-password",
                 "/auth/csrf-token",
                 "/auth/broker-config",

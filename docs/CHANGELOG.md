@@ -20,6 +20,19 @@ below that point to them have no file here.
   The wait grew with every drop of the day, up to a minute, even when the
   connection had worked for minutes in between.
 
+### Sign in
+
+- **A browser can stay signed in to OpenAlgo for 30 days.** Tick **Keep me
+  signed in on this computer** on the sign-in page. Your user name is filled in,
+  and the password is not asked for again until you log out or change it. The
+  password itself is never stored by OpenAlgo; let your browser save it.
+- **Kotak and Angel One can ask for the code alone.** Tick **Save these
+  details** once on the broker's sign-in page. The mobile number and MPIN (the
+  client ID and PIN for Angel One) are kept encrypted once the broker accepts
+  them, and right after you sign in the page asks only for the 6-digit code.
+  **Forget saved details** on that page removes them, and so does forgetting the
+  broker. Run `migrate_all.py` as usual when you update.
+
 ### Side menu
 
 - **The side menu lists only its main sections.** Click one to see its pages;

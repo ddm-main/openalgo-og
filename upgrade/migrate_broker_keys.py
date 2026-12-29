@@ -2,7 +2,7 @@
 """
 Migration: Broker Keys and session sign-out
 
-Adds three tables to the main database, and a column to one of them:
+Adds these tables to the main database, and columns to two of them:
 
 - broker_keys: the API keys a trader saves in OpenAlgo (Broker Configuration),
   one set per broker, every key and secret encrypted. The trader logs in to
@@ -21,6 +21,10 @@ Adds three tables to the main database, and a column to one of them:
   offers more than one (Fyers Standard or Prime), which sets how fast OpenAlgo
   paces that broker's requests. Empty means the broker's stricter default
   plan, so an install that upgrades starts with nothing to backfill.
+- remembered_devices: the browsers that stay signed in to OpenAlgo, each as the
+  SHA-256 digest of the token in its cookie.
+- broker_sign_ins: the details of a broker's sign-in form that the trader asked
+  to save (never the code that changes), encrypted.
 
 All are new tables, so there is nothing to backfill and no existing value to
 preserve; the added columns start empty for the same reason. The app creates them at startup too; this script is what reaches the
@@ -46,7 +50,13 @@ sys.path.insert(0, PROJECT_ROOT)
 # sqlite3 default of 5s (GitHub issue #1726).
 import _pragmas  # noqa: F401,E402
 
-TABLES = ("broker_keys", "session_revocations", "broker_login_states")
+TABLES = (
+    "broker_keys",
+    "session_revocations",
+    "broker_login_states",
+    "remembered_devices",
+    "broker_sign_ins",
+)
 
 #: Columns added to a table after it was first created: (table, column).
 ADDED_COLUMNS = (
@@ -115,7 +125,15 @@ def model_tables():
     from database.auth_db import SessionRevocation
     from database.broker_keys_db import BrokerKey, BrokerLoginState
 
-    return [BrokerKey.__table__, SessionRevocation.__table__, BrokerLoginState.__table__]
+    from database.saved_sign_in_db import BrokerSignIn, RememberedDevice
+
+    return [
+        BrokerKey.__table__,
+        SessionRevocation.__table__,
+        BrokerLoginState.__table__,
+        RememberedDevice.__table__,
+        BrokerSignIn.__table__,
+    ]
 
 
 def missing_tables(engine):

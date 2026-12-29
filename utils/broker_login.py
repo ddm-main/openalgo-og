@@ -34,6 +34,10 @@ from database.broker_keys_db import (
     record_login_state,
 )
 
+#: The parts of a broker's own sign-in form that stay the same each day, which the trader may save.
+#: The code is the part left out.
+SAVED_SIGN_IN_FIELDS = {"angel": ("userid", "pin"), "kotak": ("mobile", "mpin")}
+
 CALLBACK_START_BROKERS = frozenset({"angel", "dhan_sandbox", "kotak", "shoonya"})
 STATE_BROKERS = frozenset({"fyers", "zerodha", "upstox"})
 

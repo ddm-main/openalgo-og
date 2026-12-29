@@ -363,6 +363,14 @@ def forget_broker(broker):
 
     if not delete_broker_keys(broker):
         return _error(f"Your {name} keys were not forgotten. Try again.", 500)
+    from database.saved_sign_in_db import forget_sign_in
+
+    if not forget_sign_in(broker):
+        return _error(
+            f"Forgot your {name} keys, but not its saved sign-in details. Forget them on the "
+            f"{name} login page.",
+            500,
+        )
     logger.info(f"Forgot the saved {broker} broker keys")
     return _ok(
         {

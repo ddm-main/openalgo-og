@@ -3,6 +3,7 @@ import os
 from flask import Blueprint, g, jsonify, redirect, request, session, url_for
 from flask import current_app as app
 
+from database.saved_sign_in_db import get_sign_in, save_sign_in
 from limiter import limiter  # Import the limiter instance
 from utils.auth_utils import (
     begin_broker_login,
@@ -14,6 +15,7 @@ from utils.auth_utils import (
 )
 from utils.broker_keys import BrokerKeysRefused, enabled_brokers
 from utils.broker_login import (
+    SAVED_SIGN_IN_FIELDS,
     BrokerLoginRefused,
     has_pending_login,
     verify_broker_return,
@@ -160,7 +162,33 @@ def _claim_login(broker):
 def _complete_login(auth_token, username, broker, feed_token=None, user_id=None):
     """Store a broker login, once it is matched to the login it completes."""
     _claim_login(broker)
-    return handle_auth_success(auth_token, username, broker, feed_token=feed_token, user_id=user_id)
+    answer = handle_auth_success(
+        auth_token, username, broker, feed_token=feed_token, user_id=user_id
+    )
+    # Only details the broker has just accepted are worth keeping.
+    if g.get("broker_login_completed") and request.form.get("remember") == "1":
+        details = _sign_in_details(broker)
+        if all(details.values()):
+            save_sign_in(broker, details)
+    return answer
+
+
+def _sign_in_details(broker):
+    """The unchanging part of a broker's form: as typed, or as saved when the page asks for that."""
+    fields = SAVED_SIGN_IN_FIELDS[broker]
+    if request.form.get("use_saved") == "1":
+        saved = get_sign_in(broker) or {}
+        return {name: saved.get(name, "") for name in fields}
+    return {name: request.form.get(name, "") for name in fields}
+
+
+def _missing_details():
+    """The answer when a detail or the code is not there."""
+    if request.form.get("use_saved") == "1" and request.form.get("totp"):
+        message = "Your saved details could not be read. Enter them again."
+    else:
+        message = "Fill in every field, then try again."
+    return jsonify({"status": "error", "message": message}), 400
 
 
 def _broker_callback(broker, para=None):
@@ -213,9 +241,12 @@ def _broker_callback(broker, para=None):
             return redirect("/broker/angel/totp")
 
         elif request.method == "POST":
-            clientcode = request.form.get("userid") or request.form.get("clientid")
-            broker_pin = request.form.get("pin")
+            details = _sign_in_details(broker)
+            clientcode = details["userid"] or request.form.get("clientid")
+            broker_pin = details["pin"]
             totp_code = request.form.get("totp")
+            if not clientcode or not broker_pin or not totp_code:
+                return _missing_details()
             # to store user_id in the DB
             user_id = clientcode
             auth_token, feed_token, error_message = auth_function(clientcode, broker_pin, totp_code)
@@ -383,14 +414,14 @@ def _broker_callback(broker, para=None):
 
         elif request.method == "POST":
             # New TOTP authentication flow
-            mobile_number = request.form.get("mobile") or request.form.get("mobilenumber")
+            details = _sign_in_details(broker)
+            mobile_number = details["mobile"] or request.form.get("mobilenumber")
             totp = request.form.get("totp")
-            mpin = request.form.get("mpin")
+            mpin = details["mpin"]
 
             # Validate inputs
             if not mobile_number or not totp or not mpin:
-                error_message = "Please provide Mobile Number, TOTP, and MPIN"
-                return jsonify({"status": "error", "message": error_message}), 400
+                return _missing_details()
 
             logger.info(f"Kotak TOTP authentication initiated for mobile: {mobile_number[:5]}***")
 

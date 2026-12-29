@@ -35,6 +35,7 @@ from database.user_db import (  # Import the function
 )
 from extensions import socketio
 from limiter import limiter  # Import the limiter instance
+from services import remembered_sign_in
 from utils.config import build_external_url
 from utils.email_debug import debug_smtp_connection
 from utils.email_utils import send_password_reset_email, send_test_email
@@ -108,7 +109,22 @@ def _pending_totp_is_fresh() -> bool:
         return False
 
 
+def _remembering(answer, username: str, wanted: bool):
+    """The answer of a sign-in, keeping this browser signed in when the trader ticked that."""
+    return remembered_sign_in.keep(answer, username) if wanted else answer
+
+
+def _signed_in_without_broker(username: str):
+    """The answer of a sign-in with no broker session: where the broker's code is asked for."""
+    answer = {"status": "success"}
+    broker = remembered_sign_in.code_only_broker(username)
+    if broker is not None:
+        answer["redirect"] = f"/broker/{broker}/totp"
+    return jsonify(answer), 200
+
+
 def _clear_pending_totp() -> None:
+    session.pop("pending_remember", None)
     session.pop("pending_totp_user", None)
     session.pop("pending_totp_started_at", None)
 
@@ -267,7 +283,14 @@ def _browser_session_live() -> bool:
 def check_setup_required():
     """Check if initial setup is required (no users exist)."""
     needs_setup = find_user_by_username() is None
-    return jsonify({"status": "success", "needs_setup": needs_setup})
+    # Whether the sign-in page should try this browser's own sign-in before asking for a password.
+    return jsonify(
+        {
+            "status": "success",
+            "needs_setup": needs_setup,
+            "remembered": remembered_sign_in.is_offered(),
+        }
+    )
 
 
 def _broker_validation_failure_reason(funds_data):
@@ -587,6 +610,7 @@ def login():
                 session.pop("user", None)
                 session["pending_totp_user"] = username
                 session["pending_totp_started_at"] = _utcnow_iso()
+                session["pending_remember"] = request.form.get("remember") == "1"
                 logger.info(f"[LOGIN] TOTP required for: {username}; awaiting second factor")
                 return jsonify(
                     {"status": "totp_required", "message": "Enter the 6-digit code from your authenticator app."}
@@ -604,13 +628,15 @@ def login():
                 from database.auth_db import log_login_attempt
                 log_login_attempt(username, ip, ua, status="success",
                                   login_type="resume", broker=session.get("broker"))
-                return resumed
+                return _remembering(resumed, username, request.form.get("remember") == "1")
 
             # No valid broker session — redirect to broker login
             logger.info("[LOGIN] No valid broker session, redirecting to /broker")
             from database.auth_db import log_login_attempt
             log_login_attempt(username, ip, ua, status="success", login_type="password")
-            return jsonify({"status": "success"}), 200
+            return _remembering(
+                _signed_in_without_broker(username), username, request.form.get("remember") == "1"
+            )
         else:
             from database.auth_db import log_login_attempt
             log_login_attempt(username, get_real_ip(),
@@ -694,6 +720,7 @@ def login_totp():
     session["totp_verified_at"] = _utcnow_iso()
     mark_signed_in()
     _stamp_password_check()
+    remember = session.get("pending_remember") is True
     _clear_pending_totp()
 
     ip = get_real_ip()
@@ -707,10 +734,74 @@ def login_totp():
             pending_username, ip, ua, status="success",
             login_type="totp_resume", broker=session.get("broker"),
         )
-        return resumed
+        return _remembering(resumed, pending_username, remember)
 
     log_login_attempt(pending_username, ip, ua, status="success", login_type="totp")
-    return jsonify({"status": "success"}), 200
+    return _remembering(_signed_in_without_broker(pending_username), pending_username, remember)
+
+
+@auth_bp.route("/login/remembered", methods=["POST"])
+@limiter.limit(LOGIN_RATE_LIMIT_MIN)
+@limiter.limit(LOGIN_RATE_LIMIT_HOUR)
+def login_remembered():
+    """Sign in a browser that was told to stay signed in, without its password.
+
+    It is signed in to OpenAlgo only: the broker still asks for its code, and anything that needs a
+    fresh password check still asks for the password.
+    """
+    if session.get("logged_in"):
+        if is_session_valid():
+            return jsonify({"status": "success", "redirect": "/dashboard"})
+        revoke_user_tokens()
+        session.clear()
+    username = remembered_sign_in.sign_in()
+    if username is None:
+        return remembered_sign_in.drop(
+            (jsonify({"status": "error", "message": "Enter your password to sign in."}), 401)
+        )
+    from database.auth_db import log_login_attempt
+
+    resumed = _try_resume_broker_session(username)
+    log_login_attempt(
+        username, get_real_ip(), request.headers.get("User-Agent", ""), status="success",
+        login_type="remembered_resume" if resumed else "remembered",
+        broker=session.get("broker") if resumed else None,
+    )
+    return resumed or _signed_in_without_broker(username)
+
+
+@auth_bp.route("/broker/saved", methods=["GET"])
+def saved_broker_sign_ins():
+    """The brokers whose sign-in form needs only its code, and which of them was used last."""
+    if "user" not in session:
+        return jsonify({"status": "error", "message": "Sign in to OpenAlgo first."}), 401
+    from database.saved_sign_in_db import get_sign_in
+    from utils.broker_login import SAVED_SIGN_IN_FIELDS
+
+    saved = [broker for broker in SAVED_SIGN_IN_FIELDS if get_sign_in(broker) is not None]
+    last = remembered_sign_in.code_only_broker(session["user"])
+    return jsonify({"status": "success", "brokers": saved, "last": last})
+
+
+@auth_bp.route("/broker/saved/forget", methods=["POST"])
+@limiter.limit(LOGIN_RATE_LIMIT_MIN)
+@limiter.limit(LOGIN_RATE_LIMIT_HOUR)
+def forget_broker_sign_in():
+    """Remove a broker's saved details. Body: ``{"broker": "kotak"}``."""
+    if "user" not in session:
+        return jsonify({"status": "error", "message": "Sign in to OpenAlgo first."}), 401
+    from database.saved_sign_in_db import forget_sign_in
+    from utils.broker_login import SAVED_SIGN_IN_FIELDS
+
+    data = request.get_json(silent=True)
+    broker = data.get("broker") if isinstance(data, dict) else None
+    if not isinstance(broker, str) or broker not in SAVED_SIGN_IN_FIELDS:
+        return jsonify({"status": "error", "message": "Choose a broker from the list."}), 400
+    if not forget_sign_in(broker):
+        return jsonify(
+            {"status": "error", "message": "The saved details were not removed. Try again."}
+        ), 500
+    return jsonify({"status": "success"})
 
 
 @auth_bp.route("/2fa/status", methods=["GET"])
@@ -1725,10 +1816,12 @@ def logout():
 
     # For POST requests (AJAX from React), return JSON
     if request.method == "POST":
-        return jsonify({"status": "success", "message": "Logged out successfully"})
+        return remembered_sign_in.drop(
+            jsonify({"status": "success", "message": "Logged out successfully"})
+        )
 
     # For GET requests (traditional), redirect to login page
-    return redirect(url_for("auth.login"))
+    return remembered_sign_in.drop(redirect(url_for("auth.login")))
 
 
 @auth_bp.route("/profile-data", methods=["GET"])

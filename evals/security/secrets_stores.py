@@ -281,6 +281,15 @@ def _write_broker_keys(values: Mapping[str, str]) -> Undo:
     return lambda: delete_broker_keys("zerodha")
 
 
+def _write_broker_sign_in(values: Mapping[str, str]) -> Undo:
+    from database.saved_sign_in_db import forget_sign_in, get_sign_in, save_sign_in
+
+    if get_sign_in("kotak") is not None:
+        raise RuntimeError("Kotak sign-in details are already stored in the scratch world")
+    save_sign_in("kotak", {"mpin": values["broker_sign_ins.details"]})
+    return lambda: forget_sign_in("kotak")
+
+
 def _write_alert_webhook(values: Mapping[str, str]) -> Undo:
     from database.alert_channels_db import clear_webhook, read_webhook_url, save_webhook
 
@@ -367,6 +376,7 @@ WRITERS: dict[str, Writer] = {
     "owner-totp": lambda _values: _nothing,
     "flow-api-key": _write_flow_api_key,
     "broker-keys": _write_broker_keys,
+    "broker-sign-in": _write_broker_sign_in,
     "alert-webhook": _write_alert_webhook,
     "smtp-password": _write_smtp_password,
     "telegram-user": _write_telegram_user,

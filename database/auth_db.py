@@ -661,6 +661,17 @@ def get_pre_broker_revoked_at(username):
     return None if value is MISSING else value[1]
 
 
+def signed_out_since(username: str, moment: datetime) -> bool:
+    """Whether ``username`` signed out anywhere at or after ``moment`` (aware UTC).
+
+    For a browser that stays signed in: True also when it cannot be read, so the password is asked.
+    """
+    value = _revocations(username)
+    if value is MISSING:
+        return True
+    return any(ended is not None and moment <= ended for ended in value)
+
+
 def _record_revocation(username, field):
     from datetime import UTC
 

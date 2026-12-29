@@ -539,6 +539,10 @@ def test_the_salt_rotation_re_encrypts_saved_keys(tmp_path, monkeypatch):
             ),
             {"s": fernet(b"openalgo_static_salt").encrypt(bound.encode()).decode()},
         )
+        conn.execute(
+            text("INSERT INTO broker_sign_ins (broker, details) VALUES ('kotak', :s)"),
+            {"s": fernet(b"openalgo_static_salt").encrypt(b"details").decode()},
+        )
     engine.dispose()
     monkeypatch.setenv("DATABASE_URL", f"sqlite:///{db_file.as_posix()}")
 
@@ -547,8 +551,10 @@ def test_the_salt_rotation_re_encrypts_saved_keys(tmp_path, monkeypatch):
     engine = create_db_engine(f"sqlite:///{db_file.as_posix()}")
     with engine.connect() as conn:
         stored = conn.execute(text("SELECT api_secret FROM broker_keys")).scalar_one()
+        details = conn.execute(text("SELECT details FROM broker_sign_ins")).scalar_one()
     engine.dispose()
     assert fernet(bytes.fromhex(new_salt)).decrypt(stored.encode()).decode() == bound
+    assert fernet(bytes.fromhex(new_salt)).decrypt(details.encode()) == b"details"
 
 
 def test_an_empty_field_keeps_the_saved_value(stores, environment):
@@ -1364,7 +1370,7 @@ def test_the_migration_adds_its_tables_once(tmp_path):
 
     status = _migrate(db_file, "--status")
     assert status.returncode == 0, status.stdout + status.stderr
-    assert "Would create 3 table(s) and add 0 column(s)." in status.stdout
+    assert "Would create 5 table(s) and add 0 column(s)." in status.stdout
 
     first = _migrate(db_file)
     again = _migrate(db_file)
@@ -1408,7 +1414,7 @@ def test_the_migration_adds_only_what_is_missing(tmp_path):
     status = _migrate(db_file, "--status")
     applied = _migrate(db_file)
 
-    assert "Would create 2 table(s) and add 1 column(s)." in status.stdout
+    assert "Would create 4 table(s) and add 1 column(s)." in status.stdout
     assert "broker_keys            present" in status.stdout
     assert "broker_keys.rate_plan" in status.stdout
     assert "[OK] Created session_revocations" in applied.stdout

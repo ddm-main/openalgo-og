@@ -1,3 +1,4 @@
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, CircleAlert, Shield, TriangleAlert } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
@@ -8,10 +9,13 @@ import { MarkTile, PlateTitle, SignInFrame, SignInSplit } from '@/components/sig
 import { ACTION, CAPTION, FIELD, FIELD_STACK, FORM_STACK } from '@/components/sign-in/signInStyles'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Spinner } from '@/components/ui/page-loader'
+import { startBrokerLogin } from '@/lib/brokerProfiles'
 import { readJsonReply } from '@/lib/jsonReply'
+import { forgetSignIn, savedSignIns } from '@/lib/signIn'
 import { cn } from '@/lib/utils'
 import { useAuthStore } from '@/stores/authStore'
 import { showToast } from '@/utils/toast'
@@ -132,6 +136,10 @@ const brokerNames: Record<string, string> = {
   shoonya: 'Shoonya',
 }
 
+/** Brokers whose details can be saved, so that only the code is asked for. */
+const SAVES_DETAILS = new Set(['angel', 'kotak'])
+const SAVED_KEY = ['saved-sign-ins'] as const
+
 /** A link in the footer line: 44 tall on touch widths. */
 const FOOTER_LINK =
   'inline-flex h-11 items-center gap-1 rounded-sm text-text-2 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring md:h-auto'
@@ -144,7 +152,21 @@ export default function BrokerTOTP() {
   const [error, setError] = useState<string | null>(null)
   const [formData, setFormData] = useState<Record<string, string>>({})
 
+  const queryClient = useQueryClient()
+  const [remember, setRemember] = useState(false)
+  // The trader chose to type the details again, such as after a new MPIN.
+  const [typing, setTyping] = useState(false)
+  const savable = broker !== undefined && SAVES_DETAILS.has(broker)
+  const saved = useQuery({
+    queryKey: SAVED_KEY,
+    queryFn: savedSignIns,
+    enabled: savable,
+    retry: false,
+  })
+  const codeOnly = savable && !typing && saved.data?.brokers.includes(broker) === true
+
   const config = (broker && brokerFields[broker]) || brokerFields.default
+  const fields = codeOnly ? config.fields.filter(({ name }) => name === 'totp') : config.fields
   const brokerName = broker ? brokerNames[broker] || broker : 'Broker'
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -160,7 +182,7 @@ export default function BrokerTOTP() {
     }
 
     // Validate required fields (skip optional fields)
-    const requiredFields = config.fields.filter((f) => !f.optional).map((f) => f.name)
+    const requiredFields = fields.filter((f) => !f.optional).map((f) => f.name)
     const missingFields = requiredFields.filter((f) => !formData[f]?.trim())
     if (missingFields.length > 0) {
       setError('Please fill in all required fields.')
@@ -169,12 +191,27 @@ export default function BrokerTOTP() {
     }
 
     try {
+      // This page can open straight after the sign-in, before a broker login was started.
+      if (savable) {
+        const started = await startBrokerLogin(broker)
+        if (started.error !== undefined) {
+          setError(started.error)
+          return
+        }
+        if (started.url === '/dashboard') {
+          window.location.href = started.url
+          return
+        }
+      }
       const csrfToken = await fetchCSRFToken()
 
       const form = new FormData()
 
       // Add form fields
+      if (codeOnly) form.append('use_saved', '1')
+      else if (savable && remember) form.append('remember', '1')
       Object.entries(formData).forEach(([key, value]) => {
+        if (codeOnly && key !== 'totp') return
         // Special handling for Kotak mobile - add +91 prefix
         if (broker === 'kotak' && key === 'mobile') {
           form.append(key, `+91${value.trim()}`)
@@ -220,12 +257,23 @@ export default function BrokerTOTP() {
         navigate('/dashboard')
       } else {
         setError(data.message || 'Authentication failed. Please try again.')
+        // A code works once, so the next try needs a new one.
+        setFormData((prev) => ({ ...prev, totp: '' }))
       }
     } catch {
       setError('Authentication failed. Please check your credentials and try again.')
     } finally {
       setIsLoading(false)
     }
+  }
+
+  const handleForget = async () => {
+    if (!broker) return
+    setIsLoading(true)
+    const refusal = await forgetSignIn(broker)
+    setIsLoading(false)
+    setError(refusal)
+    if (refusal === null) await queryClient.invalidateQueries({ queryKey: SAVED_KEY })
   }
 
   const handleInputChange = (name: string, value: string, field: FieldConfig) => {
@@ -241,6 +289,14 @@ export default function BrokerTOTP() {
     }
 
     setFormData((prev) => ({ ...prev, [name]: filteredValue }))
+  }
+
+  if (savable && saved.isLoading) {
+    return (
+      <SignInFrame>
+        <Spinner size={32} aria-hidden={false} aria-label="Loading" />
+      </SignInFrame>
+    )
   }
 
   return (
@@ -268,7 +324,7 @@ export default function BrokerTOTP() {
         panel={
           <div className="flex flex-col gap-6">
             {/* Warning Alert if present */}
-            {config.warning && (
+            {config.warning && !codeOnly && (
               <Alert variant="warning">
                 <TriangleAlert />
                 <AlertDescription>{config.warning}</AlertDescription>
@@ -276,7 +332,7 @@ export default function BrokerTOTP() {
             )}
 
             <form onSubmit={handleSubmit} className={FORM_STACK}>
-              {config.fields.map((field) => (
+              {fields.map((field) => (
                 <div key={field.name} className={FIELD_STACK}>
                   <Label htmlFor={field.name}>
                     {field.label}
@@ -321,6 +377,21 @@ export default function BrokerTOTP() {
                 </div>
               ))}
 
+              {savable && !codeOnly ? (
+                <div className="flex items-start gap-3">
+                  <Checkbox
+                    id="remember"
+                    className="mt-0.5"
+                    checked={remember}
+                    onCheckedChange={(on) => setRemember(on === true)}
+                    disabled={isLoading}
+                  />
+                  <Label htmlFor="remember" className="leading-5 font-normal">
+                    Save these details, so that next time only the code is asked for
+                  </Label>
+                </div>
+              ) : null}
+
               {error && (
                 <Alert variant="destructive">
                   <CircleAlert />
@@ -344,6 +415,26 @@ export default function BrokerTOTP() {
             </form>
 
             <div className="flex flex-col gap-3 text-sm leading-5">
+              {codeOnly ? (
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-0">
+                  <button
+                    type="button"
+                    className={FOOTER_LINK}
+                    disabled={isLoading}
+                    onClick={() => setTyping(true)}
+                  >
+                    Use other details
+                  </button>
+                  <button
+                    type="button"
+                    className={FOOTER_LINK}
+                    disabled={isLoading}
+                    onClick={handleForget}
+                  >
+                    Forget saved details
+                  </button>
+                </div>
+              ) : null}
               <div className="flex flex-wrap items-center gap-x-4 gap-y-0">
                 <Link to="/broker" className={FOOTER_LINK}>
                   <ArrowLeft aria-hidden="true" className="size-3.5" />

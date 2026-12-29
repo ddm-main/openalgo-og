@@ -54,6 +54,7 @@ Columns rotated:
     - users.totp_secret    (was plaintext for some installs)
     - flow_workflows.api_key   (was plaintext for some installs)
     - broker_keys.api_key, api_secret, api_key_market, api_secret_market
+    - broker_sign_ins.details (saved broker sign-in details)
     - alert_channels.webhook_url (Slack and Discord alert webhooks)
   apikeys.api_key_hash:
     - re-derived from the decrypted api_key plaintext (Argon2 + new pepper)
@@ -285,6 +286,7 @@ class Rotator:
             "flow_workflows.api_key": 0,
             "flow_workflows.api_key_plaintext_promoted": 0,
             "broker_keys": 0,
+            "broker_sign_ins": 0,
             "alert_channels.webhook_url": 0,
         }
 
@@ -497,6 +499,21 @@ class Rotator:
                         (_encrypt(self.new_auth, pt), row_id),
                     )
                     self.stats["broker_keys"] += 1
+
+        # ---- broker_sign_ins (saved broker sign-in details, always ciphertext) ----
+        if self._table_exists("broker_sign_ins"):
+            for row_id, value in self.conn.execute(
+                "SELECT id, details FROM broker_sign_ins"
+            ).fetchall():
+                pt, was_enc = _try_decrypt(self.old_auth, value)
+                if not was_enc:
+                    print(f"  WARN: broker_sign_ins row {row_id}: cannot decrypt, leaving alone")
+                    continue
+                self.conn.execute(
+                    "UPDATE broker_sign_ins SET details = ? WHERE id = ?",
+                    (_encrypt(self.new_auth, pt), row_id),
+                )
+                self.stats["broker_sign_ins"] += 1
 
         # ---- alert_channels.webhook_url (Slack and Discord webhooks) ----
         # Always ciphertext. One that does not decrypt is left alone: the trader

@@ -115,3 +115,21 @@ def test_a_missing_or_malformed_salt_falls_back_like_the_app(monkeypatch, rotate
     monkeypatch.setenv("FERNET_SALT", salt)
 
     assert rotate_pepper._auth_db_salt() == b"openalgo_static_salt"
+
+
+def test_saved_broker_sign_in_details_are_rotated(tmp_path, monkeypatch, rotate_pepper):
+    salt = os.urandom(16)
+    monkeypatch.setenv("FERNET_SALT", salt.hex())
+    db_file = tmp_path / "openalgo.db"
+    with sqlite3.connect(db_file) as conn:
+        conn.execute("CREATE TABLE broker_sign_ins (id INTEGER PRIMARY KEY, details TEXT)")
+        conn.execute(
+            "INSERT INTO broker_sign_ins (details) VALUES (?)",
+            (_fernet(OLD_PEPPER, salt).encrypt(b"kept").decode(),),
+        )
+
+    assert _rotate(rotate_pepper, db_file)["broker_sign_ins"] == 1
+
+    with sqlite3.connect(db_file) as conn:
+        (stored,) = conn.execute("SELECT details FROM broker_sign_ins").fetchone()
+    assert _fernet(NEW_PEPPER, salt).decrypt(stored.encode()) == b"kept"

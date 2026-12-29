@@ -142,6 +142,7 @@ def ensure_broker_keys_columns(target_engine=None):
 
 def init_db():
     """Create the broker keys and broker login tables."""
+    from database import saved_sign_in_db  # noqa: F401 - its tables are made with these
     from database.db_init_helper import init_db_with_logging
 
     init_db_with_logging(Base, engine, "Broker Keys DB", logger)
