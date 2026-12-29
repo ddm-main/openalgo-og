@@ -861,6 +861,28 @@ def count_live_running_strategies(user_id: str) -> int:
         db_session.remove()
 
 
+def count_open_sandbox_runs(user_id: str) -> int:
+    """How many Sandbox runs of a user are open, whose positions a cleared Sandbox would lose."""
+    try:
+        return (
+            db_session.query(SmStrategyRun)
+            .join(SmStrategy, SmStrategy.id == SmStrategyRun.strategy_id)
+            .filter(
+                SmStrategy.user_id == user_id,
+                SmStrategyRun.mode != "live",
+                SmStrategyRun.stopped_at.is_(None),
+            )
+            .count()
+        )
+    except OperationalError as exc:
+        # No strategy table yet: nothing can be running.
+        if "no such table" in str(exc).lower():
+            return 0
+        raise
+    finally:
+        db_session.remove()
+
+
 def live_run_brokers(user_id: str) -> list[str]:
     """The brokers a user's running Live runs trade on, as each run recorded it.
 

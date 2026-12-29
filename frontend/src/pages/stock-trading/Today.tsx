@@ -29,6 +29,7 @@ import { DeskEvents } from '@/components/trade-desk/DeskEvents'
 import { ClosedTrades, OpenTrades } from '@/components/trade-desk/DeskTrades'
 import { MorningReview } from '@/components/trade-desk/MorningReview'
 import { PlaceOrder } from '@/components/trade-desk/PlaceOrder'
+import { StartFresh } from '@/components/trade-desk/StartFresh'
 import { DAY_ENDS } from '@/components/trade-desk/words'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/page-loader'
@@ -285,6 +286,7 @@ function TodayDesk({ state }: { state: StockTradingState }) {
               Scan now
             </Button>
           ) : null}
+          <StartFresh />
           <StockSettings />
         </div>
       </div>

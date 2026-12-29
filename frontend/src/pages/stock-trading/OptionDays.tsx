@@ -16,6 +16,7 @@ import { Loading, Problem } from '@/components/stock-trading/Section'
 import { useDayTrades } from '@/components/stock-trading/useDayTrades'
 import { useShownDay } from '@/components/stock-trading/useShownDay'
 import { priceText } from '@/components/trade-desk/format'
+import { StartFresh } from '@/components/trade-desk/StartFresh'
 import { Button } from '@/components/ui/button'
 import { PageHeader } from '@/components/ui/page-header'
 import { INSET, MISSING, RULE_LINE } from '@/lib/classes'
@@ -91,6 +92,9 @@ function OptionDaysDesk({
             Today
           </Button>
         ) : null}
+        <div className="ml-auto">
+          <StartFresh />
+        </div>
       </div>
       <Day key={date} date={date} isToday={date === now.today} />
     </>

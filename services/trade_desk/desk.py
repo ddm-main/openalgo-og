@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import threading
 from collections import Counter
 from dataclasses import asdict, replace
 from datetime import datetime, timedelta
@@ -46,6 +47,16 @@ _LAST_LOOK = signals.MARKET_CLOSE + 10
 _flips: dict[int, Want] = {}
 #: Signals that wait for a closing trade to make room or for a price, by run and instrument.
 _waiting: dict[tuple[int, market.Instrument], Want] = {}
+
+
+#: Held for a trader's whole pass, and while the Sandbox is cleared.
+passing = threading.Lock()
+
+
+def forget(trade_ids: set[int]) -> None:
+    """Drop what waits for trades that were cleared. The caller holds ``passing``."""
+    for trade_id in trade_ids & set(_flips):
+        del _flips[trade_id]
 
 
 # --- The day -------------------------------------------------------------------
@@ -342,14 +353,15 @@ def tick() -> None:
     in_hours = is_trading_day(now.date()) and MARKET_OPEN <= minute < _LAST_LOOK
     try:
         for user_id in store.users_with_runs():
-            try:
-                ctx = Context(user_id, scan.api_key_for(user_id), now)
-            except scan.ScanError as error:
-                logger.warning("Running strategies cannot be managed: %s", error)
-                continue
-            if in_hours:
-                _pass(ctx)
-            _end_stopped(ctx)
+            with passing:
+                try:
+                    ctx = Context(user_id, scan.api_key_for(user_id), now)
+                except scan.ScanError as error:
+                    logger.warning("Running strategies cannot be managed: %s", error)
+                    continue
+                if in_hours:
+                    _pass(ctx)
+                _end_stopped(ctx)
     except Exception:
         logger.exception("Managing running strategies failed")
     finally:

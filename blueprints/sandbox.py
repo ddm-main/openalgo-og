@@ -18,7 +18,6 @@ from flask import (
 from database.sandbox_db import (
     SandboxFunds,
     SandboxHoldings,
-    SandboxOrders,
     SandboxPositions,
     SandboxTrades,
     db_session,
@@ -27,6 +26,9 @@ from database.sandbox_db import (
     set_config,
 )
 from limiter import limiter
+from services.sandbox_reset import pause_engines as _pause_sandbox_engines
+from services.sandbox_reset import resume_engines as _resume_sandbox_engines
+from services.sandbox_reset import wipe_account as _wipe_sandbox_account
 from utils.logging import get_logger
 from utils.runtime import gthread_active
 from utils.session import check_session_validity
@@ -389,128 +391,6 @@ def _reset_config_locked():
         return jsonify(
             {"status": "error", "message": f"Error resetting configuration: {str(e)}"}
         ), 500
-
-
-def _pause_sandbox_engines():
-    """Stop the sandbox execution engine and square-off scheduler if they run.
-
-    Returns:
-        Which of the two were running, for :func:`_resume_sandbox_engines`.
-    """
-    from sandbox.execution_thread import is_execution_engine_running, stop_execution_engine
-    from sandbox.squareoff_thread import is_squareoff_scheduler_running, stop_squareoff_scheduler
-
-    paused = {
-        "engine": is_execution_engine_running(),
-        "scheduler": is_squareoff_scheduler_running(),
-    }
-    if paused["engine"]:
-        stop_execution_engine()
-    if paused["scheduler"]:
-        stop_squareoff_scheduler()
-    return paused
-
-
-def _resume_sandbox_engines(paused):
-    """Start again what :func:`_pause_sandbox_engines` stopped, if analyze mode is still on."""
-    try:
-        from database.settings_db import get_analyze_mode
-
-        if not get_analyze_mode():
-            logger.info("Analyze mode was switched off during the reset; engines stay stopped")
-            return
-        if paused.get("engine"):
-            from sandbox.execution_thread import start_execution_engine
-
-            start_execution_engine()
-        if paused.get("scheduler"):
-            from sandbox.squareoff_thread import start_squareoff_scheduler
-
-            start_squareoff_scheduler()
-    except Exception:
-        logger.exception("Could not restart the sandbox engines after the reset")
-
-
-def _wipe_sandbox_account(user_id, starting_capital_value):
-    """Delete a user's sandbox orders, trades, positions, holdings and P&L; reset funds.
-
-    One transaction: either all of it is cleared or none of it is. The first
-    DELETE takes the database's write lock and it is held to the commit, so no
-    other writer can land between the funds read below and the reset of it.
-    """
-    # Clear all sandbox data for the current user
-    try:
-        # Delete all orders
-        deleted_orders = SandboxOrders.query.filter_by(user_id=user_id).delete()
-        logger.info(f"Deleted {deleted_orders} sandbox orders for user {user_id}")
-
-        # Delete all trades
-        deleted_trades = SandboxTrades.query.filter_by(user_id=user_id).delete()
-        logger.info(f"Deleted {deleted_trades} sandbox trades for user {user_id}")
-
-        # Delete all positions
-        deleted_positions = SandboxPositions.query.filter_by(user_id=user_id).delete()
-        logger.info(f"Deleted {deleted_positions} sandbox positions for user {user_id}")
-
-        # Delete all holdings
-        deleted_holdings = SandboxHoldings.query.filter_by(user_id=user_id).delete()
-        logger.info(f"Deleted {deleted_holdings} sandbox holdings for user {user_id}")
-
-        # Delete all daily P&L history
-        from database.sandbox_db import SandboxDailyPnL
-
-        deleted_daily_pnl = SandboxDailyPnL.query.filter_by(user_id=user_id).delete()
-        logger.info(f"Deleted {deleted_daily_pnl} daily P&L records for user {user_id}")
-
-        # Reset funds to starting capital
-        from datetime import datetime
-        from decimal import Decimal
-
-        import pytz
-
-        fund = SandboxFunds.query.filter_by(user_id=user_id).first()
-        starting_capital = Decimal(starting_capital_value)
-
-        if fund:
-            # Reset existing fund
-            fund.total_capital = starting_capital
-            fund.available_balance = starting_capital
-            fund.used_margin = Decimal("0.00")
-            fund.unrealized_pnl = Decimal("0.00")
-            fund.realized_pnl = Decimal("0.00")
-            fund.today_realized_pnl = Decimal("0.00")
-            fund.total_pnl = Decimal("0.00")
-            fund.total_charges = Decimal("0.00")
-            fund.today_charges = Decimal("0.00")
-            fund.last_reset_date = datetime.now(pytz.timezone("Asia/Kolkata"))
-            fund.reset_count = (fund.reset_count or 0) + 1
-            logger.info(f"Reset sandbox funds for user {user_id}")
-        else:
-            # Create new fund record
-            fund = SandboxFunds(
-                user_id=user_id,
-                total_capital=starting_capital,
-                available_balance=starting_capital,
-                used_margin=Decimal("0.00"),
-                unrealized_pnl=Decimal("0.00"),
-                realized_pnl=Decimal("0.00"),
-                today_realized_pnl=Decimal("0.00"),
-                total_pnl=Decimal("0.00"),
-                total_charges=Decimal("0.00"),
-                today_charges=Decimal("0.00"),
-                last_reset_date=datetime.now(pytz.timezone("Asia/Kolkata")),
-                reset_count=1,
-            )
-            db_session.add(fund)
-            logger.info(f"Created new sandbox funds for user {user_id}")
-
-        db_session.commit()
-        logger.info(f"Successfully reset all sandbox data for user {user_id}")
-
-    except Exception as e:
-        db_session.rollback()
-        logger.exception(f"Error clearing sandbox data: {str(e)}")
-        raise
 
 
 @sandbox_bp.route("/reload-squareoff", methods=["POST"])

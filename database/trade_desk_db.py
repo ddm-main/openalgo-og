@@ -7,7 +7,7 @@ a trade's state. A page asks for something by setting a flag, such as
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from datetime import date, datetime, timedelta
 from typing import Any
 
@@ -203,6 +203,18 @@ class DeskDay(Base):
 
     user_id: Mapped[str] = mapped_column(String(80), primary_key=True)
     day: Mapped[date] = mapped_column(Date, primary_key=True)
+
+
+class DeskRound(Base):
+    """What the Sandbox made until the trader started fresh, with every trade in it."""
+
+    __tablename__ = "desk_rounds"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[str] = mapped_column(String(80), nullable=False, index=True)
+    started_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    ended_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    result: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
 
 
 def init_db() -> None:
@@ -515,6 +527,80 @@ def orders_of(trade_ids: Iterable[int], *statuses: str) -> list[dict[str, Any]]:
     if statuses:
         rows = rows.filter(DeskOrder.status.in_(statuses))
     return [_dict(row) for row in rows.order_by(DeskOrder.id)]
+
+
+# --- Starting fresh ------------------------------------------------------------
+
+
+def sandbox_trades(user_id: str) -> list[dict[str, Any]]:
+    """Every Sandbox trade that opened, closed or not."""
+    rows = db_session.query(DeskTrade).filter(
+        DeskTrade.user_id == user_id,
+        DeskTrade.mode == "sandbox",
+        DeskTrade.entry_price.is_not(None),
+    )
+    return [_dict(row) for row in rows.order_by(DeskTrade.id)]
+
+
+def rounds_of(user_id: str) -> list[dict[str, Any]]:
+    """The rounds that ended, newest first."""
+    rows = db_session.query(DeskRound).filter_by(user_id=user_id).order_by(DeskRound.id.desc())
+    return [_dict(row) for row in rows]
+
+
+def start_round(
+    user_id: str,
+    result: Mapping[str, Any] | None,
+    money: Mapping[str, Any],
+    now: datetime,
+    clear_account: Callable[[], None],
+) -> None:
+    """Save the round that ends, clear its Sandbox trades and begin the counts of its runs again.
+
+    ``clear_account`` empties the Sandbox account, which is in another database. It runs once
+    everything here is written and before it is committed, so when it fails nothing here changes.
+    ``result`` is None when nothing was traded, and then no round is saved.
+    """
+    trades = db_session.query(DeskTrade).filter_by(user_id=user_id, mode="sandbox")
+    runs = db_session.query(DeskRun).filter_by(user_id=user_id, mode="sandbox")
+    trade_ids = trades.with_entities(DeskTrade.id).scalar_subquery()
+    run_ids = runs.with_entities(DeskRun.id).scalar_subquery()
+    try:
+        if result is not None:
+            first = db_session.query(func.min(DeskTrade.created_at)).filter(
+                DeskTrade.user_id == user_id, DeskTrade.mode == "sandbox"
+            )
+            db_session.add(
+                DeskRound(
+                    user_id=user_id,
+                    started_at=first.scalar(),
+                    ended_at=now,
+                    result=dict(result),
+                )
+            )
+        db_session.query(DeskOrder).filter(DeskOrder.trade_id.in_(trade_ids)).delete(
+            synchronize_session=False
+        )
+        db_session.query(DeskEvent).filter(
+            DeskEvent.user_id == user_id, DeskEvent.run_id.in_(run_ids)
+        ).delete(synchronize_session=False)
+        trades.delete(synchronize_session=False)
+        # A run that is off has no trades left to show.
+        runs.filter(DeskRun.status == "off").delete(synchronize_session=False)
+        runs.update(
+            _columns({"day": None, "state": {}, "limits": None, "note": ""}),
+            synchronize_session=False,
+        )
+        saved = {**get_settings(user_id), **money}
+        db_session.merge(DeskSettings(user_id=user_id, config=saved))
+        db_session.flush()
+        clear_account()
+        db_session.commit()
+    except Exception:
+        db_session.rollback()
+        raise
+    # The rows were changed without the session's own copies of them.
+    db_session.expire_all()
 
 
 # --- Activity ------------------------------------------------------------------

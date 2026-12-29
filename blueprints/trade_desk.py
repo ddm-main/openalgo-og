@@ -27,6 +27,7 @@ from services.trade_desk import (
     book,
     by_hand,
     checks,
+    fresh,
     history,
     schedule,
     settings,
@@ -379,6 +380,23 @@ def save_settings() -> ResponseReturnValue:
     """Save what holds for every setup together."""
     config = settings.parse(request.get_json(silent=True))
     settings.save(session["user"], config, now_ist().date())
+    return jsonify({"status": "success"})
+
+
+@trade_desk_bp.route("/api/fresh", methods=["GET"])
+@check_session_validity
+@_api_limit
+def show_fresh() -> ResponseReturnValue:
+    """What starting fresh would clear, and the rounds that ended before."""
+    return jsonify({"status": "success", "data": fresh.shown(session["user"])})
+
+
+@trade_desk_bp.route("/api/fresh", methods=["POST"])
+@check_session_validity
+@_api_limit
+def start_fresh() -> ResponseReturnValue:
+    """Clear the Sandbox. Body: ``{"stock_money": 100000, "option_money": 100000}``."""
+    fresh.start(session["user"], _body("stock_money", "option_money"), now_ist())
     return jsonify({"status": "success"})
 
 

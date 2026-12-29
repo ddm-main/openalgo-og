@@ -157,6 +157,7 @@ jobs:
             test/trade_desk/test_buying_more.py \
             test/trade_desk/test_by_hand.py \
             test/trade_desk/test_day_message.py \
+            test/trade_desk/test_fresh.py \
             test/trade_desk/test_kept_for_swing.py \
             test/trade_desk/test_crossings.py \
             test/trade_desk/test_desk.py \

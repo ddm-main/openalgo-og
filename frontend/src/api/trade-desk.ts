@@ -10,6 +10,7 @@ const BASE = '/trade-desk/api'
 
 export const DESK_KEY = ['trade-desk'] as const
 export const deskKey = (kinds: SetupKind[]) => [...DESK_KEY, 'desk', ...kinds] as const
+export const FRESH_KEY = [...DESK_KEY, 'fresh'] as const
 export const REVIEW_KEY = [...DESK_KEY, 'review'] as const
 
 export type TradeMode = 'sandbox' | 'live'
@@ -166,6 +167,28 @@ export interface Desk {
   events: DeskEvent[]
   settings: DeskSettings
   overrides: StockValues[]
+}
+
+interface Tally {
+  trades: number
+  wins: number
+  /** After charges. */
+  net: number
+  charges: number
+}
+
+/** What starting fresh would clear, and what the rounds before it made. */
+export interface Fresh extends Tally {
+  open: number
+  stock_money: number
+  option_money: number
+  /** Newest first. */
+  rounds: (Tally & {
+    number: number
+    started_at: string
+    ended_at: string
+    strategies: (Tally & { setup_id: number; kind: SetupKind; name: string })[]
+  })[]
 }
 
 export interface ReadyCheck {
@@ -354,6 +377,13 @@ export const tradeDeskApi = {
 
   answer: async (tradeId: number, held: boolean): Promise<void> => {
     await webClient.post(`${BASE}/trades/${tradeId}/answer`, { held })
+  },
+
+  fresh: async (): Promise<Fresh> =>
+    (await webClient.get<Envelope<Fresh>>(`${BASE}/fresh`)).data.data,
+
+  startFresh: async (money: { stock_money: number; option_money: number }): Promise<void> => {
+    await webClient.post(`${BASE}/fresh`, money)
   },
 
   saveSettings: async (settings: DeskSettings): Promise<void> => {

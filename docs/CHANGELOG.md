@@ -30,6 +30,13 @@ below that point to them have no file here.
 
 ### Stock Trading and Option Trading sections
 
+- **Start fresh clears the Sandbox and begins again.** The button on Today and
+  on Option Days clears every Sandbox order, position, holding and result, also
+  those made from other pages, and sets the money for stocks and for options.
+  Running strategies stay on with their settings, and their counts for the day
+  begin at zero. What the round made is kept under Earlier rounds. Live is not
+  touched. It is refused while a Sandbox strategy of the Strategy page runs.
+
 - **The morning review no longer asks for a broker login you have already made.** The message was
   left from an earlier day. It now shows only for a review of today, which is repeated every 5
   minutes until the market closes, also when OpenAlgo is started late.
