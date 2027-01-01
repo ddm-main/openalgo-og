@@ -14,10 +14,13 @@ import { BAND_BUTTON } from '@/components/books-a/bookStyles'
 import { STOCK_KINDS } from '@/components/stock-trading/holds'
 import { Loading, Problem } from '@/components/stock-trading/Section'
 import { StockSettings } from '@/components/stock-trading/StockSettings'
+import { DeskSettingsPanel } from '@/components/trade-desk/DeskSettingsPanel'
+import { PastDays } from '@/components/trade-desk/PastDays'
 import { StartSetup } from '@/components/trade-desk/StartSetup'
 import { StopStrategy } from '@/components/trade-desk/StopStrategy'
 import { Improvements } from '@/components/trade-setups/Improvements'
 import { NewStrategy } from '@/components/trade-setups/NewStrategy'
+import { QuickChange } from '@/components/trade-setups/QuickChange'
 import { StrategyResults } from '@/components/trade-setups/StrategyResults'
 import { StrategySettings } from '@/components/trade-setups/StrategySettings'
 import { Running, type Strategy, StrategyTable } from '@/components/trade-setups/StrategyTable'
@@ -212,6 +215,9 @@ export default function Strategies({ section }: { section: 'stock' | 'option' })
   const chosen = strategies.find(({ setup }) => String(setup.id) === params.get('strategy'))
   const running = new Set(desk.data.runs.map((run) => run.setup_id))
   const isListed = ({ setup }: Strategy) => !setup.hidden || running.has(setup.id)
+  const unsaved = new Set(
+    strategies.flatMap((each) => (isChanged(each.setup, draftOf(each)) ? [each.setup.id] : []))
+  )
   const hidden = strategies.filter((each) => !isListed(each)).length
   const recordsError = made.find((each) => each.error)?.error
   const asked = strategies.find(({ setup }) => setup.id === starting)
@@ -258,23 +264,19 @@ export default function Strategies({ section }: { section: 'stock' | 'option' })
                 {showHidden ? 'Leave out hidden' : `Show hidden (${hidden})`}
               </Button>
             ) : null}
-            {section === 'stock' ? <StockSettings /> : null}
+            {section === 'stock' ? <StockSettings /> : <DeskSettingsPanel />}
+            <QuickChange strategies={strategies.filter(isListed)} unsaved={unsaved} />
             <NewStrategy strategies={strategies} onAdded={open} />
           </div>
           <StrategyTable
             strategies={showHidden ? strategies : strategies.filter(isListed)}
             runs={desk.data.runs}
             records={records}
-            unsaved={
-              new Set(
-                strategies.flatMap((each) =>
-                  isChanged(each.setup, draftOf(each)) ? [each.setup.id] : []
-                )
-              )
-            }
+            unsaved={unsaved}
             onOpen={(id) => open(id, 'results')}
             onStart={setStarting}
           />
+          <PastDays kinds={kinds} />
         </>
       )}
       {asked ? (

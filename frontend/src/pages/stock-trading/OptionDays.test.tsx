@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DeskTrade } from '@/api/trade-desk'
 import { renderWithQuery } from '@/test/queryRender'
 import { screen, waitFor, within } from '@/test/test-utils'
+import { base, run } from './deskFixture'
 import OptionDays from './OptionDays'
 
 const setups = vi.hoisted(() => ({
@@ -11,7 +12,7 @@ const setups = vi.hoisted(() => ({
   tests: vi.fn(),
   setups: vi.fn(),
 }))
-const desk = vi.hoisted(() => ({ day: vi.fn(), ready: vi.fn() }))
+const desk = vi.hoisted(() => ({ day: vi.fn(), ready: vi.fn(), desk: vi.fn() }))
 vi.mock('@/api/trade-setups', async (original) => ({
   ...(await original<typeof import('@/api/trade-setups')>()),
   tradeSetupsApi: setups,
@@ -67,37 +68,40 @@ beforeEach(() => {
   setups.tests.mockResolvedValue({ tests: [], most_setups: 4 })
   setups.setups.mockResolvedValue({ setups: [{ id: 1 }], settings: null })
   desk.day.mockResolvedValue([])
+  desk.desk.mockResolvedValue(base)
   desk.ready.mockResolvedValue({ closed: null, parts: [] })
 })
 
-const band = () => screen.findByRole('region', { name: 'The day in short' })
+const band = () => screen.findByRole('region', { name: 'Today in short' })
 
 describe('OptionDays', () => {
   it('shows how the index moved, the option chosen and what it made', async () => {
-    desk.day.mockResolvedValue([trade])
+    desk.desk.mockResolvedValue({ ...base, runs: [{ ...run, money: 690 }], closed: [trade] })
     renderWithQuery(<OptionDays />, { route: '/option-trading' })
     await waitFor(async () => expect(await band()).toHaveTextContent('25,250.00'))
     expect(await band()).toHaveTextContent('+1.00%')
     expect(await band()).toHaveTextContent('24,990.00 to 25,300.00')
     expect(await band()).toHaveTextContent('1 of 1 (100%)')
     expect(await band()).toHaveTextContent('₹690')
-    const trades = within(screen.getByRole('table', { name: 'Trades' }))
+    const trades = within(screen.getByRole('table', { name: 'Closed today' }))
     expect(trades.getByText(/NIFTY29DEC2625250CE/)).toBeVisible()
-    expect(desk.day).toHaveBeenCalledWith(['option'], '2026-12-24')
+    expect(desk.desk).toHaveBeenCalledWith(['option'])
     expect(setups.indexes).toHaveBeenCalledWith('2026-12-24')
   })
 
-  it('says where option trades start when there is none yet today', async () => {
+  it('says where to start a strategy when none runs', async () => {
+    renderWithQuery(<OptionDays />, { route: '/option-trading' })
+    expect(await screen.findByRole('link', { name: 'Open Strategies' })).toHaveAttribute(
+      'href',
+      '/option-trading/strategies'
+    )
+    expect(screen.queryByText('No option was traded yet today')).toBeNull()
+  })
+
+  it('says that nothing was traded yet while a strategy runs', async () => {
+    desk.desk.mockResolvedValue({ ...base, runs: [run] })
     renderWithQuery(<OptionDays />, { route: '/option-trading' })
     expect(await screen.findByText('No option was traded yet today')).toBeVisible()
-    expect(screen.getByRole('link', { name: 'Run Option Strategies' })).toHaveAttribute(
-      'href',
-      '/option-trading/run'
-    )
-    expect(screen.getByRole('link', { name: 'Configure' })).toHaveAttribute(
-      'href',
-      '/option-trading/setups'
-    )
   })
 
   it('opens on the last trading day when the market is closed', async () => {

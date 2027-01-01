@@ -637,8 +637,24 @@ describe('Today', () => {
     const band = screen.getByRole('region', { name: 'Today in short' })
     expect(band).toHaveTextContent('Open trades1')
     expect(band).toHaveTextContent('1 of 1 (100%)')
-    expect(band).toHaveTextContent('Sandbox profit-₹121')
+    expect(band).toHaveTextContent('Sandbox profit₹149')
     expect(band).not.toHaveTextContent('Live profit')
+  })
+
+  it("keeps a stopped strategy's trades in the day's profit, Live apart from Sandbox", async () => {
+    const closed = { ...trade, status: 'closed' as const, exit_reason: 'stop' }
+    desk.desk.mockResolvedValue({
+      ...base,
+      runs: [],
+      closed: [
+        { ...closed, id: 10, money: -300 },
+        { ...closed, id: 11, mode: 'live' as const, money: 40 },
+      ],
+    })
+    renderWithQuery(<Today />)
+    const band = await screen.findByRole('region', { name: 'Today in short' })
+    expect(band).toHaveTextContent('Sandbox profit-₹300')
+    expect(band).toHaveTextContent('Live profit₹40')
   })
 
   it('names what keeps a strategy from trading, and nothing when all is well', async () => {

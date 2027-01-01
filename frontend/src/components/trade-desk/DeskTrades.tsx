@@ -196,6 +196,8 @@ function Why({ trade }: { trade: DeskTrade }) {
     <span className="text-text-2 block text-xs">
       {trade.why ? `Opened because ${trade.why}. ` : null}
       {added}₹{priceText(trade.amount)} used{risked}
+      {trade.score === null ? null : `. Score ${trade.score} of 100`}
+      {trade.ai ? <span className="block">AI check: {trade.ai}</span> : null}
     </span>
   )
 }
@@ -208,16 +210,82 @@ function stateOf(trade: DeskTrade): string {
   return trade.kept ? 'Kept for swing' : 'Open'
 }
 
-export function OpenTrades({ trades }: { trades: DeskTrade[] }) {
+const clock = new Intl.DateTimeFormat('en-IN', { timeStyle: 'medium', timeZone: 'Asia/Kolkata' })
+
+/** The open trades of one running strategy, under its name and what they make together. */
+function StrategyTrades({ trades }: { trades: DeskTrade[] }) {
+  const [{ setup, mode }] = trades
+  const total = trades.reduce((sum, trade) => sum + trade.money, 0)
   return (
-    <Section title="Open trades">
+    <TableBody>
+      <TableRow className="bg-raised">
+        <th scope="rowgroup" colSpan={5} className="px-3 py-1.5 text-left text-sm font-medium">
+          <span className="mr-2">{setup}</span>
+          <ModeBadge mode={mode} />
+        </th>
+        <TableCell className={cn('text-right font-mono', signTone(total))}>
+          {priceText(total)}
+        </TableCell>
+        <TableCell colSpan={2} />
+      </TableRow>
+      {trades.map((trade) => (
+        <TableRow key={trade.id}>
+          <TableCell>
+            <ChartButton trade={trade} />
+            <span className="mt-0.5 flex items-center gap-2">
+              <Side trade={trade} />
+              <span className="font-mono">{trade.held}</span>
+            </span>
+          </TableCell>
+          <TableCell className="text-right font-mono">{price(trade.entry_price)}</TableCell>
+          <TableCell className="text-right font-mono">{price(trade.last_price)}</TableCell>
+          <TableCell className="text-right font-mono">{price(trade.stop)}</TableCell>
+          <TableCell className="text-right font-mono">{price(trade.target)}</TableCell>
+          <TableCell className={cn('text-right font-mono', signTone(trade.money))}>
+            {priceText(trade.money)}
+          </TableCell>
+          <TableCell className="min-w-56 whitespace-normal">
+            {stateOf(trade)}
+            <Why trade={trade} />
+            {trade.judged_on === trade.symbol ? null : (
+              <span className="text-text-2 block text-xs">
+                Stop loss and target are {trade.judged_on} levels
+              </span>
+            )}
+          </TableCell>
+          <TableCell className="text-right">
+            <OpenActions trade={trade} />
+          </TableCell>
+        </TableRow>
+      ))}
+    </TableBody>
+  )
+}
+
+/** Every open trade, under the strategy that took it. */
+export function OpenTrades({
+  trades,
+  pricedAt,
+}: {
+  trades: DeskTrade[]
+  /** When live prices were last read, or null before the first time. */
+  pricedAt: string | null
+}) {
+  const byRun = new Map<number, DeskTrade[]>()
+  for (const trade of trades) {
+    const own = byRun.get(trade.run_id)
+    if (own) own.push(trade)
+    else byRun.set(trade.run_id, [trade])
+  }
+  return (
+    <Section
+      title="Open trades"
+      detail={pricedAt ? `Prices at ${clock.format(new Date(pricedAt))}.` : undefined}
+    >
       <Table className={BOOK_TABLE} aria-label="Open trades">
         <TableHeader>
           <TableRow>
             <TableHead>Symbol</TableHead>
-            <TableHead>Side</TableHead>
-            <TableHead>Mode</TableHead>
-            <TableHead className="text-right">Quantity</TableHead>
             <TableHead className="text-right">Entry price</TableHead>
             <TableHead className="text-right">Price now</TableHead>
             <TableHead className="text-right">Stop loss</TableHead>
@@ -229,42 +297,9 @@ export function OpenTrades({ trades }: { trades: DeskTrade[] }) {
             </TableHead>
           </TableRow>
         </TableHeader>
-        <TableBody>
-          {trades.map((trade) => (
-            <TableRow key={trade.id}>
-              <TableCell>
-                <ChartButton trade={trade} />
-                <span className="text-text-2 block text-xs">{trade.setup}</span>
-              </TableCell>
-              <TableCell>
-                <Side trade={trade} />
-              </TableCell>
-              <TableCell>
-                <ModeBadge mode={trade.mode} />
-              </TableCell>
-              <TableCell className="text-right font-mono">{trade.held}</TableCell>
-              <TableCell className="text-right font-mono">{price(trade.entry_price)}</TableCell>
-              <TableCell className="text-right font-mono">{price(trade.last_price)}</TableCell>
-              <TableCell className="text-right font-mono">{price(trade.stop)}</TableCell>
-              <TableCell className="text-right font-mono">{price(trade.target)}</TableCell>
-              <TableCell className={cn('text-right font-mono', signTone(trade.money))}>
-                {priceText(trade.money)}
-              </TableCell>
-              <TableCell className="min-w-56 whitespace-normal">
-                {stateOf(trade)}
-                <Why trade={trade} />
-                {trade.judged_on === trade.symbol ? null : (
-                  <span className="text-text-2 block text-xs">
-                    Stop loss and target are {trade.judged_on} levels
-                  </span>
-                )}
-              </TableCell>
-              <TableCell className="text-right">
-                <OpenActions trade={trade} />
-              </TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
+        {[...byRun].map(([id, own]) => (
+          <StrategyTrades key={id} trades={own} />
+        ))}
       </Table>
     </Section>
   )

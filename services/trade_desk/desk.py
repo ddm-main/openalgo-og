@@ -48,6 +48,8 @@ _flips: dict[int, Want] = {}
 #: Signals that wait for a closing trade to make room or for a price, by run and instrument.
 _waiting: dict[tuple[int, market.Instrument], Want] = {}
 
+#: When live prices were last read for a trader, shown beside the open trades.
+priced_at: dict[str, datetime] = {}
 
 #: Held for a trader's whole pass, and while the Sandbox is cleared.
 passing = threading.Lock()
@@ -197,6 +199,8 @@ def read_prices(ctx: Context, wants: list[Want], to_keep: list[Row]) -> None:
     for row in (*ctx.trades, *to_keep):
         wanted |= {judged(row), (row["symbol"], row["exchange"])}
     ctx.prices = market.prices(wanted, ctx.api_key)
+    if ctx.prices:
+        priced_at[ctx.user_id] = ctx.at
 
 
 # --- Signals ---------------------------------------------------------------------------------

@@ -173,6 +173,8 @@ export const orderPlanKey = (asked: OrderAsked) => ['order-plan', asked] as cons
 export interface Desk {
   /** Whether the market has closed for the day. */
   over: boolean
+  /** When live prices were last read for the open trades, or null before the first time. */
+  priced_at: string | null
   setups: { id: number; name: string; kind: SetupKind; hidden: boolean }[]
   runs: DeskRun[]
   open: DeskTrade[]
@@ -320,6 +322,34 @@ export interface Study {
     | null
 }
 
+interface Result {
+  trades: number
+  wins: number
+  /** After charges. */
+  net: number
+}
+
+/** What the AI check did for one strategy. */
+export interface AiResults {
+  /** Trades it was asked about, and those made without it. */
+  checked: Result
+  unchecked: Result
+  /** What it refused, and what those of them that could be followed would have made. */
+  refused: Result & { count: number }
+  /** How many trades were not opened because no AI answered. */
+  unanswered: number
+  newest: {
+    id: number
+    at: string
+    symbol: string
+    action: 'BUY' | 'SELL'
+    answer: 'take' | 'smaller' | 'skip' | 'none'
+    reason: string
+    by: string
+    would_have_made: number | null
+  }[]
+}
+
 /** One thing a day of trading needs, and what to do when it is missing. */
 export interface ReadyPart {
   name: 'broker' | 'prices' | 'stocks' | 'ai' | 'strategies'
@@ -329,6 +359,11 @@ export interface ReadyPart {
 }
 
 export const tradeDeskApi = {
+  /** Whether the AI check helps a strategy. */
+  opinions: async (setupId: number, mode: TradeMode): Promise<AiResults> =>
+    (await webClient.get<Envelope<AiResults>>(`${BASE}/opinions/${setupId}`, { params: { mode } }))
+      .data.data,
+
   /** Why there is no trading now, or null, and what trading needs. */
   ready: async (kinds: SetupKind[]): Promise<{ closed: string | null; parts: ReadyPart[] }> =>
     (

@@ -1871,6 +1871,11 @@
    "why": "Signals waiting for a closing trade to make room; one job empties and refills it every few seconds, and a signal goes when it is too old."
   },
   {
+   "id": "services/trade_desk/desk.py:priced_at",
+   "role": "state",
+   "why": "When live prices were last read, one entry for each trader; the desk's own job writes it and the page only shows it."
+  },
+  {
    "id": "services/trade_desk/signals.py:_read",
    "role": "state",
    "why": "The candle each running setup last read, so one is not acted on twice; one job reads and writes it, and entries older than 15 days are dropped."

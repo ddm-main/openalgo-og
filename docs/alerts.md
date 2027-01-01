@@ -49,8 +49,8 @@ what it did in one line: how many of what at which price, the amount, why the
 signal came, the stop loss, the target and the money at risk; or, when it
 closes, why and what it made or lost after charges. The orders themselves still
 raise Orders placed, so untick that group if both are too many. A signal that
-was not traded is not sent; the reason is on
-Today for stocks and on Run Option Strategies for options.
+was not traded is not sent; the reason is on the Today page of Stock Trading or
+Option Trading.
 
 After 15:35 on a trading day the same group gets one more message, titled "Your strategies
 today": what the day's closed trades made after charges, Live and Sandbox apart, each trade with

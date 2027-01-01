@@ -22,4 +22,4 @@ export const withKeep = (config: SetupConfig, on: boolean): SetupConfig => ({
 
 /** Where the past tests of a kind of strategy are. */
 export const testsPath = (kind: SetupKind): string =>
-  kind === 'option' ? '/option-trading/past-tests' : '/stock-trading/tests'
+  kind === 'option' ? '/option-trading/tests' : '/stock-trading/tests'

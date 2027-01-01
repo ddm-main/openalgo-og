@@ -266,7 +266,7 @@ describe('Tests', () => {
       },
     })
     renderWithQuery(<Tests section="option" />, {
-      route: '/option-trading/past-tests?test=9',
+      route: '/option-trading/tests?test=9',
     })
     expect(api.setups).toHaveBeenCalledWith('option')
     const trades = await screen.findByRole('table', { name: 'Trades of the day' })

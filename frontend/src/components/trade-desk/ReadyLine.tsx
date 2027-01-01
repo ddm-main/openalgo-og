@@ -10,13 +10,11 @@ import { cn } from '@/lib/utils'
 /** The broker is asked for a price each time, so not every few seconds. */
 const LOOK_AGAIN_MS = 60_000
 
-const STRATEGIES = { stock: '/stock-trading/strategies', option: '/option-trading/setups' }
-
 /** Where each part is put right. */
 function pathOf(name: ReadyPart['name'], section: 'stock' | 'option'): string | null {
   if (name === 'broker' || name === 'prices') return '/broker'
   if (name === 'ai') return '/agent/config/models'
-  return name === 'strategies' ? STRATEGIES[section] : null
+  return name === 'strategies' ? `/${section}-trading/strategies` : null
 }
 
 /** One line: ready for the market, or what is missing and where to put it right. */

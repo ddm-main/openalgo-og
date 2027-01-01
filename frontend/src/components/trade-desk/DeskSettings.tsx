@@ -63,11 +63,11 @@ const SECTIONS = [
 
 /** What holds for every strategy together. */
 export function DeskSettingsForm({ saved }: { saved: DeskSettings }) {
-  // react-doctor-disable-next-line react-doctor/no-derived-useState -- RunStrategies keys this form by the saved settings, so new ones start a new form
+  // react-doctor-disable-next-line react-doctor/no-derived-useState -- DeskSettingsPanel keys this form by the saved settings, so new ones start a new form
   const [draft, setDraft] = useState(saved)
   const [loss, setLoss] = useState(String(saved.total_loss))
   const [days, setDays] = useState(String(saved.live_days))
-  // react-doctor-disable-next-line react-doctor/no-derived-useState -- RunStrategies keys this form by the saved settings, so new ones start a new form
+  // react-doctor-disable-next-line react-doctor/no-derived-useState -- DeskSettingsPanel keys this form by the saved settings, so new ones start a new form
   const [limits, setLimits] = useState({
     stock_money: String(saved.stock_money),
     stock_open: String(saved.stock_open),

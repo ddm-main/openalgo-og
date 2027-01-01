@@ -25,7 +25,7 @@ const percent = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 1 })
 /** Long enough that typing a number asks once, not once a digit. */
 const SETTLE_MS = 400
 
-function useSettled<T>(value: T): T {
+export function useSettled<T>(value: T): T {
   const [settled, setSettled] = useState(value)
   useEffect(() => {
     const timer = setTimeout(() => setSettled(value), SETTLE_MS)

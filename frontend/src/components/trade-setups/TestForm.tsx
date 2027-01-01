@@ -32,16 +32,13 @@ const OPTION_DETAIL =
 const COMPARE_DETAIL =
   'Tries one strategy with each entry rule in turn, and keeps the last third of the days apart to check the winners on.'
 
-type Span = 'last' | 'five' | 'chosen'
-
 const numberFrom = (text: string): number => (text.trim() === '' ? Number.NaN : Number(text))
 
-/** Asks for a past test, or with `replay` for a day to be played back. */
+/** Asks for a past test. */
 export function NewTest({
   strategies,
   limits,
   running,
-  replay = false,
   only = null,
   onStarted,
   onClose,
@@ -50,7 +47,6 @@ export function NewTest({
   strategies: { kind: SetupKind; setup: SavedSetup }[]
   limits: TestList
   running: boolean
-  replay?: boolean
   /** The one strategy to start with, in place of all of them. */
   only?: number | null
   onStarted: (id: number) => void
@@ -78,7 +74,6 @@ export function NewTest({
   const days =
     typedDays ?? (compare ? String(mostDays) : kind === 'swing' ? '250' : option ? '5' : '10')
   const [lastDay, setLastDay] = useState('')
-  const [span, setSpan] = useState<Span>('last')
   const [source, setSource] = useState('own')
   const [symbols, setSymbols] = useState('')
   const [worse, setWorse] = useState(option ? '0.5' : '0.05')
@@ -86,16 +81,14 @@ export function NewTest({
   const start = useMutation({
     mutationFn: async () => {
       const names = source === 'own' ? [] : symbols.split(/[\s,]+/).filter(Boolean)
-      if (replay && span === 'chosen' && !lastDay) throw new Error('Choose a day.')
       if (source !== 'own' && names.length === 0) throw new Error('Type at least one stock.')
       return tradeSetupsApi.startTest({
         setup_ids: compare ? [picked] : chosen,
-        days: replay ? (span === 'five' ? limits.most_replay_days : 1) : numberFrom(days),
+        days: numberFrom(days),
         symbols: names,
         worse_pct: numberFrom(worse),
         ...(compare ? { compare } : {}),
-        ...(!replay && lastDay ? { last_day: lastDay } : {}),
-        ...(replay ? { replay, last_day: span === 'chosen' ? lastDay : null } : {}),
+        ...(lastDay ? { last_day: lastDay } : {}),
       })
     },
     onSuccess: async (id) => {
@@ -117,7 +110,7 @@ export function NewTest({
     <SidePanel
       open
       onOpenChange={(open) => !open && onClose()}
-      title={replay ? 'New replay' : 'New test'}
+      title="New test"
       detail={option ? OPTION_DETAIL : compare ? COMPARE_DETAIL : TEST_DETAIL}
       footer={
         <Button
@@ -125,12 +118,12 @@ export function NewTest({
           disabled={running || start.isPending || (!compare && chosen.length === 0)}
           onClick={() => start.mutate()}
         >
-          {replay ? 'Start replay' : 'Start test'}
+          Start test
         </Button>
       }
     >
       <div className={cn('flex flex-col items-start gap-5 py-4', INSET)}>
-        {replay || option ? null : (
+        {option ? null : (
           <div className="flex flex-col gap-1">
             <span className={MICRO}>What to test</span>
             <Segmented
@@ -180,56 +173,29 @@ export function NewTest({
             })}
           </fieldset>
         )}
-        {replay ? (
-          <div className="flex flex-col gap-1">
-            <span className={MICRO}>Days</span>
-            <Segmented
-              aria-label="Days"
-              value={span}
-              options={[
-                { value: 'last', label: 'Last trading day' },
-                { value: 'five', label: `Last ${limits.most_replay_days} trading days` },
-                { value: 'chosen', label: 'A day I choose' },
-              ]}
-              onValueChange={(value) => setSpan(value as Span)}
-            />
-            {span === 'chosen' ? (
-              <Input
-                aria-label="Day to replay"
-                type="date"
-                className={cn(FIELD, 'mt-1 w-44 font-mono')}
-                value={lastDay}
-                onChange={(event) => setLastDay(event.target.value)}
-              />
-            ) : null}
-          </div>
-        ) : (
-          <label className="flex flex-col gap-1">
-            <span className={MICRO}>
-              Trading days (
-              {compare ? `${limits.fewest_compared_days} to ${mostDays}` : `up to ${mostDays}`})
-            </span>
-            <Input
-              type="number"
-              min={compare ? limits.fewest_compared_days : 1}
-              max={mostDays}
-              className={cn(FIELD, 'w-32 font-mono')}
-              value={days}
-              onChange={(event) => setTypedDays(event.target.value)}
-            />
-          </label>
-        )}
-        {replay ? null : (
-          <label className="flex flex-col gap-1">
-            <span className={MICRO}>Last day (empty for the last trading day)</span>
-            <Input
-              type="date"
-              className={cn(FIELD, 'w-44 font-mono')}
-              value={lastDay}
-              onChange={(event) => setLastDay(event.target.value)}
-            />
-          </label>
-        )}
+        <label className="flex flex-col gap-1">
+          <span className={MICRO}>
+            Trading days (
+            {compare ? `${limits.fewest_compared_days} to ${mostDays}` : `up to ${mostDays}`})
+          </span>
+          <Input
+            type="number"
+            min={compare ? limits.fewest_compared_days : 1}
+            max={mostDays}
+            className={cn(FIELD, 'w-32 font-mono')}
+            value={days}
+            onChange={(event) => setTypedDays(event.target.value)}
+          />
+        </label>
+        <label className="flex flex-col gap-1">
+          <span className={MICRO}>Last day (empty for the last trading day)</span>
+          <Input
+            type="date"
+            className={cn(FIELD, 'w-44 font-mono')}
+            value={lastDay}
+            onChange={(event) => setLastDay(event.target.value)}
+          />
+        </label>
         {option ? null : (
           <div className="flex flex-col gap-1">
             <span className={MICRO}>Stocks</span>

@@ -371,7 +371,7 @@ def look_into(ctx: Context, row: Row, order: Row) -> None:
     ctx.alert_once(
         row,
         f"OpenAlgo got no clear answer for an order in {row['symbol']} and is not watching its "
-        "stop loss. Check your broker's positions, then answer on the Run Strategies page.",
+        "stop loss. Check your broker's positions, then answer on the Today page.",
     )
 
 
@@ -429,7 +429,7 @@ def _closed_elsewhere(ctx: Context, row: Row) -> None:
         ctx.alert_once(
             row,
             f"Your broker does not show {row['symbol']}, so its closing order was not sent. "
-            "Check your holdings, then answer on the Run Strategies page.",
+            "Check your holdings, then answer on the Today page.",
         )
         return
     price = row["last_price"] or row["entry_price"]

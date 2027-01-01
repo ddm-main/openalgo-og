@@ -25,9 +25,11 @@ from services.strategy_module.order_dispatch import resolve_session
 from services.trade_desk import (
     absences,
     ai_check,
+    ai_results,
     book,
     by_hand,
     checks,
+    desk,
     fresh,
     history,
     readiness,
@@ -173,6 +175,20 @@ def show_study(setup_id: int) -> ResponseReturnValue:
     return jsonify({"status": "success", "data": found})
 
 
+@trade_desk_bp.route("/api/opinions/<int:setup_id>", methods=["GET"])
+@check_session_validity
+@_api_limit
+def show_opinions(setup_id: int) -> ResponseReturnValue:
+    """What the AI check did for a strategy: ``?mode=sandbox`` or ``?mode=live``."""
+    mode, user = request.args.get("mode"), session["user"]
+    if mode not in ("sandbox", "live"):
+        raise SetupError(_RELOAD)
+    if trade_setups_db.get_setup(user, setup_id) is None:
+        raise SetupError("That strategy is no longer saved. Reload the page.")
+    found = ai_results.results(user, setup_id, mode, stored(now_ist()))
+    return jsonify({"status": "success", "data": found})
+
+
 @trade_desk_bp.route("/api/desk", methods=["GET"])
 @check_session_validity
 @_api_limit
@@ -203,6 +219,7 @@ def show_desk() -> ResponseReturnValue:
             "status": "success",
             "data": {
                 "over": now.time() >= absences.CLOSES,
+                "priced_at": iso(desk.priced_at.get(user)),
                 "setups": setups,
                 "runs": [_run_reply(run, active, now.date()) for run in runs],
                 "open": [

@@ -12,6 +12,7 @@ import { FigureBand, Money, Won } from '@/components/stock-trading/FigureBand'
 import { Loading, Problem } from '@/components/stock-trading/Section'
 import { MISSING } from '@/lib/classes'
 import { wordsOf } from '@/lib/errorWords'
+import { AiResults, EarlierRounds } from './AiResults'
 import { OwnTrades } from './OwnTrades'
 import { testsPath } from './strategyHold'
 
@@ -72,6 +73,8 @@ export function StrategyResults({
     <>
       {record ? <SoFar record={record} kind={kind} /> : null}
       <OwnTrades setup={setup} today={calendar.data.today} />
+      <AiResults setupId={setup.id} />
+      <EarlierRounds setupId={setup.id} />
     </>
   )
 }

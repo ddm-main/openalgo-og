@@ -2,9 +2,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { PastTest, SetupResult, TestResult, Totals } from '@/api/trade-setups'
 import { opensAt } from '@/components/day-replay/playback'
 import { renderWithQuery } from '@/test/queryRender'
-import { fireEvent, screen, userEvent, waitFor, within } from '@/test/test-utils'
-import DayReplay from './DayReplay'
+import { fireEvent, screen, userEvent, within } from '@/test/test-utils'
 import { savedSetup, settings } from './setupFixture'
+import Tests from './Tests'
 
 const api = vi.hoisted(() => ({
   setups: vi.fn(),
@@ -171,20 +171,14 @@ beforeEach(() => {
 
 const press = (name: string) => userEvent.click(screen.getByRole('button', { name }))
 
-/** The page with its one replay chosen. */
-async function openReplay() {
-  renderWithQuery(<DayReplay />)
-  await userEvent.selectOptions(await screen.findByLabelText('Replay to look at'), '8')
+/** The Tests page of the options with its one played day open. */
+function openReplay() {
+  renderWithQuery(<Tests section="option" />, { route: '/option-trading/tests?test=8' })
 }
 
-async function openForm() {
-  renderWithQuery(<DayReplay />)
-  await userEvent.click(await screen.findByRole('button', { name: 'New replay' }))
-}
-
-describe('DayReplay', () => {
+describe('PlayedDay', () => {
   it('starts the day empty and adds each decision as its minute closes', async () => {
-    await openReplay()
+    openReplay()
     expect(await screen.findByText('Nothing has happened yet.')).toBeVisible()
     expect(screen.getByText('No trades are open.')).toBeVisible()
 
@@ -209,7 +203,7 @@ describe('DayReplay', () => {
   })
 
   it('plays by itself until paused', async () => {
-    await openReplay()
+    openReplay()
     await screen.findByText('Nothing has happened yet.')
     await userEvent.click(screen.getByRole('radio', { name: '300x' }))
     await press('Play')
@@ -219,7 +213,7 @@ describe('DayReplay', () => {
   })
 
   it('stops at the close', async () => {
-    await openReplay()
+    openReplay()
     await screen.findByText('Nothing has happened yet.')
     fireEvent.change(screen.getByRole('slider', { name: 'Time of day' }), {
       target: { value: '375' },
@@ -228,46 +222,5 @@ describe('DayReplay', () => {
     expect(screen.getByRole('button', { name: 'Next candle' })).toBeDisabled()
     await press('Start again')
     expect(screen.getByText('Nothing has happened yet.')).toBeVisible()
-  })
-
-  it('asks for a chosen day, and not before one is chosen', async () => {
-    serve([])
-    api.startTest.mockResolvedValue(9)
-    await openForm()
-    await userEvent.click(screen.getByRole('radio', { name: 'A day I choose' }))
-    await press('Start replay')
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Choose a day.'))
-    expect(api.startTest).not.toHaveBeenCalled()
-    fireEvent.change(screen.getByLabelText('Day to replay'), { target: { value: DAY } })
-    await press('Start replay')
-    await waitFor(() =>
-      expect(api.startTest).toHaveBeenCalledWith({
-        setup_ids: [1, 2],
-        days: 1,
-        symbols: [],
-        worse_pct: 0.5,
-        replay: true,
-        last_day: DAY,
-      })
-    )
-  })
-
-  it('leaves ordinary past tests to their own page', async () => {
-    serve([replay({ request: { ...replay().request, replay: false } })])
-    renderWithQuery(<DayReplay />)
-    expect(await screen.findByText('No replays yet')).toBeVisible()
-  })
-
-  it('leaves the replays of stocks to their tests', async () => {
-    serve([replay({ request: { ...replay().request, kind: 'stock' } })])
-    await openForm()
-    expect(screen.getByText('No replays yet')).toBeInTheDocument()
-    expect(api.setups.mock.calls).toEqual([['option']])
-    await press('Start replay')
-    await waitFor(() =>
-      expect(api.startTest).toHaveBeenCalledWith(
-        expect.objectContaining({ replay: true, days: 1, symbols: [], last_day: null })
-      )
-    )
   })
 })

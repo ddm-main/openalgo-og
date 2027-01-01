@@ -52,6 +52,7 @@ def _accepts_encoding(header: str, encoding: str) -> bool:
         return True
     return False
 
+
 # Path to the pre-built React frontend
 FRONTEND_DIST = Path(__file__).parent.parent / "frontend" / "dist"
 
@@ -280,6 +281,16 @@ def react_stock_run() -> ResponseReturnValue:
 
 @react_bp.route("/option-trading", strict_slashes=False)
 def react_option_days() -> ResponseReturnValue:
+    return serve_react_app()
+
+
+@react_bp.route("/option-trading/strategies", strict_slashes=False)
+def react_option_strategies() -> ResponseReturnValue:
+    return serve_react_app()
+
+
+@react_bp.route("/option-trading/tests", strict_slashes=False)
+def react_option_tests() -> ResponseReturnValue:
     return serve_react_app()
 
 
@@ -1000,9 +1011,10 @@ def serve_assets(filename):
     accept_encoding = request.headers.get("Accept-Encoding", "")
     response = None
     for ext, encoding in _PRECOMPRESSED_ENCODINGS:
-        if _accepts_encoding(accept_encoding, encoding) and (
-            assets_dir / (filename + ext)
-        ).is_file():
+        if (
+            _accepts_encoding(accept_encoding, encoding)
+            and (assets_dir / (filename + ext)).is_file()
+        ):
             # conditional=False disables Werkzeug's 206/Range handling, so the
             # compressed representation is only ever served whole.
             response = send_from_directory(assets_dir, filename + ext, conditional=False)

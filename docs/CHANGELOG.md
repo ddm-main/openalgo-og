@@ -43,7 +43,19 @@ below that point to them have no file here.
 
 ### Stock Trading and Option Trading sections
 
-- **Ready for market, in one line.** Today and Option Days say whether the broker
+- **Option Trading has the same three pages as Stock Trading**: Today, Strategies
+  and Tests. Start and stop option strategies on Strategies, and play a past day
+  from its test. Old links lead to the new pages.
+- **Quick change.** A button on Strategies sets the stop loss, target, trailing
+  stop, most to lose and most trades a day in one strategy or several at once. It
+  shows the loss and the profit in rupees before you save.
+- **Open trades stand under the strategy that took them**, with what they make
+  together, the time of the last price, the signal's score and what the AI check
+  said.
+- **See whether the AI check helps.** Each strategy's Results compare trades the
+  AI checked with those made without it, and say what its refused trades would
+  have made. What the strategy made before you started fresh is listed there too.
+- **Ready for market, in one line.** Both Today pages say whether the broker
   is logged in for today, prices arrive, stocks are listed, the AI check can
   answer and a strategy is running, and link to whatever is missing.
 - **A reminder to log in to your broker.** From 9:00 on a trading day, if a
@@ -77,8 +89,8 @@ below that point to them have no file here.
 - **A stop loss set by ATR has a limit.** "Never further than" is 4% for stocks
   and swing, also in saved strategies that use ATR, so such a stop loss may now be
   nearer than before. Options have no limit unless you set one.
-- **Start fresh clears the Sandbox and begins again.** The button on Today and
-  on Option Days clears every Sandbox order, position, holding and result, also
+- **Start fresh clears the Sandbox and begins again.** The button on both
+  Today pages clears every Sandbox order, position, holding and result, also
   those made from other pages, and sets the money for stocks and for options.
   Running strategies stay on with their settings, and their counts for the day
   begin at zero. What the round made is kept under Earlier rounds. Live is not
@@ -106,7 +118,7 @@ below that point to them have no file here.
   20 trading days before the day chosen to about 40 after it, so a trade opened earlier than that is
   not in it. Tests
   that stopped or did not finish, and the days played, are behind the Show filter. Option tests have
-  the same page, and Option Day Replay stays. The old addresses open the new page.
+  the same page. The old addresses open the new page.
 - A new test takes intraday or swing strategies from one list, and hidden strategies are left out.
 - The Stock Trading menu has three entries: Today, Strategies and Tests.
 - The newest 20 days played are kept apart from the newest 50 tests, so playing days never pushes a
@@ -115,8 +127,7 @@ below that point to them have no file here.
   and swing strategies together, with how long each holds a trade (Same day; Same day, keep winners;
   For some days), whether it runs, what it made today and on all days, and one Start or Stop button.
   A strategy's name opens its own page with Results, Settings, Improve and Tests. Option strategies
-  have the same page; their open trades stay on Run Option Strategies. The old addresses open the
-  new page.
+  have the same page. The old addresses open the new page.
 - **A strategy can be hidden** from the list, and shown again. Nothing of it is deleted, and one
   that runs cannot be hidden.
 - A new swing strategy trades the day's swing stocks instead of five fixed names. Strategies already

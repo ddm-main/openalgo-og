@@ -3,10 +3,13 @@ import type { Desk, DeskDay, DeskTrade } from '@/api/trade-desk'
 import { renderWithQuery } from '@/test/queryRender'
 import { fireEvent, screen, userEvent, waitFor, within } from '@/test/test-utils'
 import { base, run, trade } from './deskFixture'
-import RunStrategies from './RunStrategies'
+import OptionDays from './OptionDays'
+import Strategies from './Strategies'
+import { savedSetup, settings } from './setupFixture'
 
 const api = vi.hoisted(() => ({
   desk: vi.fn(),
+  ready: vi.fn(),
   check: vi.fn(),
   start: vi.fn(),
   stop: vi.fn(),
@@ -20,19 +23,40 @@ const api = vi.hoisted(() => ({
   days: vi.fn(),
   day: vi.fn(),
 }))
+const setups = vi.hoisted(() => ({
+  today: vi.fn(),
+  indexes: vi.fn(),
+  setups: vi.fn(),
+  records: vi.fn(),
+}))
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }))
 
 vi.mock('@/api/trade-desk', async (original) => ({
   ...(await original<typeof import('@/api/trade-desk')>()),
   tradeDeskApi: api,
 }))
+vi.mock('@/api/trade-setups', async (original) => ({
+  ...(await original<typeof import('@/api/trade-setups')>()),
+  tradeSetupsApi: setups,
+}))
 vi.mock('@/utils/toast', () => ({ showToast: toast }))
 
 const good = { label: 'Broker', ok: true, words: 'Logged in.', needed: true }
 
 beforeEach(() => {
-  window.history.replaceState(null, '', '/option-trading/run')
   vi.clearAllMocks()
+  api.ready.mockResolvedValue({ closed: null, parts: [] })
+  setups.today.mockResolvedValue({
+    today: '2026-12-24',
+    trading_day: true,
+    last_trading_day: '2026-12-23',
+  })
+  setups.indexes.mockResolvedValue({ indexes: [], problem: null })
+  setups.setups.mockResolvedValue({
+    setups: [savedSetup(1, 'Opening range'), savedSetup(2, 'Averages')],
+    settings,
+  })
+  setups.records.mockResolvedValue({})
   api.review.mockResolvedValue(null)
   api.days.mockResolvedValue([])
   api.day.mockResolvedValue([])
@@ -41,21 +65,34 @@ beforeEach(() => {
   }
 })
 
+/** Today's options. */
 async function open(changes: Partial<Desk> = {}) {
   api.desk.mockResolvedValue({ ...base, ...changes })
-  renderWithQuery(<RunStrategies />)
-  await screen.findByRole('button', { name: 'Past days' })
+  renderWithQuery(<OptionDays />, { route: '/option-trading' })
+  await screen.findByRole('region', { name: 'Today in short' })
 }
 
-/** The same page, with one of its two panels open. */
+/** The option strategies, with the start panel open on one when asked. */
+async function openStrategies(changes: Partial<Desk> = {}, start = '') {
+  api.desk.mockResolvedValue({ ...base, ...changes })
+  renderWithQuery(<Strategies section="option" />, {
+    route: `/option-trading/strategies${start}`,
+  })
+  if (!start) await screen.findByRole('table', { name: 'Strategies' })
+  else await screen.findByLabelText('Strategy')
+}
+
+/** One of the two panels. */
 async function openPanel(name: 'Start a strategy' | 'Settings', changes: Partial<Desk> = {}) {
+  if (name === 'Start a strategy') return openStrategies(changes, '?start=1')
   await open(changes)
   await userEvent.click(button(name))
+  await screen.findByRole('button', { name: 'Save settings' })
 }
 
 const button = (name: string) => screen.getByRole('button', { name })
 
-describe('RunStrategies', () => {
+describe('Option strategies and their trades', () => {
   it('checks a strategy and asks before it starts, from one button', async () => {
     api.check.mockResolvedValue({ ready: true, checks: [good] })
     await openPanel('Start a strategy')
@@ -78,6 +115,7 @@ describe('RunStrategies', () => {
     }))
     const third = { id: 3, name: 'Third', kind: 'stock' as const, hidden: false }
     await openPanel('Start a strategy', { setups: [...base.setups, third], runs: [run] })
+    await userEvent.click(screen.getByRole('radio', { name: 'Sandbox' }))
     fireEvent.change(screen.getByLabelText('Strategy'), { target: { value: 'all' } })
     await userEvent.click(button('Check'))
     await waitFor(() => expect(button('Start in Sandbox')).toBeEnabled())
@@ -121,7 +159,9 @@ describe('RunStrategies', () => {
   it('shows why a trade was opened, its amount and its risk', async () => {
     await open({ open: [trade] })
     expect(
-      screen.getByText('Opened because Supertrend turned up. ₹10,000.00 used, ₹100.00 at risk')
+      screen.getByText(
+        'Opened because Supertrend turned up. ₹10,000.00 used, ₹100.00 at risk. Score 72 of 100'
+      )
     ).toBeVisible()
   })
 
@@ -173,6 +213,7 @@ describe('RunStrategies', () => {
 
   it('says that a running strategy uses its saved changes without a restart', async () => {
     await openPanel('Start a strategy', { runs: [run] })
+    await userEvent.click(screen.getByRole('radio', { name: 'Sandbox' }))
     expect(screen.getByText(/already running in Sandbox\. Changes you save/)).toBeVisible()
     expect(button('Start in Sandbox')).toBeDisabled()
     await userEvent.click(screen.getByRole('radio', { name: 'Live' }))
@@ -210,7 +251,7 @@ describe('RunStrategies', () => {
   })
 
   it('stops a strategy only after it is confirmed', async () => {
-    await open({ runs: [run] })
+    await openStrategies({ runs: [run] })
     await userEvent.click(button('Stop Opening range'))
     expect(api.stop).not.toHaveBeenCalled()
     await userEvent.click(await screen.findByRole('button', { name: 'Stop and close trades' }))
@@ -218,13 +259,12 @@ describe('RunStrategies', () => {
   })
 
   it.each([
-    [{}, 'Watching for signals'],
     [{ ended: 'stops' }, 'No more trades today: Stop losses hit'],
     [{ note: 'No fresh candles for 1 of 2.' }, 'No fresh candles for 1 of 2.'],
     [{ status: 'stopping' }, 'Stopping and closing its trades'],
   ])('says what a strategy is doing: %o', async (change, words) => {
-    await open({ runs: [{ ...run, ...change }] })
-    expect(screen.getByRole('cell', { name: words })).toBeInTheDocument()
+    await openStrategies({ runs: [{ ...run, ...change }] })
+    expect(screen.getByText(words)).toBeVisible()
   })
 
   it('closes a trade', async () => {
@@ -336,6 +376,7 @@ describe('RunStrategies', () => {
       ],
     })
     await open()
+    await userEvent.click(screen.getByRole('button', { name: /^What happened/ }))
     const table = await screen.findByRole('table', { name: 'Morning review' })
     expect(within(table).getByText('Exit')).toBeInTheDocument()
     expect(screen.getByText(/Positions in Live could not be read/)).toBeInTheDocument()
@@ -360,7 +401,7 @@ describe('RunStrategies', () => {
       closed_at: '2026-12-01T11:05:00+05:30',
     }
     api.day.mockResolvedValue([closed, { ...closed, id: 10, mode: 'live', symbol: 'TCS' }])
-    await open()
+    await openStrategies()
     expect(api.days).not.toHaveBeenCalled()
     await userEvent.click(button('Past days'))
     await userEvent.click(await screen.findByRole('button', { name: /^1 .*profit of ₹1,234/ }))
@@ -374,30 +415,35 @@ describe('RunStrategies', () => {
     expect(await screen.findByRole('button', { name: /^1 .*loss of ₹50/ })).toBeVisible()
   })
 
-  it('lists the strategies that are not running and starts the one that is pressed', async () => {
-    await open({
-      runs: [run],
-      setups: [
-        { id: 1, name: 'Opening range', kind: 'stock', hidden: false },
-        { id: 2, name: 'Averages', kind: 'stock', hidden: false },
-        { id: 3, name: 'Daily averages', kind: 'swing', hidden: false },
-      ],
-    })
-    const idle = within(screen.getByRole('table', { name: 'Not running' }))
-    expect(idle.getAllByRole('button').map((each) => each.getAttribute('aria-label'))).toEqual([
-      'Start Averages',
-      'Start Daily averages',
-    ])
-    await userEvent.click(button('Start Daily averages'))
-    expect(await screen.findByLabelText('Strategy')).toHaveValue('3')
+  it('starts the strategy that is pressed, and shows Stop on one that runs', async () => {
+    await openStrategies({ runs: [run] })
+    expect(screen.queryByRole('button', { name: 'Start Opening range' })).toBeNull()
+    await userEvent.click(button('Start Averages'))
+    expect(await screen.findByLabelText('Strategy')).toHaveValue('2')
   })
 
-  it('does not list strategies as not running when all of them run', async () => {
+  it('groups open trades under their strategy, with its total and when prices were read', async () => {
     await open({
-      runs: [run],
-      setups: [{ id: 1, name: 'Opening range', kind: 'stock', hidden: false }],
+      priced_at: '2026-12-24T10:42:05+05:30',
+      open: [
+        trade,
+        { ...trade, id: 10, run_id: 6, setup: 'Averages', symbol: 'TCS', money: -50 },
+        { ...trade, id: 11, symbol: 'INFY', money: 1 },
+      ],
     })
-    expect(screen.queryByRole('table', { name: 'Not running' })).toBeNull()
+    const table = screen.getByRole('table', { name: 'Open trades' })
+    const rows = within(table).getAllByRole('row').slice(1)
+    expect(
+      rows.map((row) => row.textContent?.match(/Opening range|Averages|SBIN|INFY|TCS/)?.[0])
+    ).toEqual(['Opening range', 'SBIN', 'INFY', 'Averages', 'TCS'])
+    expect(rows[0]).toHaveTextContent('100.00')
+    expect(rows[3]).toHaveTextContent('-50.00')
+    expect(screen.getByText(/Prices at 10:42:05/)).toBeVisible()
+  })
+
+  it('shows what the AI check said about a trade', async () => {
+    await open({ open: [{ ...trade, ai: 'The trend is strong. (gemini)' }] })
+    expect(screen.getByText('AI check: The trend is strong. (gemini)')).toBeVisible()
   })
 
   it('leaves out what was said about watching a trade that is now closed', async () => {
@@ -411,11 +457,5 @@ describe('RunStrategies', () => {
     })
     expect(screen.getByRole('row', { name: /TCS/ })).toHaveTextContent('It was not filled.')
     expect(screen.queryByText(note)).toBeNull()
-  })
-
-  it('opens the start panel with the strategy a link names', async () => {
-    api.desk.mockResolvedValue(base)
-    renderWithQuery(<RunStrategies />, { route: '/option-trading/run?start=2' })
-    expect(await screen.findByLabelText('Strategy')).toHaveValue('2')
   })
 })

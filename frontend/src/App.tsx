@@ -100,8 +100,6 @@ const StocksToday = lazy(() => import('@/pages/stock-trading/Today'))
 const OptionDays = lazy(() => import('@/pages/stock-trading/OptionDays'))
 const Strategies = lazy(() => import('@/pages/stock-trading/Strategies'))
 const StrategyTests = lazy(() => import('@/pages/stock-trading/Tests'))
-const DayReplay = lazy(() => import('@/pages/stock-trading/DayReplay'))
-const RunStrategies = lazy(() => import('@/pages/stock-trading/RunStrategies'))
 const StrategyList = lazy(() => import('@/pages/strategy/List'))
 const StrategyWizard = lazy(() => import('@/pages/strategy/Wizard'))
 const StrategyDetail = lazy(() => import('@/pages/strategy/Detail'))
@@ -251,15 +249,29 @@ function App() {
                 />
                 <Route path="/option-trading" element={<OptionDays />} />
                 <Route
-                  path="/option-trading/setups"
+                  path="/option-trading/strategies"
                   element={<Strategies key="option" section="option" />}
                 />
                 <Route
-                  path="/option-trading/past-tests"
+                  path="/option-trading/tests"
                   element={<StrategyTests key="option" section="option" />}
                 />
-                <Route path="/option-trading/replay" element={<DayReplay />} />
-                <Route path="/option-trading/run" element={<RunStrategies />} />
+                <Route
+                  path="/option-trading/setups"
+                  element={<Moved to="/option-trading/strategies" />}
+                />
+                <Route
+                  path="/option-trading/past-tests"
+                  element={<Moved to="/option-trading/tests" />}
+                />
+                <Route
+                  path="/option-trading/replay"
+                  element={<Moved to="/option-trading/tests" />}
+                />
+                <Route
+                  path="/option-trading/run"
+                  element={<Moved to="/option-trading/strategies" />}
+                />
                 <Route path="/scalping" element={<Scalping />} />
                 <Route path="/optionchain" element={<OptionChain />} />
                 <Route path="/ivchart" element={<IVChart />} />

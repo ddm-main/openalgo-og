@@ -1,7 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { CirclePlay, FlaskConical } from 'lucide-react'
+import { FlaskConical } from 'lucide-react'
 import type { ReactNode } from 'react'
-import { Link } from 'react-router'
 import { setupsKey, TESTS_KEY, tradeSetupsApi } from '@/api/trade-setups'
 import { BAND_BUTTON } from '@/components/books-a/bookStyles'
 import { ClosedTrades } from '@/components/trade-desk/DeskTrades'
@@ -124,16 +123,14 @@ function Testing({ children }: { children: ReactNode }) {
   return running ? <RunningTest test={running} title="Test running" /> : children
 }
 
-/** The trades of the day, and a way to test the strategies on it when there are none. */
+/** The trades of a day that is over, and a way to test the strategies on it when there are none. */
 export function DayTrades({
   section,
   date,
-  over,
   traded,
 }: {
   section: TradeSection
   date: string
-  over: boolean
   traded: DayTraded
 }) {
   const { desk, tests, tested, own, source } = traded
@@ -159,30 +156,17 @@ export function DayTrades({
           title="Trades"
           actions={<DownloadButton what="the trades" onSave={() => saveDeskTrades(file, own)} />}
         />
-      ) : section === 'option' && !over ? (
-        <EmptyState
-          icon={CirclePlay}
-          title="No option was traded yet today"
-          description="Trades show here as the option strategies you have started make them."
-          action={
-            <Button variant="outline" className={BAND_BUTTON} asChild>
-              <Link to="/option-trading/run">Run Option Strategies</Link>
-            </Button>
-          }
-        />
       ) : null}
-      {over ? (
-        <Testing>
-          {desk.length === 0 && tests.length === 0 ? (
-            <EmptyState
-              icon={FlaskConical}
-              title="Nothing was traded on this day"
-              description={NOTHING[section]}
-              action={<TestThisDay kind={section} date={date} />}
-            />
-          ) : null}
-        </Testing>
-      ) : null}
+      <Testing>
+        {desk.length === 0 && tests.length === 0 ? (
+          <EmptyState
+            icon={FlaskConical}
+            title="Nothing was traded on this day"
+            description={NOTHING[section]}
+            action={<TestThisDay kind={section} date={date} />}
+          />
+        ) : null}
+      </Testing>
     </>
   )
 }

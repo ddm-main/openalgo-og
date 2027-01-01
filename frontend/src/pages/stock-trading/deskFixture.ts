@@ -53,6 +53,7 @@ export const trade: DeskTrade = {
 }
 export const base: Desk = {
   over: false,
+  priced_at: null,
   setups: [
     { id: 1, name: 'Opening range', kind: 'stock', hidden: false },
     { id: 2, name: 'Daily trend', kind: 'swing', hidden: false },
