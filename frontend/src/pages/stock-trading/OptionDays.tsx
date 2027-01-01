@@ -16,6 +16,7 @@ import { Loading, Problem } from '@/components/stock-trading/Section'
 import { useDayTrades } from '@/components/stock-trading/useDayTrades'
 import { useShownDay } from '@/components/stock-trading/useShownDay'
 import { priceText } from '@/components/trade-desk/format'
+import { ReadyLine } from '@/components/trade-desk/ReadyLine'
 import { StartFresh } from '@/components/trade-desk/StartFresh'
 import { Button } from '@/components/ui/button'
 import { PageHeader } from '@/components/ui/page-header'
@@ -96,6 +97,9 @@ function OptionDaysDesk({
           <StartFresh />
         </div>
       </div>
+      {date === now.today || !now.trading_day ? (
+        <ReadyLine kinds={OPTION} section="option" />
+      ) : null}
       <Day key={date} date={date} isToday={date === now.today} />
     </>
   )

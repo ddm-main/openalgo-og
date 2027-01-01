@@ -11,7 +11,7 @@ const setups = vi.hoisted(() => ({
   tests: vi.fn(),
   setups: vi.fn(),
 }))
-const desk = vi.hoisted(() => ({ day: vi.fn() }))
+const desk = vi.hoisted(() => ({ day: vi.fn(), ready: vi.fn() }))
 vi.mock('@/api/trade-setups', async (original) => ({
   ...(await original<typeof import('@/api/trade-setups')>()),
   tradeSetupsApi: setups,
@@ -67,6 +67,7 @@ beforeEach(() => {
   setups.tests.mockResolvedValue({ tests: [], most_setups: 4 })
   setups.setups.mockResolvedValue({ setups: [{ id: 1 }], settings: null })
   desk.day.mockResolvedValue([])
+  desk.ready.mockResolvedValue({ closed: null, parts: [] })
 })
 
 const band = () => screen.findByRole('region', { name: 'The day in short' })

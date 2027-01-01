@@ -30,6 +30,7 @@ from services.trade_desk import (
     checks,
     fresh,
     history,
+    readiness,
     schedule,
     settings,
     signals,
@@ -234,6 +235,16 @@ def show_desk() -> ResponseReturnValue:
             },
         }
     )
+
+
+@trade_desk_bp.route("/api/ready", methods=["GET"])
+@check_session_validity
+@_api_limit
+def show_ready() -> ResponseReturnValue:
+    """Whether a section is ready to trade today: ``?kinds=stock,swing`` or ``?kinds=option``."""
+    closed, parts = readiness.look(session["user"], _kinds(), now_ist())
+    data = {"closed": closed, "parts": [asdict(part) for part in parts]}
+    return jsonify({"status": "success", "data": data})
 
 
 def _asked(setup_id: Any, mode: Any) -> tuple[dict[str, Any], checks.Asked]:

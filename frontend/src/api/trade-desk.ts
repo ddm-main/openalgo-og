@@ -320,7 +320,23 @@ export interface Study {
     | null
 }
 
+/** One thing a day of trading needs, and what to do when it is missing. */
+export interface ReadyPart {
+  name: 'broker' | 'prices' | 'stocks' | 'ai' | 'strategies'
+  label: string
+  ok: boolean
+  words: string
+}
+
 export const tradeDeskApi = {
+  /** Why there is no trading now, or null, and what trading needs. */
+  ready: async (kinds: SetupKind[]): Promise<{ closed: string | null; parts: ReadyPart[] }> =>
+    (
+      await webClient.get<Envelope<{ closed: string | null; parts: ReadyPart[] }>>(
+        `${BASE}/ready?kinds=${kinds.join(',')}`
+      )
+    ).data.data,
+
   desk: async (kinds: SetupKind[]): Promise<Desk> =>
     (await webClient.get<Envelope<Desk>>(`${BASE}/desk?kinds=${kinds.join(',')}`)).data.data,
 

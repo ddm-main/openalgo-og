@@ -43,6 +43,14 @@ below that point to them have no file here.
 
 ### Stock Trading and Option Trading sections
 
+- **Ready for market, in one line.** Today and Option Days say whether the broker
+  is logged in for today, prices arrive, stocks are listed, the AI check can
+  answer and a strategy is running, and link to whatever is missing.
+- **A reminder to log in to your broker.** From 9:00 on a trading day, if a
+  strategy is on and the broker is not logged in, you get one alert that day.
+- **OpenAlgo can start by itself with your Mac.** Run
+  `./install/mac-start-at-login.sh on` once. `off` undoes it. It opens a Terminal
+  window at login, and does nothing if OpenAlgo is already running.
 - **An AI check before each new trade, off until you switch it on.** Add one or
   more models under Agent, Models (Gemini, OpenRouter, NVIDIA or Ollama on your
   own computer), then switch it on under Configure. The strategy's own rules

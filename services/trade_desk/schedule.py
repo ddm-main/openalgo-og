@@ -11,7 +11,16 @@ from database import trade_desk_db as store
 from database import trade_setups_db
 from services.stock_filter.clock import IST, now_ist, stored
 from services.stock_filter.scan import ScanError
-from services.trade_desk import day_message, desk, refused, review, settings, signals, studies
+from services.trade_desk import (
+    day_message,
+    desk,
+    readiness,
+    refused,
+    review,
+    settings,
+    signals,
+    studies,
+)
 from services.trade_setups import option_saving
 from services.trade_setups.past_candles import CandlesUnavailable
 from services.trade_setups.settings import minutes_of
@@ -76,6 +85,24 @@ def run_review(user_id: str) -> None:
                 at,
             )
         store.save_review(user_id, at, {"rows": [], "unread": unread})
+    finally:
+        remove_all_scoped_sessions()
+
+
+def login_reminder_tick() -> None:
+    """Each trading morning from 9:00, ask whoever has a strategy on to log in to the broker."""
+    now = now_ist()
+    minute = now.hour * 60 + now.minute
+    if not is_trading_day(now.date()):
+        return
+    if not readiness.REMIND_FROM <= minute < signals.MARKET_CLOSE:
+        return
+    try:
+        for user_id in store.users_with_runs():
+            try:
+                readiness.remind(user_id, now)
+            except Exception:
+                logger.exception("The broker login reminder could not be sent")
     finally:
         remove_all_scoped_sessions()
 
@@ -185,6 +212,15 @@ def start() -> None:
         CronTrigger(second=8, timezone=IST),
         id="trade-desk:review",
         name="Morning review",
+        replace_existing=True,
+        max_instances=1,
+        coalesce=True,
+    )
+    jobs.add_job(
+        login_reminder_tick,
+        CronTrigger(hour="9-15", second=20, timezone=IST),
+        id="trade-desk:login-reminder",
+        name="Broker login reminder",
         replace_existing=True,
         max_instances=1,
         coalesce=True,

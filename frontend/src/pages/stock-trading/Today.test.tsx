@@ -25,6 +25,7 @@ const api = vi.hoisted(() => ({
 const desk = vi.hoisted(() => ({
   day: vi.fn(),
   desk: vi.fn(),
+  ready: vi.fn(),
   review: vi.fn(),
   saveStock: vi.fn(),
   planOrder: vi.fn(),

@@ -29,6 +29,7 @@ import { DeskEvents } from '@/components/trade-desk/DeskEvents'
 import { ClosedTrades, OpenTrades } from '@/components/trade-desk/DeskTrades'
 import { MorningReview } from '@/components/trade-desk/MorningReview'
 import { PlaceOrder } from '@/components/trade-desk/PlaceOrder'
+import { ReadyLine } from '@/components/trade-desk/ReadyLine'
 import { StartFresh } from '@/components/trade-desk/StartFresh'
 import { DAY_ENDS } from '@/components/trade-desk/words'
 import { Button } from '@/components/ui/button'
@@ -290,6 +291,9 @@ function TodayDesk({ state }: { state: StockTradingState }) {
           <StockSettings />
         </div>
       </div>
+      {date === state.today || !state.trading_day ? (
+        <ReadyLine kinds={STOCK_KINDS} section="stock" />
+      ) : null}
       {state.settings_problem ? <Problem>{state.settings_problem}</Problem> : null}
       {hasFigures(state) || running === 'load' ? null : (
         <Section
