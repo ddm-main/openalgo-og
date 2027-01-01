@@ -9,7 +9,7 @@ from typing import Any
 import numpy as np
 
 from services.risk import Side
-from services.trade_setups import reasons, rules
+from services.trade_setups import reasons, rules, score
 from services.trade_setups.rules import Candles, Flags, Floats
 from services.trade_setups.settings import CANDLE_MINUTES
 
@@ -39,6 +39,9 @@ class Prepared:
     last_close: Floats
     #: How many times its usual volume the signal candle traded.
     busy: Floats
+    #: How good a buy, and a sell, looks at each candle, from 0 to 100.
+    score_buy: Floats
+    score_sell: Floats
     #: Where a running setup would have read the candles.
     read: Flags
     at: Mapping[int, int]
@@ -49,14 +52,20 @@ class Prepared:
     #: Why a trade opened at a crossing after a candle would, by that candle and its side.
     why_cross: Mapping[tuple[int, Side], str] = field(default_factory=dict)
 
+    def scores_at(self, index: int) -> tuple[float, float]:
+        """The score of a buy and of a sell at a candle, blank when they are not known."""
+        return float(self.score_buy[index]), float(self.score_sell[index])
 
-def first_strength(entry: Mapping[str, Any], stock: Prepared, index: int) -> float:
+
+def first_strength(entry: Mapping[str, Any], stock: Prepared, index: int, side: Side) -> float:
     """How strongly a signal asks to be taken before others that came with it. Zero is unranked."""
     first = entry.get("first", "list")
     if first == "volume":
         value = float(stock.busy[index])
     elif first == "move":
         value = abs(float(stock.candles.close[index] / stock.last_close[index]) - 1)
+    elif first == "score":
+        value = stock.scores_at(index)[0 if side is Side.BUY else 1]
     else:
         return 0.0
     return 0.0 if np.isnan(value) else value
@@ -99,6 +108,8 @@ def prepare(setup: Mapping[str, Any], base: Candles) -> Prepared:
         if stop["type"] == "atr"
         else np.full(len(candles), np.nan)
     )
+    busy = reasons.usual_volume_times(candles)
+    score_buy, score_sell = score.scores(candles, busy)
     trigger = setup["entry"]["trigger"]
     if trigger["rule"] == "opening_range":
         high, low = rules.opening_range(candles, trigger["values"]["minutes"])
@@ -119,7 +130,9 @@ def prepare(setup: Mapping[str, Any], base: Candles) -> Prepared:
         range_low=_expand(low, finished),
         line=_expand(_trail_line(exits["trail"], candles), finished),
         last_close=rules.previous_day(base)[2],
-        busy=_expand(reasons.usual_volume_times(candles), finished),
+        busy=_expand(busy, finished),
+        score_buy=_expand(score_buy, finished),
+        score_sell=_expand(score_sell, finished),
         read=(base.minute + base.minutes - rules.MARKET_OPEN) % min(READ_MINUTES, size) == 0,
         at=places(base),
         finished=np.asarray(finished, dtype=np.float64),

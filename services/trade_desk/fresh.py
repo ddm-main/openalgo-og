@@ -48,6 +48,8 @@ def _kept(row: Row, name: str) -> dict[str, Any]:
         "closed_at": iso(row["closed_at"]),
         "ended": "fresh_start" if row["status"] != "closed" else row["exit_reason"],
         "why": row["state"].get("why", ""),
+        "score": row["state"].get("score"),
+        "ai": row["state"].get("ai", ""),
     }
 
 

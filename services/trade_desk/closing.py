@@ -124,7 +124,10 @@ def opened(ctx: Context, row: Row, quantity: int, average: float | None) -> None
         charges=charges,
         opened_at=ctx.at,
         note="",
-        state={**book.trade_to_dict(trade, levels), "why": row["state"].get("why", "")},
+        state={
+            **book.trade_to_dict(trade, levels),
+            **{name: row["state"][name] for name in ("why", "score", "ai") if name in row["state"]},
+        },
     )
     ctx.tell(row["run_id"], opened_words(row), opened=True)
 

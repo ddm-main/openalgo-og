@@ -29,6 +29,7 @@ START: dict[str, Any] = {
     "day_message": True,
     "skip_held": False,
     "ai_check": False,
+    "ai_two": False,
 }
 _MOST = 100_000_000
 _LEAST_MONEY = 1_000
@@ -53,6 +54,11 @@ def section_name(kind: str) -> str:
 def section(config: Mapping[str, Any], kind: str) -> Section:
     name = section_name(kind)
     return Section(name, float(config[f"{name}_money"]), int(config[f"{name}_open"]))
+
+
+def opinions_needed(config: Mapping[str, Any]) -> int:
+    """How many AIs must answer before a trade is placed."""
+    return 2 if config["ai_two"] else 1
 
 
 def live_allowed(config: Mapping[str, Any], kind: str) -> bool:

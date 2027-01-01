@@ -224,6 +224,7 @@ def hear(ctx: Context, reading: Reading) -> Want | None:
         reading.levels,
         reading.why,
         reading.strength,
+        score=reading.score,
     )
 
 
@@ -327,7 +328,7 @@ def _pass(ctx: Context) -> None:
         carrying.buy_again(ctx, row)
     carrying.judge(ctx, busy)
     # A trade that is winning gets the money before a new one does.
-    for row in ctx.agreeing:
+    for row in ctx.agreeing + adding.waiting(ctx):
         adding.take(ctx, row)
     wants += _flipped(ctx)
     wants += crossings.crossed({key: price.last for key, price in ctx.prices.items()}, ctx.at)

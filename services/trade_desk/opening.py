@@ -11,7 +11,7 @@ from typing import Any
 from database import trade_desk_db as store
 from services.risk import Side
 from services.risk.day_limits import trade_opened, why_not_open
-from services.trade_desk import ai_check, book, contracts, market, orders
+from services.trade_desk import ai_check, book, contracts, market, orders, settings
 from services.trade_desk.closing import never_opened
 from services.trade_desk.context import Context, account_of, direction
 from services.trade_desk.market import Instrument, Price
@@ -40,6 +40,8 @@ class Want:
     waited_for: str = ""
     #: The stop loss, target and quantity the trader chose for a trade placed by hand, else None.
     by_hand: Mapping[str, Any] | None = None
+    #: How good the signal looks, from 0 to 100, or None when that is not known.
+    score: float | None = None
 
 
 class Skip(Exception):
@@ -338,15 +340,17 @@ def _half(ctx: Context, want: Want, found: Ready) -> Ready:
     return replace(found, setup=setup, trade=_plan(ctx, want, setup, found.buying, price))
 
 
-def _checked(ctx: Context, want: Want, found: Ready) -> Ready:
-    """The trade as the AI check leaves it: the same, smaller, or refused.
+def _checked(ctx: Context, want: Want, found: Ready) -> tuple[Ready, str]:
+    """The trade as the AI check leaves it, the same or smaller, and what was said about it.
 
     The rules have just allowed it at the price of this pass, also when the answer comes later.
     """
     run, trade, action = ctx.runs[want.run_id], found.trade, found.buying.action
     about = (want.run_id, want.instrument, want.side, want.price, want.until)
     try:
-        opinion = ai_check.ask(about, lambda: facts_of(ctx, want, found))
+        opinion = ai_check.ask(
+            about, lambda: facts_of(ctx, want, found), settings.opinions_needed(ctx.config)
+        )
     except ai_check.NoAnswer:
         opinion = ai_check.Opinion("none", "", "")
     if opinion is None:
@@ -370,21 +374,22 @@ def _checked(ctx: Context, want: Want, found: Ready) -> Ready:
         }
     )
     if opinion.answer == "none":
-        raise Skip("no AI answered the check. Look at your models under Agent, Models.")
+        raise Skip(ai_check.UNANSWERED)
     said = f"{opinion.reason} ({opinion.by})"
     if opinion.answer == ai_check.SKIP:
         raise Skip(f"the AI check was against it: {said}")
     smaller = opinion.answer == ai_check.SMALLER
     words = "asked for half the size" if smaller else "agreed"
     ctx.say(run["id"], f"AI check {words} for {found.buying.instrument[0]}: {said}")
-    return _half(ctx, want, found) if smaller else found
+    return (_half(ctx, want, found) if smaller else found), said
 
 
 def _open(ctx: Context, want: Want) -> None:
     run, found = ctx.runs[want.run_id], ready(ctx, want)
     # The trader saw the AI's opinion on an order placed by hand, and decided.
+    opinion = ""
     if ctx.config["ai_check"] and want.by_hand is None:
-        found = _checked(ctx, want, found)
+        found, opinion = _checked(ctx, want, found)
     setup, buying, trade = found.setup, found.buying, found.trade
     state = book.state_to_dict(trade_opened(ctx.day(want.run_id), want.instrument[0]))
     values = {
@@ -403,7 +408,12 @@ def _open(ctx: Context, want: Want) -> None:
         "quantity": trade.quantity,
         "held": 0,
         "last_price": buying.price.last,
-        "state": {**book.trade_to_dict(trade, want.levels), "why": want.why},
+        "state": {
+            **book.trade_to_dict(trade, want.levels),
+            "why": want.why,
+            "score": want.score,
+            "ai": opinion,
+        },
         "created_at": ctx.at,
     }
     order = replace(found.order, quantity=trade.quantity)

@@ -51,9 +51,24 @@ below that point to them have no file here.
   stop loss or an exit. If the first model fails or is silent for 20 seconds the
   next one is asked, and if none answers the trade is not placed. For an order
   placed by hand you see its opinion and decide yourself. Only the stock, the
-  prices, the size, the signal and recent candles are sent. Buying more of an
-  open trade is not asked about, and past tests run without the AI. Run
-  `migrate_all.py` as usual when you update.
+  prices, the size, the signal, recent candles, NIFTY's move, the charges and the
+  company figures you loaded are sent. Buying more of an open trade is asked about
+  too, and past tests run without the AI. Run `migrate_all.py` as usual when you
+  update.
+- **Two AIs can be asked together.** Switch on **Ask two AI models each time**
+  under Configure, and the more careful of the two answers counts. Both must
+  answer, or the trade is not placed.
+- **Each evening OpenAlgo works out what the trades the AI refused would have
+  made**, by following each one to its stop loss, its target or the closing time.
+  A trailing stop is not in that figure. Swing trades, and options whose stop loss
+  is an index level, have none.
+- **Every signal has a score from 0 to 100**, from the larger trend, the volume,
+  how far the price has already run and the side of the day's average price. A
+  strategy can take the best score first, or skip signals below a score you set.
+  Both are off in saved strategies. A past test uses the same score.
+- **A stop loss set by ATR has a limit.** "Never further than" is 4% for stocks
+  and swing, also in saved strategies that use ATR, so such a stop loss may now be
+  nearer than before. Options have no limit unless you set one.
 - **Start fresh clears the Sandbox and begins again.** The button on Today and
   on Option Days clears every Sandbox order, position, holding and result, also
   those made from other pages, and sets the money for stocks and for options.

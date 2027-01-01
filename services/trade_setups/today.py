@@ -18,11 +18,13 @@ Band = float | None
 
 @dataclass(frozen=True, slots=True)
 class Today:
-    """What a signal is held against: the last day's close, NIFTY and the day's price limit."""
+    """What a signal is held against: the last day's close, NIFTY, its price limit and its score."""
 
     last_close: float
     nifty_up: bool | None = None
     band: Band = None
+    #: The signal's score as a buy and as a sell, blank when it could not be worked out.
+    scores: tuple[float, float] = (math.nan, math.nan)
 
 
 def is_clear(price: float, last_close: float, band: float, within_pct: float) -> bool:
@@ -60,4 +62,8 @@ def refused_by_day(entry: Mapping[str, Any], side: Side, price: float, today: To
             return "moved_too_far"
     if entry.get("with_nifty") and (nifty is None or nifty != (side is Side.BUY)):
         return "against_nifty"
+    least = entry.get("least_score")
+    # Written this way round, so a score that is not known refuses too.
+    if least and not today.scores[0 if side is Side.BUY else 1] >= least:
+        return "low_score"
     return None

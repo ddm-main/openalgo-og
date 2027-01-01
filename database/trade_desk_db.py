@@ -229,6 +229,16 @@ class DeskOpinion(Base):
     model: Mapped[str] = mapped_column(String(200), nullable=False, default="")
 
 
+class DeskOpinionResult(Base):
+    """What a trade the AI check refused would have made, once its day was over."""
+
+    __tablename__ = "desk_opinion_results"
+
+    opinion_id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+    #: After charges, or None when it cannot be worked out.
+    net: Mapped[float | None] = mapped_column(Float)
+
+
 class DeskRound(Base):
     """What the Sandbox made until the trader started fresh, with every trade in it."""
 
@@ -608,9 +618,14 @@ def start_round(
         db_session.query(DeskEvent).filter(
             DeskEvent.user_id == user_id, DeskEvent.run_id.in_(run_ids)
         ).delete(synchronize_session=False)
-        db_session.query(DeskOpinion).filter_by(user_id=user_id, mode="sandbox").delete(
-            synchronize_session=False
-        )
+        opinions = db_session.query(DeskOpinion).filter_by(user_id=user_id, mode="sandbox")
+        # Ids are used again, so a result left behind would belong to a later opinion.
+        db_session.query(DeskOpinionResult).filter(
+            DeskOpinionResult.opinion_id.in_(
+                opinions.with_entities(DeskOpinion.id).scalar_subquery()
+            )
+        ).delete(synchronize_session=False)
+        opinions.delete(synchronize_session=False)
         trades.delete(synchronize_session=False)
         # A run that is off has no trades left to show.
         runs.filter(DeskRun.status == "off").delete(synchronize_session=False)
@@ -648,6 +663,35 @@ def add_event(user_id: str, run_id: int | None, tone: str, words: str, now: date
 def add_opinion(values: Mapping[str, Any]) -> None:
     db_session.add(DeskOpinion(**values))
     commit()
+
+
+def refusals_to_follow(user_id: str, since: datetime) -> list[dict[str, Any]]:
+    """The trades the AI check refused since a moment whose result is not worked out yet."""
+    done = db_session.query(DeskOpinionResult.opinion_id).scalar_subquery()
+    rows = db_session.query(DeskOpinion).filter(
+        DeskOpinion.user_id == user_id,
+        DeskOpinion.answer == "skip",
+        DeskOpinion.at >= since,
+        DeskOpinion.id.not_in(done),
+    )
+    return [_dict(row) for row in rows.order_by(DeskOpinion.id)]
+
+
+def save_refusal_result(opinion_id: int, net: float | None) -> None:
+    db_session.merge(DeskOpinionResult(opinion_id=opinion_id, net=net))
+    commit()
+
+
+def opinions_of(user_id: str, setup_id: int) -> list[dict[str, Any]]:
+    """Every AI opinion on a strategy's trades, the newest first, with what a refusal would have made."""
+    rows = (
+        db_session.query(DeskOpinion, DeskOpinionResult.net)
+        .join(DeskRun, DeskRun.id == DeskOpinion.run_id)
+        .outerjoin(DeskOpinionResult, DeskOpinionResult.opinion_id == DeskOpinion.id)
+        .filter(DeskOpinion.user_id == user_id, DeskRun.setup_id == setup_id)
+        .order_by(DeskOpinion.id.desc())
+    )
+    return [{**_dict(row), "would_have_made": net} for row, net in rows]
 
 
 def list_events(user_id: str, limit: int = 100) -> list[dict[str, Any]]:

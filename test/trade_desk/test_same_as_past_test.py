@@ -110,6 +110,9 @@ def run_day(world: World, feed: Feed, small: dict[str, Candles], *, every_minute
         # One more try after a stop loss, while the rules still agree.
         ("average_cross", "again", SEED, "15:00"),
         ("opening_range", "again", 57, "15:00"),
+        # Only signals that score well.
+        ("average_cross", "score", SEED, "15:00"),
+        ("opening_range", "score", SEED, "15:00"),
         # One trade open on each side, and a candle that closed near its end.
         ("average_cross", "one_side", 10, "15:00"),
         ("pivot_range", "one_side", SEED, "15:00"),
@@ -129,6 +132,8 @@ def test_a_running_setup_makes_the_trades_of_its_past_test(
     setup = setup_for(name)
     setup["exits"]["add"].update(on=extra == "add", after=0.5)
     setup["exits"]["keep"].update(on=extra == "keep", at=keep_at, most=1)
+    if extra == "score":
+        setup["entry"].update(first="score", least_score=55)
     if extra == "again":
         setup["entry"]["again"] = 1
         setup["exits"]["opposite"]["on"] = False
@@ -190,6 +195,7 @@ def test_a_running_setup_makes_the_trades_of_its_past_test(
     }
     assert len(tested) >= 3
     assert bool(walk.missed.get("same_side")) is (extra == "one_side")
+    assert bool(walk.missed.get("low_score")) is (extra == "score")
     assert tested.keys() == ran.keys()
     assert any(trade["why"] == reasons.AGAIN for trade in tested.values()) is (extra == "again")
     assert any(trade["more"] for trade in tested.values()) is (extra == "add")

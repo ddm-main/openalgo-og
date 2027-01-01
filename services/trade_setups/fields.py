@@ -287,6 +287,7 @@ ENTRY: dict[str, Setting] = {
         100,
         "%",
     ),
+    "least_score": _count("Skip a signal that scores below (0 takes every signal)", 0, 0, 100),
     "spread_pct": _number(
         "Skip when the buy and sell prices are apart by more than (0 means no limit)",
         0.2,
@@ -299,6 +300,7 @@ ENTRY: dict[str, Setting] = {
         "volume",
         ("volume", "The one with the most extra volume"),
         ("move", "The biggest move today"),
+        ("score", "The best score"),
         ("list", "The first on the list"),
     ),
     "most_stocks": _count("Stocks watched at once, the first on the list", 30, 1, 50),
@@ -328,6 +330,9 @@ EXITS: dict[str, Group] = {
                 _number("Distance", 1, 0.01, 100_000), "type", "percent", "points", "atr"
             ),
             "atr_length": _when(_count("ATR length", 14, 2, 200), "type", "atr"),
+            "most_pct": _when(
+                _number("Never further than (0 means no limit)", 4, 0, 99, "%"), "type", "atr"
+            ),
         },
     ),
     "target": Group(
@@ -691,6 +696,7 @@ def _option_form() -> Form:
                 "Set by", "percent", ("percent", "Percent"), ("points", "Points from the entry")
             ),
             value=replace(EXITS["stop"].fields["value"], default=20),
+            most_pct=replace(EXITS["stop"].fields["most_pct"], default=0),
         ),
         "target": _with(
             EXITS["target"], value=replace(EXITS["target"].fields["value"], default=40)

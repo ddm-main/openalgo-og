@@ -49,6 +49,7 @@ export const MISSED: Record<string, string> = {
   lots_cost_more: 'The lots cost more than the money left',
   moved_too_far: 'Stock had moved too far',
   against_nifty: 'NIFTY was against it',
+  low_score: 'Score below the lowest you take',
   ran_away: 'Price had already run past the signal',
   not_filled: 'Limit order not filled in time',
   no_money_to_add: 'No money left to buy more',

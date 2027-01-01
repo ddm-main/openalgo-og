@@ -61,6 +61,7 @@ class Cross:
     side: Side
     level: float
     why: str
+    score: float | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -85,6 +86,8 @@ class Reading:
     #: Why the side was signalled, and how strongly it asks to go before others.
     why: str = ""
     strength: float = 0.0
+    #: How good the signal looks, from 0 to 100, or None when that is not known.
+    score: float | None = None
     #: Whether the entry rules still agree with an open buy, or with an open sell.
     still_buy: bool = False
     still_sell: bool = False
@@ -98,6 +101,7 @@ _REFUSED = {
     "near_limit": "it is too close to its daily price limit.",
     "moved_too_far": "it has already moved more today than you allow.",
     "against_nifty": "NIFTY is going the other way.",
+    "low_score": "its score is below the lowest you take.",
 }
 
 #: The candle each setup last read for each stock, so one is not acted on twice.
@@ -271,8 +275,13 @@ def _crosses(
             continue
         if simulate.refused_by_day(setup["entry"], side, level, today) is None:
             words = reasons.why(setup["entry"], candles, last, side, crossed=True)
-            found.append(Cross(side, level, words))
+            found.append(Cross(side, level, words, score_of(prepared, side)))
     return tuple(found)
+
+
+def score_of(prepared: simulate.Prepared, side: Side) -> float | None:
+    """How good a trade on a side looks at the newest candle."""
+    return _known(prepared.scores_at(-1)[0 if side is Side.BUY else 1])
 
 
 def levels_of(prepared: simulate.Prepared) -> Levels:
@@ -322,6 +331,7 @@ class _Pass:
             float(prepared.last_close[-1]),
             self.nifty_up() if entry.get("with_nifty") else None,
             None if self._bands is None else self._bands.get(symbol),
+            prepared.scores_at(-1),
         )
 
     def look(
@@ -443,7 +453,8 @@ class _Pass:
             against_sell=bool(prepared.against_sell[-1]),
             line=_known(prepared.line[-1]),
             why=why,
-            strength=simulate.first_strength(entry, prepared, len(candles) - 1),
+            strength=simulate.first_strength(entry, prepared, len(candles) - 1, side or Side.BUY),
+            score=None if side is None else score_of(prepared, side),
             still_buy=bool(prepared.still_buy[-1]),
             still_sell=bool(prepared.still_sell[-1]),
             crosses=crosses,

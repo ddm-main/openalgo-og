@@ -61,6 +61,10 @@ export interface DeskTrade {
   risked: number | null
   /** Why the trade was opened, or empty. */
   why: string
+  /** How good its signal looked, from 0 to 100, or null when that was not known. */
+  score: number | null
+  /** What the AI check said about it, or empty. */
+  ai: string
   /** How many times more was bought. */
   added: number
   /** An intraday trade bought again for delivery, to be held for days. */
@@ -118,6 +122,8 @@ export interface DeskSettings {
   skip_held: boolean
   /** Ask the trader's AI models about each new trade before it is placed. */
   ai_check: boolean
+  /** Two AIs must answer, and the more careful answer counts. */
+  ai_two: boolean
   /** Send the day's result to the alert channels after the market closes. */
   day_message: boolean
 }

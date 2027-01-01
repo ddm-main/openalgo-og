@@ -735,6 +735,7 @@ class Walk:
             float(stock.last_close[signal.index]),
             self.nifty_up.get(int(stock.candles.time[signal.index])),
             self.bands.get(symbol),
+            stock.scores_at(signal.index),
         )
         refusal = refused_by_day(self.setup["entry"], signal.side, signal.price, today)
         if refusal is not None:
@@ -861,7 +862,9 @@ class Walk:
                 continue
             wanted = self._wanted(stock, index, end)
             if wanted is not None:
-                strength = first_strength(self.setup["entry"], self.stocks[stock.symbol], index)
+                strength = first_strength(
+                    self.setup["entry"], self.stocks[stock.symbol], index, wanted.side
+                )
                 found.append((strength, stock.symbol, wanted))
         # Sorting keeps the list's own order between equals.
         for _strength, symbol, wanted in sorted(found, key=lambda item: -item[0]):

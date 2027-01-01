@@ -136,7 +136,11 @@ def stop_price(stop: Values, side: Side, price: float, levels: Levels) -> float 
     if kind == "range":
         level = levels.range_low if side is Side.BUY else levels.range_high
     elif kind == "atr":
-        level = None if levels.atr is None else price - _sign(side) * levels.atr * stop["value"]
+        level = None
+        if levels.atr is not None and math.isfinite(levels.atr):
+            distance = levels.atr * stop["value"]
+            most = price * stop.get("most_pct", 0) / 100
+            level = price - _sign(side) * (min(distance, most) if most else distance)
     else:
         distance = price * stop["value"] / 100 if kind == "percent" else stop["value"]
         level = price - _sign(side) * distance

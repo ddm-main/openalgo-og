@@ -35,6 +35,8 @@ export const trade: DeskTrade = {
   amount: 10_000,
   risked: 100,
   why: 'Supertrend turned up',
+  score: 72,
+  ai: '',
   added: 0,
   kept: false,
   stop: 99,
@@ -79,6 +81,7 @@ export const base: Desk = {
     live_candles: true,
     skip_held: false,
     ai_check: false,
+    ai_two: false,
   },
   overrides: [],
 }

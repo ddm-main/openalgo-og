@@ -380,11 +380,13 @@ def answer_trade(trade_id: int) -> ResponseReturnValue:
 def save_settings() -> ResponseReturnValue:
     """Save what holds for every setup together."""
     config = settings.parse(request.get_json(silent=True))
-    turns_on = config["ai_check"] and not settings.load(session["user"])["ai_check"]
-    if turns_on and not ai_check.can_ask():
-        raise SetupError(
-            "Add an AI model with its key under Agent, Models first. Then switch the check on."
-        )
+    saved = settings.load(session["user"])
+    needed = settings.opinions_needed(config)
+    # Another setting can still be saved after a model was removed.
+    asks_more = not saved["ai_check"] or needed > settings.opinions_needed(saved)
+    if config["ai_check"] and asks_more and not ai_check.can_ask(needed):
+        models = "two AI models with their keys" if needed > 1 else "an AI model with its key"
+        raise SetupError(f"Add {models} under Agent, Models first. Then switch the check on.")
     settings.save(session["user"], config, now_ist().date())
     return jsonify({"status": "success"})
 

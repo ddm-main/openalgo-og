@@ -123,7 +123,8 @@ def opinion(user_id: str, order: Order, now: datetime) -> dict[str, Any]:
 
     ``state`` is off, asking (ask again soon), none (no AI answered) or answered.
     """
-    if not settings.load(user_id)["ai_check"]:
+    config = settings.load(user_id)
+    if not config["ai_check"]:
         return {"state": "off"}
 
     def facts() -> str:
@@ -131,7 +132,7 @@ def opinion(user_id: str, order: Order, now: datetime) -> dict[str, Any]:
         return facts_of(ctx, want, ready)
 
     try:
-        said = ai_check.ask((user_id, order), facts)
+        said = ai_check.ask((user_id, order), facts, settings.opinions_needed(config))
     except (ai_check.NoAnswer, Skip):
         return {"state": "none"}
     return {"state": "asking"} if said is None else {"state": "answered", **asdict(said)}

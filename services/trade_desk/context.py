@@ -51,6 +51,10 @@ def judged(row: Mapping[str, Any]) -> Instrument:
     return row["symbol"], row["exchange"]
 
 
+#: What a trade's state holds besides its levels, kept when those change.
+_NOTED = ("closing", "flip", "why", "score", "ai", "asked_ai", "no_money", "judged")
+
+
 class Context:
     """One pass for one trader. Rows are kept in step with what is saved."""
 
@@ -128,11 +132,7 @@ class Context:
 
     def keep(self, row: Row, trade: Trade, levels: Levels) -> None:
         """Save a trade as it is managed now, if anything about it changed."""
-        kept = {
-            name: row["state"][name]
-            for name in ("closing", "flip", "why", "no_money", "judged")
-            if name in row["state"]
-        }
+        kept = {name: row["state"][name] for name in _NOTED if name in row["state"]}
         state = {**book.trade_to_dict(trade, levels), **kept}
         if state != row["state"]:
             self.change(row, state=state)

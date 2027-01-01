@@ -24,6 +24,7 @@ const SWITCHES: {
     | 'day_message'
     | 'skip_held'
     | 'ai_check'
+    | 'ai_two'
   label: string
 }[] = [
   { id: 'total_close', label: 'Then close their open trades too, not only stop new ones' },
@@ -41,6 +42,7 @@ const SWITCHES: {
     id: 'ai_check',
     label: 'Ask your AI models before each new trade. They can only agree, halve it or refuse it',
   },
+  { id: 'ai_two', label: 'Ask two AI models each time, and go by the more careful answer' },
   { id: 'live_stock', label: 'Allow stock strategies to start in Live, with real money' },
   { id: 'live_option', label: 'Allow option strategies to start in Live, with real money' },
   { id: 'live_profit', label: 'Start Live only after a profit in Sandbox, after charges' },
@@ -161,7 +163,8 @@ export function DeskSettingsForm({ saved }: { saved: DeskSettings }) {
               checked={draft[id]}
               disabled={
                 (id === 'review_exit' && !draft.review_on) ||
-                (id === 'total_close' && !draft.total_on)
+                (id === 'total_close' && !draft.total_on) ||
+                (id === 'ai_two' && !draft.ai_check)
               }
               onCheckedChange={(on) => setDraft({ ...draft, [id]: on })}
             />
@@ -173,7 +176,7 @@ export function DeskSettingsForm({ saved }: { saved: DeskSettings }) {
           <Link to="/agent/config/models" className="underline">
             Agent, Models
           </Link>
-          . The default one is asked first. If none answers, the trade is not placed.
+          . The default one is asked first. If too few answer, the trade is not placed.
         </p>
         <div className="flex flex-wrap items-center gap-3">
           Start Live only after trading in Sandbox on

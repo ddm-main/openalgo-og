@@ -11,7 +11,7 @@ from database import trade_desk_db as store
 from database import trade_setups_db
 from services.stock_filter.clock import IST, now_ist, stored
 from services.stock_filter.scan import ScanError
-from services.trade_desk import day_message, desk, review, settings, signals, studies
+from services.trade_desk import day_message, desk, refused, review, settings, signals, studies
 from services.trade_setups import option_saving
 from services.trade_setups.past_candles import CandlesUnavailable
 from services.trade_setups.settings import minutes_of
@@ -148,6 +148,7 @@ def _prepare_results(user_id: str, now: datetime) -> None:
     try:
         for setup_id in {run["setup_id"] for run in store.list_runs(user_id)}:
             studies.study(user_id, setup_id, "sandbox", now.date(), now)
+        refused.work_out(user_id, now)
     except (CandlesUnavailable, ScanError):
         logger.info("The day's results wait for the broker login")
         return

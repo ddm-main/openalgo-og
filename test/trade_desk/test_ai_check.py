@@ -7,20 +7,22 @@ from collections.abc import Callable, Iterator
 from typing import Any
 
 import pytest
-from desk_world import USER, World, plain, start, words
+from desk_world import SBIN, USER, World, plain, start, trades, words
 from test_by_hand import ORDERS, body
 from test_kinds import CALL, option_setup, option_signal, options  # noqa: F401 - a fixture
 from test_routes import client  # noqa: F401 - `client` is a fixture
 
-from database import agent_db
+from database import agent_db, stock_filter_db
 from database import trade_desk_db as store
 from services.agent import builder
 from services.risk import Side
 from services.stock_filter import scan
 from services.trade_desk import ai_check, desk, settings, watching
 from services.trade_desk.ai_check import Opinion
+from services.trade_desk.market import Price
 from services.trade_setups.manage import Levels
 
+NIFTY = ("NIFTY", "NSE_INDEX")
 GOOD = '{"answer": "take", "reason": "The candles agree."}'
 
 
@@ -31,6 +33,8 @@ class Models:
         self.replies: dict[int, str | Exception | None] = {1: GOOD}
         self.asked: list[tuple[int, str]] = []
         self.silent = threading.Event()
+        #: What a silent model says once it may speak.
+        self.late: str | None = None
         self.threads: list[Any] = []
 
     def call(self, model_id: int, prompt: str) -> Opinion | None:
@@ -38,7 +42,7 @@ class Models:
         reply = self.replies[model_id]
         if reply is None:
             self.silent.wait(30)
-            return None
+            return None if self.late is None else ai_check.read(self.late, "late")
         if isinstance(reply, Exception):
             raise reply
         return ai_check.read(reply, f"AI {model_id}")
@@ -49,7 +53,8 @@ def ai(world: World, monkeypatch: pytest.MonkeyPatch) -> Iterator[Models]:
     made = Models()
     monkeypatch.setattr(ai_check, "_call", made.call)
     monkeypatch.setattr(ai_check, "models", lambda: sorted(made.replies))
-    monkeypatch.setattr(ai_check, "can_ask", lambda: bool(made.replies))
+    monkeypatch.setattr(ai_check, "can_ask", lambda needed=1: len(made.replies) >= needed)
+    monkeypatch.setattr(stock_filter_db, "fundamentals_of", lambda _symbol: None)
     real = ai_check.real_threading.Thread
 
     def thread(**values: Any) -> Any:
@@ -201,6 +206,87 @@ def test_no_answer_is_no_trade(world: World, ai: Models, replies: dict[int, str]
     assert [answer for answer, *_rest in opinions()] == ["none"]
 
 
+def two(world: World, ai: Models, second: str | Exception) -> None:
+    """A signal judged by two AIs, of which the first agrees."""
+    ai.replies = {1: GOOD, 2: second}
+    run_id = switched_on(world)
+    store.save_settings(USER, {**store.get_settings(USER), "ai_two": True})
+    world.signal(run_id, Side.BUY, 100)
+    world.step()
+    step(world, ai, 2)
+
+
+def test_two_ais_that_agree_open_the_trade(world: World, ai: Models) -> None:
+    two(world, ai, GOOD)
+    assert sorted(model for model, _prompt in ai.asked) == [1, 2]
+    assert world.sent() == [("BUY", 100)]
+    assert opinions() == [("take", 100, "The candles agree.", "AI 1 and AI 2")]
+
+
+@pytest.mark.parametrize(
+    ("answer", "sent"), [("smaller", [("BUY", 50)]), ("skip", [])], ids=["smaller", "skip"]
+)
+def test_the_more_careful_of_two_ais_counts(
+    world: World, ai: Models, answer: str, sent: list[tuple[str, int]]
+) -> None:
+    two(world, ai, f'{{"answer": "{answer}", "reason": "Weak."}}')
+    assert world.sent() == sent
+    assert opinions() == [(answer, 100, "Weak.", "AI 2")]
+
+
+def test_one_answer_is_not_enough_when_two_are_needed(world: World, ai: Models) -> None:
+    two(world, ai, ConnectionError("no"))
+    assert world.sent() == []
+    assert any("no AI answered the check" in line for line in words())
+
+
+# --- Buying more of an open trade ---------------------------------------------------
+
+
+def growing(world: World, ai: Models, reply: str | None) -> None:
+    """A trade the AI agreed to has gained enough to buy 50 more, and the AI then replies so."""
+    setup = plain()
+    setup["exits"]["target"]["on"] = False
+    setup["exits"]["add"]["on"] = True
+    run_id = switched_on(world, setup)
+    world.price(100)
+    world.signal(run_id, Side.BUY, 100, score=64.0)
+    world.step()
+    step(world, ai, 2)
+    assert world.sent() == [("BUY", 100)]
+    ai.asked.clear()
+    ai.replies[1] = reply
+    assert trades()[0]["state"]["ai"] == "The candles agree. (AI 1)"
+    assert trades()[0]["state"]["score"] == 64
+    world.price(101)
+    world.signal(run_id, None, 101, still_buy=True)
+    world.step()
+    assert world.sent() == [("BUY", 100)]
+
+
+@pytest.mark.parametrize(
+    ("answer", "more"),
+    [("take", [("BUY", 50)]), ("smaller", [("BUY", 25)]), ("skip", [])],
+)
+def test_buying_more_asks_first(
+    world: World, ai: Models, answer: str, more: list[tuple[str, int]]
+) -> None:
+    growing(world, ai, f'{{"answer": "{answer}", "reason": "Because."}}')
+    step(world, ai, 2)
+    assert world.sent()[1:] == more
+    ((_model, prompt),) = ai.asked
+    assert "BUY 50 more SBIN on NSE at 101.00" in prompt
+
+
+def test_buying_more_is_given_up_when_the_ai_stays_silent(world: World, ai: Models) -> None:
+    growing(world, ai, None)
+    ai.late = GOOD
+    world.step(301)
+    ai.silent.set()
+    step(world, ai, 2)
+    assert (len(world.sent()), len(ai.asked)) == (1, 1)
+
+
 def test_a_signal_too_old_by_the_time_of_the_answer_is_dropped(world: World, ai: Models) -> None:
     ai.replies = {1: None}
     run_id = switched_on(world)
@@ -234,10 +320,13 @@ def test_only_a_few_questions_are_out_at_once(world: World, ai: Models) -> None:
 
 
 def test_the_question_names_the_trade_and_nothing_about_the_trader(
-    world: World, ai: Models
+    world: World, ai: Models, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     run_id = switched_on(world)
-    world.signal(run_id, Side.SELL, 100, why="the averages crossed")
+    world.prices[NIFTY] = Price(24750, None, None, 25000)
+    world.prices[SBIN] = Price(100, 99.95, 100.05, 98)
+    monkeypatch.setattr(stock_filter_db, "fundamentals_of", lambda _symbol: {"P/E": 12.5})
+    world.signal(run_id, Side.SELL, 100, why="the averages crossed", score=72.0)
     world.step()
     step(world, ai)
     ((_model, prompt),) = ai.asked
@@ -247,6 +336,11 @@ def test_the_question_names_the_trade_and_nothing_about_the_trader(
         "Stop loss: 101.00",
         "Target: 98.00",
         "until 15:10 today",
+        "Score of the signal, from 0 to 100: 72",
+        "SBIN today: +2.04%",
+        "NIFTY today: -1.00%",
+        "Company figures: P/E 12.5",
+        "% of what the target makes",
     ):
         assert fact in prompt
     assert "Setup 1" not in prompt
@@ -280,6 +374,7 @@ def test_starting_fresh_clears_the_sandbox_opinions_only(world: World, ai: Model
     world.step()
     step(world, ai)
     (row,) = store.db_session.query(store.DeskOpinion).all()
+    row_id = row.id
     store.add_opinion(
         {
             **{c.name: getattr(row, c.name) for c in row.__table__.columns},
@@ -287,7 +382,9 @@ def test_starting_fresh_clears_the_sandbox_opinions_only(world: World, ai: Model
             "mode": "live",
         }
     )
+    store.save_refusal_result(row_id, -5)
     store.start_round(USER, None, {}, world.now.replace(tzinfo=None), lambda: None)
+    assert store.db_session.query(store.DeskOpinionResult).count() == 0
     assert [row.mode for row in store.db_session.query(store.DeskOpinion)] == ["live"]
 
 
@@ -312,6 +409,16 @@ def test_it_can_be_switched_on_only_with_a_model(client, world, ai):  # noqa: F8
     # Another setting can still be saved after the last model was removed.
     ai.replies = {}
     assert client.put("/trade-desk/api/settings", json=asked).status_code == 200
+
+
+def test_two_ais_need_two_models(client, world, ai):  # noqa: F811
+    asked = {**settings.START, "ai_check": True}
+    assert client.put("/trade-desk/api/settings", json=asked).status_code == 200
+    refused = client.put("/trade-desk/api/settings", json={**asked, "ai_two": True})
+    assert refused.status_code == 400
+    assert "two AI models" in refused.json["message"]
+    ai.replies[2] = GOOD
+    assert client.put("/trade-desk/api/settings", json={**asked, "ai_two": True}).status_code == 200
 
 
 def test_an_order_by_hand_shows_the_opinion_and_the_trader_decides(
@@ -362,6 +469,7 @@ def test_a_model_without_its_key_is_not_enough(monkeypatch: pytest.MonkeyPatch) 
     monkeypatch.setattr(builder, "resolve_model", resolve)
     monkeypatch.setattr(ai_check, "models", lambda: [5, 7])
     assert ai_check.can_ask() is True
+    assert ai_check.can_ask(2) is False
     usable.clear()
     assert ai_check.can_ask() is False
 

@@ -66,6 +66,7 @@ def crossed(prices: dict[Instrument, float], now: datetime) -> list[Want]:
                 reading.levels,
                 cross.why,
                 reading.strength,
+                score=cross.score,
             )
         )
     return wants

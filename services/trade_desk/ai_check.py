@@ -13,7 +13,7 @@ from __future__ import annotations
 import json
 import time
 from collections.abc import Callable, Hashable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from database import agent_db
@@ -24,6 +24,8 @@ from utils.logging import get_logger
 logger = get_logger(__name__)
 
 TAKE, SMALLER, SKIP = "take", "smaller", "skip"
+#: The answers from the least careful to the most.
+_CARE = (TAKE, SMALLER, SKIP)
 #: Seconds one AI may take before the next one is asked.
 WAIT = 20
 #: Questions out at once. Free plans allow only a few a minute.
@@ -37,14 +39,20 @@ have already allowed it. You cannot change it or make it larger. Judge only from
 - whether the recent candles and volume support the side of the trade,
 - whether the entry comes late, after most of the move is done,
 - whether the stop loss is further away than the usual size of a candle,
-- whether the target can be reached in the time left.
+- whether the target can be reached in the time left,
+- whether NIFTY moves with the trade or against it, and how high the signal scores,
+- whether the charges take a large part of the target.
 Answer "take" when the facts support the trade, "smaller" when they are mixed (half the size is \
 then traded), and "skip" when they are against it. A fact that is missing is not a reason to skip.
 Reply with JSON only: {"answer": "take", "reason": "one short plain sentence"}"""
 
 
+#: Why a trade was not placed when the AIs did not answer.
+UNANSWERED = "no AI answered the check. Look at your models under Agent, Models."
+
+
 class NoAnswer(Exception):
-    """No AI answered the question."""
+    """Too few AIs answered the question."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -66,14 +74,21 @@ class _Reply:
 
 
 @dataclass(slots=True)
-class _Question:
-    prompt: str
-    #: The models still to be asked, the default first.
-    models: list[int]
-    asked_at: float
+class _Seat:
+    """One of the opinions a question needs, from the first model that gives one."""
+
     reply: _Reply | None = None
     #: When the model being asked now was asked.
     since: float = 0.0
+
+
+@dataclass(slots=True)
+class _Question:
+    prompt: str
+    #: The models still to be asked, the default first. No model is asked twice.
+    models: list[int]
+    asked_at: float
+    seats: list[_Seat]
     over: bool = False
 
 
@@ -91,16 +106,19 @@ def models() -> list[int]:
     ]
 
 
-def can_ask() -> bool:
-    """Whether at least one model has what it needs to be asked, such as its key."""
+def can_ask(needed: int = 1) -> bool:
+    """Whether enough models have what they need to be asked, such as their key."""
     from services.agent import builder
 
+    usable = 0
     for model_id in models():
         try:
             builder.resolve_model(model_id)
         except builder.AgentBuildError:
             continue
-        return True
+        usable += 1
+        if usable >= needed:
+            return True
     return False
 
 
@@ -149,42 +167,56 @@ def _answer(model_id: int, prompt: str, reply: _Reply) -> None:
         remove_all_scoped_sessions()
 
 
-def _look(question: _Question) -> Opinion | None:
-    """A question's answer, asking the next model when the last one gave none. Holds ``_lock``."""
-    reply = question.reply
+def _heard(question: _Question, seat: _Seat) -> Opinion | None:
+    """A seat's opinion, asking the next model when the last one gave none. Holds ``_lock``."""
+    reply = seat.reply
     if reply is not None:
         if reply.done.is_set() and reply.opinion is not None:
             return reply.opinion
-        if not reply.done.is_set() and time.monotonic() - question.since < WAIT:
+        if not reply.done.is_set() and time.monotonic() - seat.since < WAIT:
             return None
     if not question.models:
         question.over = True
         raise NoAnswer
     model_id = question.models.pop(0)
-    question.reply, question.since = _Reply(), time.monotonic()
+    seat.reply, seat.since = _Reply(), time.monotonic()
     real_threading.Thread(
         target=_answer,
-        args=(model_id, question.prompt, question.reply),
+        args=(model_id, question.prompt, seat.reply),
         name="trade-check",
         daemon=True,
     ).start()
     return None
 
 
+def _look(question: _Question) -> Opinion | None:
+    """A question's answer once every seat has one. Holds ``_lock``."""
+    said = [opinion for seat in question.seats if (opinion := _heard(question, seat)) is not None]
+    return _together(said) if len(said) == len(question.seats) else None
+
+
+def _together(said: list[Opinion]) -> Opinion:
+    """Several opinions as one: the most careful answer counts, with the names of who gave it."""
+    careful = max(said, key=lambda one: _CARE.index(one.answer))
+    return replace(careful, by=" and ".join(one.by for one in said if one.answer == careful.answer))
+
+
 def _waiting(question: _Question) -> bool:
-    reply = question.reply
-    return not question.over and (reply is None or reply.opinion is None)
+    return not question.over and any(
+        seat.reply is None or seat.reply.opinion is None for seat in question.seats
+    )
 
 
-def ask(about: Hashable, facts: Callable[[], str]) -> Opinion | None:
+def ask(about: Hashable, facts: Callable[[], str], needed: int = 1) -> Opinion | None:
     """The AI's opinion on a trade, or None while it is awaited; call again for it.
 
     Args:
         about: What the question is about. The same trade gives the same question.
         facts: Works out what the AI is told. Called only for a new question.
+        needed: How many AIs must answer. The most careful of their answers counts.
 
     Raises:
-        NoAnswer: When every model was asked and none answered, or there is none.
+        NoAnswer: When every model was asked and too few answered, or there are too few.
     """
     with _lock:
         now = time.monotonic()
@@ -196,6 +228,6 @@ def ask(about: Hashable, facts: Callable[[], str]) -> Opinion | None:
         if sum(map(_waiting, _questions.values())) >= _AT_ONCE:
             return None
     # Reading the database and the candles is not done under a lock every thread shares.
-    new = _Question(facts(), models(), now)
+    new = _Question(facts(), models(), now, [_Seat() for _ in range(needed)])
     with _lock:
         return _look(_questions.setdefault(about, new))
