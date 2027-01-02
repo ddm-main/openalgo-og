@@ -43,6 +43,8 @@ below that point to them have no file here.
 
 ### Stock Trading and Option Trading sections
 
+- A strategy no longer shows an old "no fresh candles" note after the market has
+  closed. What keeps it from trading is still shown.
 - **Option Trading has the same three pages as Stock Trading**: Today, Strategies
   and Tests. Start and stop option strategies on Strategies, and play a past day
   from its test. Old links lead to the new pages.

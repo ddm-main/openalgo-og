@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import timedelta
 from typing import Any
 
 import pytest
@@ -73,9 +74,20 @@ def test_a_hidden_setup_is_marked(client, world):
 )
 def test_the_page_is_told_when_something_keeps_a_run_from_trading(client, world, note, blocked):
     client.post("/trade-desk/api/runs", json={"setup_id": saved(world), "mode": "sandbox"})
-    store.change_run(store.list_runs(USER)[0]["id"], note=note)
+    store.change_run(store.list_runs(USER)[0]["id"], note=note, day=world.now.date())
     (run,) = client.get("/trade-desk/api/desk?kinds=stock").json["data"]["runs"]
     assert (run["note"], run["blocked"]) == (note, blocked)
+
+
+@pytest.mark.parametrize("later", [timedelta(hours=8), timedelta(days=2)])
+def test_what_was_said_of_the_candles_ends_with_the_market_day(client, world, later):
+    client.post("/trade-desk/api/runs", json={"setup_id": saved(world), "mode": "sandbox"})
+    run_id = store.list_runs(USER)[0]["id"]
+    day, world.now = world.now.date(), world.now + later
+    for note, shown in [("No fresh candles for 1.", ""), ("Not trading: Log in first.",) * 2]:
+        store.change_run(run_id, note=note, day=day)
+        (run,) = client.get("/trade-desk/api/desk?kinds=stock").json["data"]["runs"]
+        assert run["note"] == shown
 
 
 def test_a_setup_that_is_not_ready_does_not_start(client, world, monkeypatch):

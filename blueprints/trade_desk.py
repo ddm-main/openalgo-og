@@ -81,8 +81,10 @@ def _body(*names: str) -> dict[str, Any]:
     return payload
 
 
-def _run_reply(run: Mapping[str, Any], rows: list[dict[str, Any]], today: Any) -> dict[str, Any]:
-    state = book.state_from_dict(run["state"]) if run["day"] == today else None
+def _run_reply(run: Mapping[str, Any], rows: list[dict[str, Any]], now: datetime) -> dict[str, Any]:
+    today = run["day"] == now.date()
+    state = book.state_from_dict(run["state"]) if today else None
+    blocked = run["note"].startswith(signals.NOT_TRADING)
     open_now = sum(
         row["gross"] - row["charges"] + open_gain(row) for row in rows if row["run_id"] == run["id"]
     )
@@ -93,8 +95,9 @@ def _run_reply(run: Mapping[str, Any], rows: list[dict[str, Any]], today: Any) -
         "name": run["name"],
         "mode": run["mode"],
         "status": run["status"],
-        "note": run["note"],
-        "blocked": run["note"].startswith(signals.NOT_TRADING),
+        # What was said of the candles is about a market that is open. What blocks a run still does.
+        "note": run["note"] if blocked or (today and now.time() < absences.CLOSES) else "",
+        "blocked": blocked,
         "started_at": iso(run["started_at"]),
         "money": money(open_now + (0 if state is None else state.realized)),
         "trades": 0 if state is None else state.trades,
@@ -221,7 +224,7 @@ def show_desk() -> ResponseReturnValue:
                 "over": now.time() >= absences.CLOSES,
                 "priced_at": iso(desk.priced_at.get(user)),
                 "setups": setups,
-                "runs": [_run_reply(run, active, now.date()) for run in runs],
+                "runs": [_run_reply(run, active, now) for run in runs],
                 "open": [
                     trade_reply(row, *names[row["run_id"]])
                     for row in active
