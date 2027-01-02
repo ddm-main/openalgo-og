@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Iterator
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -118,7 +118,9 @@ class TestCheck:
         limit("10")
         spent(25.0)
 
-        assert spend_cap.check(METERED, now=datetime(2027, 1, 2, tzinfo=UTC)).refusal is None
+        # Booked on the real clock, and no month is longer than 31 days.
+        next_month = datetime.now(UTC) + timedelta(days=32)
+        assert spend_cap.check(METERED, now=next_month).refusal is None
 
     def test_an_unreadable_ledger_refuses_rather_than_guess(self, store, monkeypatch):
         limit("10")

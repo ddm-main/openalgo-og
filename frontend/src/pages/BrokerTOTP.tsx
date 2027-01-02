@@ -270,8 +270,12 @@ export default function BrokerTOTP() {
   const handleForget = async () => {
     if (!broker) return
     setIsLoading(true)
-    const refusal = await forgetSignIn(broker)
-    setIsLoading(false)
+    let refusal: string | null
+    try {
+      refusal = await forgetSignIn(broker)
+    } finally {
+      setIsLoading(false)
+    }
     setError(refusal)
     if (refusal === null) await queryClient.invalidateQueries({ queryKey: SAVED_KEY })
   }

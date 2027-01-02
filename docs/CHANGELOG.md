@@ -45,6 +45,8 @@ below that point to them have no file here.
 
 - A strategy no longer shows an old "no fresh candles" note after the market has
   closed. What keeps it from trading is still shown.
+- A strategy's own trades move on to the new day when the page stays open past
+  midnight.
 - **Option Trading has the same three pages as Stock Trading**: Today, Strategies
   and Tests. Start and stop option strategies on Strategies, and play a past day
   from its test. Old links lead to the new pages.

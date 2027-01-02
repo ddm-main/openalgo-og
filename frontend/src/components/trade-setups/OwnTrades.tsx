@@ -151,8 +151,9 @@ export function OwnTrades({
   today: string
 }) {
   const [mode, setMode] = useState<TradeMode>('sandbox')
-  /** The day looked at, or null for every day. */
-  const [day, setDay] = useState<string | null>(today)
+  /** The day chosen, or 'every'. Until one is chosen it is today, also after midnight. */
+  const [chosen, setChosen] = useState<string | null>(null)
+  const day = chosen === 'every' ? null : (chosen ?? today)
   const study = useQuery({
     queryKey: [...DESK_KEY, 'study', setup.id, mode, day],
     queryFn: () => tradeDeskApi.study(setup.id, mode, day),
@@ -168,12 +169,12 @@ export function OwnTrades({
             options={MODES}
             onValueChange={(value) => setMode(value === 'live' ? 'live' : 'sandbox')}
           />
-          <DayPicker value={day ?? today} today={today} onChange={setDay} />
+          <DayPicker value={day ?? today} today={today} onChange={setChosen} />
           <Button
             variant="outline"
             className={BAND_BUTTON}
             aria-pressed={day === null}
-            onClick={() => setDay(day === null ? today : null)}
+            onClick={() => setChosen(day === null ? null : 'every')}
           >
             {day === null ? 'Only today' : 'All days'}
           </Button>

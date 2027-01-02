@@ -10,7 +10,7 @@ interface Drawn {
   candles: SeriesApi
   lines: SeriesApi[]
   marks: SeriesMarkers
-  levels: PriceLine[]
+  levels: Set<PriceLine>
   colours: MarkColours
 }
 
@@ -86,7 +86,7 @@ function DrawnWatch({ watch, mode, appMode }: { watch: Watch } & Theme) {
         candles,
         lines,
         marks: candles.createMarkers(),
-        levels: [],
+        levels: new Set(),
         colours: { up: colours.upColor, down: colours.downColor, quiet: colours.axisText },
       })
     }
@@ -122,9 +122,10 @@ function DrawnWatch({ watch, mode, appMode }: { watch: Watch } & Theme) {
       )
     })
     marks.setMarkers(marksOf(watch, colours))
-    for (const level of levels.splice(0)) chart.removePrimitive(level)
+    for (const level of levels) chart.removePrimitive(level)
+    levels.clear()
     for (const level of levelsOf(watch, colours)) {
-      levels.push(chart.addPriceLine({ id: `watch-${level.label}`, lineStyle: 'dashed', ...level }))
+      levels.add(chart.addPriceLine({ id: `watch-${level.label}`, lineStyle: 'dashed', ...level }))
     }
   }, [drawn, watch])
 

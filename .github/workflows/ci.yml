@@ -96,7 +96,13 @@ jobs:
           python-version: ${{ matrix.python-version }}
       - run: uv sync
       - name: Run CI-safe tests
+        # A part takes about 25 minutes. GitHub keeps no log of a job it stops
+        # after six hours, so one that hangs is ended here, and Python prints
+        # where each thread stood.
+        env:
+          PYTHONFAULTHANDLER: "1"
         run: |
+          timeout --signal=ABRT --kill-after=30 40m \
           uv run python scripts/ci_part.py "${{ matrix.part }}" \
           uv run pytest test/test_log_location.py test/test_navigation_update.py \
             test/test_lint_changed.py \

@@ -9,7 +9,7 @@ interface Drawn {
   chart: Chart
   candles: SeriesApi
   marks: SeriesMarkers
-  lines: PriceLine[]
+  lines: Set<PriceLine>
   colours: { up: string; down: string; quiet: string }
 }
 
@@ -84,7 +84,7 @@ function DrawnChart({
         chart: made,
         candles,
         marks: candles.createMarkers(),
-        lines: [],
+        lines: new Set(),
         colours: { up: colours.upColor, down: colours.downColor, quiet: colours.axisText },
       })
     }
@@ -141,7 +141,8 @@ function DrawnChart({
         return time === undefined || time > mark.time ? [] : [{ ...mark, time }]
       })
     marks.setMarkers([...placed].sort((one, other) => one.time - other.time))
-    for (const line of lines.splice(0)) chart.removePrimitive(line)
+    for (const line of lines) chart.removePrimitive(line)
+    lines.clear()
     const open = seen.find((trade) => trade.exits[trade.exits.length - 1].time >= clock)
     if (open) {
       // An option judged on its index has levels that are not prices of this chart.
@@ -153,7 +154,7 @@ function DrawnChart({
       ]
       for (const [label, price, color] of levels) {
         if (price !== null)
-          lines.push(
+          lines.add(
             chart.addPriceLine({ id: `replay-${label}`, price, color, label, lineStyle: 'dashed' })
           )
       }
